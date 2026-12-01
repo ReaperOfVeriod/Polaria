@@ -1,0 +1,19 @@
+# Rust build output
+/rust-engine/target/
+/desktop/src-tauri/target/
+
+# Svelte / frontend build output and dependencies
+/desktop/node_modules/
+/desktop/build/
+/desktop/.svelte-kit/
+/desktop/.vite/
+
+# Local simulation inputs and generated comparison outputs
+/work/
+/results/
+
+# Local secrets and OS files
+.env
+.env.*
+!.env.example
+.DS_Store

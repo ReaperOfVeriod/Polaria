@@ -1,0 +1,30 @@
+:root {
+  color-scheme: dark;
+  color: #e8e8e6;
+  background: #0c0d0f;
+}
+
+html,
+body {
+  min-height: 100%;
+  color: #e8e8e6 !important;
+  background-color: #0c0d0f !important;
+  color-scheme: dark;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+}
+
+#svelte {
+  min-height: 100vh;
+  background-color: #0c0d0f;
+}
+
+select,
+option {
+  color-scheme: dark;
+  color: #f0f2ed !important;
+  background-color: #191c1e !important;
+}

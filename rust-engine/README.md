@@ -1,0 +1,55 @@
+# Native Warframe simulation engine (MVP)
+
+Independent Rust implementation. It consumes normalized Public Export data, prepares weapon cases with a supported subset of ranked mods, and runs a deliberately incomplete event simulation. It has no dependency on a website calculator runtime.
+
+## Run
+
+From the repository root:
+
+```sh
+cargo run --manifest-path rust-engine/Cargo.toml -- update-data
+cargo run --manifest-path rust-engine/Cargo.toml -- list-attacks Skana
+cargo run --manifest-path rust-engine/Cargo.toml -- make-case 'Arca Titron' --enemy Lancer --level 50 --attack heavy_slam_radial --slam-charges 0 --combo-multiplier 1 --output work/titron-unmodded.json
+cargo run --manifest-path rust-engine/Cargo.toml -- make-case Braton --enemy Lancer --level 1 --output work/braton-vs-lancer.json
+cargo run --manifest-path rust-engine/Cargo.toml -- make-case Braton --enemy Lancer --level 50 --mod 'Serration=10' --mod 'Stormbringer=5' --output work/braton-modded.json
+cargo run --manifest-path rust-engine/Cargo.toml -- work/braton-vs-lancer.json 3 20261130
+```
+
+Optional fourth CLI argument writes JSON to a file. Input can be a generated case or a simulation input object.
+
+## Current coverage
+
+Basic firing cadence, simple magazine reloads, multishot sampling, supported ranked weapon mod stats, critical hits, direct damage into overguard/shields/health, current basic armor reduction and weapon damage quantization, selected faction modifiers, weighted status selection, and simplified Slash/Heat DoT. This is not a feature-complete Warframe simulator and makes no broad parity claim. It omits combined elemental mod ordering, many faction modifiers, forced procs, status interactions/stacking, armor-strip sequences, detailed buffs/conditionals, AoE, weapon-specific logic, and exact reload/ammo rules. Headshot chance defaults to zero unless explicitly provided as a fraction in `simulationParams.headshotChance` or `enemyConfig.headshotAccuracy`. `limitations` is included in each output.
+
+Repeat `--mod 'Name=Rank'` for each installed mod; rank zero is unranked. The max rank and displayed effects are read from the pinned Public Export snapshot. Supported effects are base damage, critical chance, critical damage, status chance, multishot, fire rate, and one elemental damage type. Combined elements, conditional/unique mechanics, capacity/polarity validation, and several specialized bonuses are not implemented. Unsupported mod stats fail explicitly.
+
+## Data ingestion
+
+A pinned Digital Extremes Public Export snapshot is in `data/public-export/`. WARFRAME Wiki enemy stat modules and their parsed records are in `data/enemy-wiki/`; normalized enemy data is in `data/normalized/enemies.json`.
+
+Refresh both source snapshots, record file hashes and wiki revision IDs, and regenerate both normalized catalogs with the Rust executable:
+
+```sh
+cargo run --manifest-path rust-engine/Cargo.toml -- update-data
+```
+
+List available named enemies, then create and run a weapon case against one (omit `--mod` for an unmodded case):
+
+```sh
+cargo run --manifest-path rust-engine/Cargo.toml -- list-weapons
+cargo run --manifest-path rust-engine/Cargo.toml -- list-enemies
+cargo run --manifest-path rust-engine/Cargo.toml -- make-case Braton --enemy Lancer --level 1 --seconds 10 --output work/braton-vs-lancer.json
+cargo run --manifest-path rust-engine/Cargo.toml -- work/braton-vs-lancer.json 20 20261130
+```
+
+`--level` is the normal-path mission level. `--steel-path` adds 100 enemy levels and applies the standard 2.5× health/shield modifiers; armor gets no Steel Path multiplier. Wiki base armor values below 200 are raised to the current 200 minimum after level scaling, and scaled armor is capped at 2,700. The generated case embeds the enemy's source base stats, scaled stats, wiki module, and source manifest.
+
+The enemy modules preserve base health, shields, armor, overguard, faction, base level, and available Eximus/Steel Path fields. Special boss damage attenuation, mission-specific modifiers, Eximus variants, and health-type damage rules are not all implemented yet. Do not treat every generated case as a complete description of every in-game variant. Keep raw snapshots and normalized catalogs together using their manifests.
+
+The weapon catalog includes Public Export melee combo-hit, slide, slam direct/radial, heavy attack, and heavy slam direct/radial damage, plus listed radius, range, follow-through, combo duration, and wind-up values. `list-attacks <weapon>` displays those available attack modes. `make-case` accepts `--attack <mode>`; mode names can be copied from `list-attacks`. For Arca Titron slam modes, `--slam-charges 0..5` models the +250% damage and +2 m radial range per charge, the charge consumption on a slam, and its forced Electricity proc. `--combo-multiplier 1..12` models the heavy-attack combo tier (set 2 for a 2× combo tier, such as 24 Initial Combo). Electricity's instant tick and five subsequent one-second ticks are simulated against one target. The desktop app offers these same inputs. Stance-specific combo attacks, status chaining to nearby enemies, full radial multi-target/falloff, and exact attack timing remain limitations.
+
+The mod catalog preserves rank display strings and compatibility metadata. The current supported subset converts base damage, critical chance/damage, status chance, multishot, fire rate, melee attack speed/damage, and one elemental damage type into stat changes. It does not convert arbitrary mod effects.
+
+Project data tooling and simulator are implemented in Rust. `update-data` retrieves current upstream snapshots, so use the committed raw files and manifests when you need the exact already-pinned versions rather than refreshing to the newest ones.
+
+Enemy data is derived from WARFRAME Wiki modules. Its licensing page says Module/MediaWiki code contributions are CC BY-SA 3.0 unless otherwise stated, while its site footer identifies CC BY-NC-SA 3.0 for site content. Preserve attribution and review [the Wiki licensing terms](https://wiki.warframe.com/w/WARFRAME_Wiki:Licensing) before redistribution.

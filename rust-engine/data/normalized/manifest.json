@@ -1,0 +1,25 @@
+{
+  "counts": {
+    "companions": 33,
+    "enemies": 986,
+    "modNamesWithDuplicates": 134,
+    "mods": 1603,
+    "warframes": 117,
+    "weaponNamesWithDuplicates": 10,
+    "weapons": 841
+  },
+  "enemyWikiManifestSha256": "699beeb43704d0216d0839a5593bda40dbce54a193feb2ac455851e3d0bad4fb",
+  "normalizedCatalog": {
+    "bytes": 2540751,
+    "file": "catalog.json",
+    "sha256": "a5564381f55b72fd72ddb2059b7a869aa39f70773789b8d23419d1658ab30074"
+  },
+  "normalizedEnemyCatalog": {
+    "bytes": 431471,
+    "file": "enemies.json",
+    "sha256": "c24324c0e70ebcbde43357dea30cf7076ca706dde79a3bc033dc6777ac3944e8"
+  },
+  "schemaVersion": 1,
+  "upstreamManifestSha256": "b0e4b93c4aa09bf7ce850bec1fc541c2292a791e0f854ab4a1152106d5a28a08",
+  "upstreamRetrievedAtUnix": 1796075446
+}
