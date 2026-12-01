@@ -11,6 +11,9 @@
 # Local simulation inputs and generated comparison outputs
 /work/
 /results/
+/rust-engine/data/local-index.sqlite3
+/rust-engine/data/local-index.sqlite3-shm
+/rust-engine/data/local-index.sqlite3-wal
 
 # Local secrets and OS files
 .env

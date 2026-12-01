@@ -1,8 +1,9 @@
 use serde::Serialize;
 use serde_json::Value;
-use std::{env, fs, process};
+use std::{env, fs, path::PathBuf, process};
 
 pub mod data;
+pub mod database;
 
 #[derive(Clone, Copy)]
 struct SplitMix64(u64);
@@ -54,12 +55,126 @@ struct Dot {
     next_tick: f64,
     end: f64,
     per_tick: f64,
+    bypass_armor: bool,
+    bypass_shields: bool,
 }
 struct Target {
     hp: f64,
     shields: f64,
     overguard: f64,
+    max_shields: f64,
+    max_overguard: f64,
     armor: f64,
+    viral_expires: Vec<f64>,
+    corrosive_expires: Vec<f64>,
+    magnetic_expires: Vec<f64>,
+    cold_expires: Vec<f64>,
+    cold_frozen_until: Option<f64>,
+    heat_started: Option<f64>,
+    heat_until: Option<f64>,
+    heat_armor_reduction: f64,
+    pending_dots: Vec<Dot>,
+}
+impl Target {
+    fn update_cold(&mut self, time: f64) {
+        if self.cold_frozen_until.is_some_and(|until| time >= until) {
+            self.cold_frozen_until = None;
+            self.cold_expires = vec![time + 6.0; 3];
+        }
+        self.cold_expires.retain(|expires| *expires > time + 1e-9);
+    }
+
+    fn cold_critical_damage_bonus(&self, time: f64) -> f64 {
+        if self.cold_frozen_until.is_some_and(|until| time < until) {
+            return 1.0;
+        }
+        match self.cold_expires.len().min(9) {
+            0 => 0.0,
+            stacks => 0.10 + 0.05 * (stacks - 1) as f64,
+        }
+    }
+
+    fn add_cold_proc(&mut self, time: f64) {
+        if self.cold_frozen_until.is_some_and(|until| time < until) {
+            return;
+        }
+        let stack_cap = if self.overguard > 0.0 { 4 } else { 10 };
+        if self.cold_expires.len() >= stack_cap {
+            return;
+        }
+        self.cold_expires.push(time + 6.0);
+        if self.cold_expires.len() >= 10 {
+            self.cold_frozen_until = Some(time + 3.0);
+        }
+    }
+
+    fn effective_armor(&self) -> f64 {
+        let stacks = self.corrosive_expires.len().min(10);
+        let strip = if stacks == 0 {
+            0.0
+        } else {
+            (0.20 + 0.06 * stacks as f64).min(0.80)
+        };
+        self.armor * (1.0 - strip) * (1.0 - self.heat_armor_reduction)
+    }
+
+    fn viral_health_multiplier(&self) -> f64 {
+        match self.viral_expires.len().min(10) {
+            0 => 1.0,
+            stacks => 2.0 + 0.25 * (stacks - 1) as f64,
+        }
+    }
+
+    fn magnetic_defense_multiplier(&self) -> f64 {
+        match self.magnetic_expires.len().min(10) {
+            0 => 1.0,
+            stacks => 2.0 + 0.25 * (stacks - 1) as f64,
+        }
+    }
+
+    fn add_heat_proc(&mut self, time: f64) {
+        if self.heat_until.is_none_or(|until| time >= until) {
+            self.heat_started = Some(time);
+        }
+        self.heat_until = Some(time + 6.0);
+    }
+
+    fn update_heat_strip(&mut self, time: f64) {
+        let Some(started) = self.heat_started else {
+            self.heat_armor_reduction = 0.0;
+            return;
+        };
+        let until = self.heat_until.unwrap_or(started);
+        if time <= until + 1e-9 {
+            let elapsed = (time - started).max(0.0);
+            self.heat_armor_reduction = if elapsed + 1e-9 < 0.5 {
+                0.0
+            } else if elapsed + 1e-9 < 1.0 {
+                0.15
+            } else if elapsed + 1e-9 < 1.5 {
+                0.30
+            } else if elapsed + 1e-9 < 2.0 {
+                0.40
+            } else {
+                0.50
+            };
+            return;
+        }
+        let elapsed = time - until;
+        self.heat_armor_reduction = if elapsed + 1e-9 < 1.5 {
+            0.50
+        } else if elapsed + 1e-9 < 3.0 {
+            0.40
+        } else if elapsed + 1e-9 < 4.5 {
+            0.30
+        } else if elapsed + 1e-9 < 6.0 {
+            0.15
+        } else {
+            self.heat_started = None;
+            self.heat_until = None;
+            0.0
+        };
+    }
 }
 
 fn num(v: &Value, k: &str, default: f64) -> f64 {
@@ -70,6 +185,19 @@ fn strv<'a>(v: &'a Value, k: &str, default: &'a str) -> &'a str {
 }
 fn clamp_nonnegative(x: f64) -> f64 {
     if x.is_finite() { x.max(0.0) } else { 0.0 }
+}
+fn armored_health_damage(amount: f64, armor: f64, bypass_armor: bool) -> f64 {
+    let amount = clamp_nonnegative(amount);
+    if amount <= 0.0 || bypass_armor || armor <= 0.0 {
+        return amount;
+    }
+    let armor_mult = if armor <= 2700.0 {
+        1.0 - 0.9 * (armor / 2700.0).sqrt()
+    } else {
+        300.0 / (300.0 + armor)
+    };
+    // Warframe applies a minimum of 1 health damage per damage type after armor.
+    amount.mul_add(armor_mult, 0.0).max(1.0)
 }
 fn quantized_base_crit_multiplier(value: f64) -> f64 {
     let value = (value as f32).clamp(0.0, 32.0);
@@ -100,64 +228,192 @@ fn get_damage_types(stats: &Value) -> Vec<(String, f64)> {
     result.sort_by(|a, b| a.0.cmp(&b.0));
     result
 }
-fn apply_damage(target: &mut Target, amount: f64, bypass_armor: bool) -> f64 {
-    let armor_mult = if bypass_armor || target.armor <= 0.0 {
-        1.0
-    } else if target.armor <= 2700.0 {
-        1.0 - 0.9 * (target.armor / 2700.0).sqrt()
-    } else {
-        300.0 / (300.0 + target.armor)
-    };
+fn apply_damage(
+    target: &mut Target,
+    amount: f64,
+    bypass_armor: bool,
+    bypass_shields: bool,
+    time: f64,
+) -> f64 {
     let mut left = clamp_nonnegative(amount);
-    let over = left.min(target.overguard);
-    target.overguard -= over;
-    left -= over;
-    let shield = left.min(target.shields);
-    target.shields -= shield;
-    left -= shield;
-    let hp = (left * armor_mult).min(target.hp);
+    let mut dealt = 0.0;
+    if target.overguard > 0.0 {
+        let multiplier = target.magnetic_defense_multiplier();
+        let damage = left * multiplier;
+        let over = damage.min(target.overguard);
+        target.overguard -= over;
+        dealt += over;
+        left -= over / multiplier;
+        if target.overguard <= 0.0 {
+            queue_magnetic_break_damage(target, time, target.max_overguard);
+        }
+    }
+    if !bypass_shields && target.shields > 0.0 && left > 0.0 {
+        let multiplier = target.magnetic_defense_multiplier();
+        let damage = left * multiplier;
+        let shield = damage.min(target.shields);
+        target.shields -= shield;
+        dealt += shield;
+        left -= shield / multiplier;
+        if target.shields <= 0.0 {
+            queue_magnetic_break_damage(target, time, target.max_shields);
+        }
+    }
+    let hp = armored_health_damage(
+        left * target.viral_health_multiplier(),
+        target.effective_armor(),
+        bypass_armor,
+    )
+    .min(target.hp);
     target.hp -= hp;
-    over + shield + hp
+    dealt + hp
 }
 
-fn hit_damage_number(target: &Target, components: impl IntoIterator<Item = (f64, bool)>) -> f64 {
+fn queue_magnetic_break_damage(target: &mut Target, time: f64, max_defense: f64) {
+    let stacks = target.magnetic_expires.len().min(10);
+    if stacks == 0 || max_defense <= 0.0 {
+        return;
+    }
+    let total_damage = max_defense * 0.03 * stacks as f64;
+    target.pending_dots.push(Dot {
+        status: "Magnetic Break Electricity".into(),
+        next_tick: time,
+        end: time + 5.0,
+        per_tick: total_damage / 6.0,
+        bypass_armor: false,
+        bypass_shields: false,
+    });
+}
+
+fn hit_damage_number(
+    target: &Target,
+    components: impl IntoIterator<Item = (f64, bool, bool)>,
+) -> f64 {
     let mut overguard = target.overguard;
     let mut shields = target.shields;
     let mut total = 0.0;
-    for (amount, bypass_armor) in components {
+    for (amount, bypass_armor, bypass_shields) in components {
         let mut left = clamp_nonnegative(amount);
-        let over = left.min(overguard);
-        overguard -= over;
-        left -= over;
-        let shield = left.min(shields);
-        shields -= shield;
-        left -= shield;
-        let armor_mult = if bypass_armor || target.armor <= 0.0 {
-            1.0
-        } else if target.armor <= 2700.0 {
-            1.0 - 0.9 * (target.armor / 2700.0).sqrt()
-        } else {
-            300.0 / (300.0 + target.armor)
-        };
-        total += over + shield + left * armor_mult;
+        let mut dealt = 0.0;
+        if overguard > 0.0 {
+            let multiplier = target.magnetic_defense_multiplier();
+            let over = (left * multiplier).min(overguard);
+            overguard -= over;
+            dealt += over;
+            left -= over / multiplier;
+        }
+        if !bypass_shields && shields > 0.0 && left > 0.0 {
+            let multiplier = target.magnetic_defense_multiplier();
+            let shield = (left * multiplier).min(shields);
+            shields -= shield;
+            dealt += shield;
+            left -= shield / multiplier;
+        }
+        total += dealt
+            + armored_health_damage(
+                left * target.viral_health_multiplier(),
+                target.effective_armor(),
+                bypass_armor,
+            );
     }
     total
 }
 
 fn type_multiplier(faction: &str, damage_type: &str) -> f64 {
-    if faction.eq_ignore_ascii_case("Grineer") && damage_type.eq_ignore_ascii_case("Impact") {
-        return 1.5;
+    let faction = faction.trim().to_ascii_lowercase();
+    let damage_type = damage_type.trim().to_ascii_lowercase();
+    let (vulnerable, resistant): (&[&str], &[&str]) = match faction.as_str() {
+        "grineer" => (&["impact", "corrosive"], &[]),
+        "kuva grineer" => (&["impact", "corrosive"], &["heat"]),
+        "corpus" => (&["puncture", "magnetic"], &[]),
+        "corpus amalgam" => (&["electricity", "magnetic"], &["blast"]),
+        "infested" => (&["slash", "heat"], &[]),
+        "infested deimos" => (&["blast", "gas"], &["viral"]),
+        "orokin" => (&["puncture", "viral"], &["radiation"]),
+        "sentient" => (&["cold", "radiation"], &["corrosive"]),
+        "narmer" => (&["slash", "toxin"], &["magnetic"]),
+        "the murmur" | "murmur" => (&["electricity", "radiation"], &["viral"]),
+        "zariman" => (&["void"], &[]),
+        "scaldra" => (&["impact", "corrosive"], &["gas"]),
+        "techrot" => (&["gas", "magnetic"], &["cold"]),
+        "anarchs" => (&["impact", "electricity"], &["radiation"]),
+        _ => (&[], &[]),
+    };
+    if vulnerable.iter().any(|kind| *kind == damage_type) {
+        1.5
+    } else if resistant.iter().any(|kind| *kind == damage_type) {
+        0.5
+    } else {
+        1.0
     }
-    if faction.eq_ignore_ascii_case("Orokin") {
-        if damage_type.eq_ignore_ascii_case("Puncture") || damage_type.eq_ignore_ascii_case("Viral")
+}
+
+fn bypasses_shields(damage_type: &str) -> bool {
+    damage_type.eq_ignore_ascii_case("Toxin")
+}
+
+fn roll_status_type(rng: &mut SplitMix64, damage_types: &[(String, f64)]) -> Option<String> {
+    let total: f64 = damage_types.iter().map(|(_, damage)| damage.max(0.0)).sum();
+    if total <= 0.0 {
+        return None;
+    }
+    let mut pick = rng.unit() * total;
+    for (kind, damage) in damage_types {
+        pick -= damage.max(0.0);
+        if pick <= 0.0 {
+            return Some(kind.clone());
+        }
+    }
+    damage_types.last().map(|(kind, _)| kind.clone())
+}
+
+fn roll_status_types(
+    rng: &mut SplitMix64,
+    status_chance: f64,
+    damage_types: &[(String, f64)],
+) -> Vec<String> {
+    let chance = status_chance.clamp(0.0, 64.0);
+    let guaranteed = chance.floor() as usize;
+    let mut statuses = Vec::with_capacity(guaranteed + 1);
+    for _ in 0..guaranteed {
+        if let Some(status) = roll_status_type(rng, damage_types) {
+            statuses.push(status);
+        }
+    }
+    let fractional = chance.fract();
+    if fractional > 0.0 && rng.unit() < fractional {
+        if let Some(status) = roll_status_type(rng, damage_types) {
+            statuses.push(status);
+        }
+    }
+    statuses
+}
+
+fn apply_status_stack(target: &mut Target, status: &str, time: f64) {
+    if status == "Cold" {
+        target.add_cold_proc(time);
+        return;
+    }
+    if status == "Heat" {
+        target.add_heat_proc(time);
+        return;
+    }
+    let (stacks, duration, max_stacks) = match status {
+        "Viral" => (&mut target.viral_expires, 6.0, 10),
+        "Corrosive" => (&mut target.corrosive_expires, 8.0, 10),
+        "Magnetic" => (&mut target.magnetic_expires, 6.0, 10),
+        _ => return,
+    };
+    if stacks.len() >= max_stacks {
+        if let Some((oldest, _)) = stacks
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| a.total_cmp(b))
         {
-            return 1.5;
-        }
-        if damage_type.eq_ignore_ascii_case("Radiation") {
-            return 0.5;
+            stacks.remove(oldest);
         }
     }
-    1.0
+    stacks.push(time + duration);
 }
 
 fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
@@ -173,6 +429,10 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         .or_else(|| modes.first())
         .ok_or("weaponStats is empty")?;
     let attack_profile = input.get("attackProfile").unwrap_or(&Value::Null);
+    let is_continuous_beam = attack_profile
+        .get("isContinuousBeam")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let is_slam = attack_profile
         .get("isSlam")
         .and_then(Value::as_bool)
@@ -216,6 +476,8 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         quantized_base_crit_multiplier(num(stats, "finalCritMultiplier", 1.0))
     }
     .max(1.0);
+    let noncrit_proc_chance = num(stats, "nonCritProcChance", 0.0).clamp(0.0, 1.0);
+    let noncrit_proc_multiplier = 1.0 + num(stats, "nonCritProcDamagePct", 0.0).max(0.0) / 100.0;
     let mut damage_types = get_damage_types(stats);
     let raw_per_projectile: f64 = damage_types.iter().map(|(_, x)| *x).sum();
     let modded_base_damage = num(stats, "moddedBaseDamage", raw_per_projectile);
@@ -225,7 +487,6 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             *amount = ((*amount / quantization_scale) + 0.5).floor() * quantization_scale;
         }
     }
-    let base_damage = num(stats, "base_damage", raw_per_projectile);
     let sim_scale = num(stats, "simulationAdditiveDamageBonus", 0.0);
     let enemy = input.get("enemyConfig").unwrap_or(&Value::Null);
     let faction = strv(enemy, "faction", "");
@@ -238,7 +499,11 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     let headshot_multiplier = num(enemy, "headshotMultiplier", 1.0).max(1.0);
     let global_scale = (1.0 + sim_scale).max(0.0)
         * num(enemy, "damageResistance", 1.0).max(0.0)
-        * (1.0 + num(stats, "simulationFactionDamageBonus", 0.0));
+        * (1.0 + num(stats, "simulationFactionDamageBonus", 0.0))
+        * (1.0 + num(stats, "simulationMultiplicativeDamageBonus", 0.0))
+        * (1.0 + num(stats, "simulationTargetDamageVulnerability", 0.0));
+    let direct_damage_scale =
+        global_scale * (1.0 + num(stats, "simulationTargetStatusDamageBonus", 0.0));
     let status_chance = (num(
         stats,
         "simulationPerProjectileStatusChance",
@@ -261,11 +526,30 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             "overguard",
             0.0,
         )),
+        max_shields: clamp_nonnegative(num(
+            input.get("enemyConfig").unwrap_or(&Value::Null),
+            "shields",
+            0.0,
+        )),
+        max_overguard: clamp_nonnegative(num(
+            input.get("enemyConfig").unwrap_or(&Value::Null),
+            "overguard",
+            0.0,
+        )),
         armor: clamp_nonnegative(num(
             input.get("enemyConfig").unwrap_or(&Value::Null),
             "armor",
             0.0,
         )),
+        viral_expires: Vec::new(),
+        corrosive_expires: Vec::new(),
+        magnetic_expires: Vec::new(),
+        cold_expires: Vec::new(),
+        cold_frozen_until: None,
+        heat_started: None,
+        heat_until: None,
+        heat_armor_reduction: 0.0,
+        pending_dots: Vec::new(),
     };
     let mut rng = SplitMix64::new(seed);
     let mut dots: Vec<Dot> = Vec::new();
@@ -284,19 +568,34 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     let mut next_shot = 1.0 / fps;
     let mut ammo = mag_size;
     let mut reload_until = 0.0;
+    let mut beam_ramp_start: Option<f64> = None;
     for frame in 0..=frames {
         let time = frame as f64 / fps;
+        target
+            .viral_expires
+            .retain(|expires| *expires > time + 1e-9);
+        target
+            .corrosive_expires
+            .retain(|expires| *expires > time + 1e-9);
+        target
+            .magnetic_expires
+            .retain(|expires| *expires > time + 1e-9);
+        target.update_cold(time);
+        target.update_heat_strip(time);
+        dots.append(&mut target.pending_dots);
         let mut keep = Vec::with_capacity(dots.len());
         for mut d in dots.drain(..) {
             if d.next_tick <= time + 1e-9 && d.next_tick <= d.end + 1e-9 {
-                let bypass = d.status == "Slash";
-                let dealt = if d.status == "Slash" {
-                    let hp_hit = d.per_tick.min(target.hp);
-                    target.hp -= hp_hit;
-                    hp_hit
-                } else {
-                    apply_damage(&mut target, d.per_tick, bypass)
-                };
+                let dealt = apply_damage(
+                    &mut target,
+                    d.per_tick,
+                    d.bypass_armor,
+                    d.bypass_shields,
+                    d.next_tick,
+                );
+                if target.hp <= 0.0 && ttk.is_none() {
+                    ttk = Some(d.next_tick);
+                }
                 total_damage += dealt;
                 dot_sum += dealt;
                 events.push(Event {
@@ -313,35 +612,66 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             }
         }
         dots = keep;
+        if target.hp <= 0.0 {
+            continue;
+        }
         if time + 1e-9 < next_shot || time > seconds {
             continue;
         }
-        if ammo < 1.0 {
+        let ammo_consumption = num(stats, "ammoConsumption", 1.0).max(0.0);
+        if ammo + 1e-9 < ammo_consumption {
             if reload_until == 0.0 {
                 reload_until = time + reload;
+                if is_continuous_beam {
+                    beam_ramp_start = None;
+                }
             }
             if time + 1e-9 < reload_until {
                 continue;
             }
             ammo = mag_size;
             reload_until = 0.0;
+            next_shot = time;
         }
         let pellets = multishot.floor() as u32 + u32::from(rng.unit() < multishot.fract());
         let mut shot_raw = 0.0;
-        for _ in 0..pellets {
+        // Same-target copies from a continuous weapon form one damage tick.
+        // Ordinary projectiles continue to resolve as independent hit groups.
+        let hit_groups: Vec<u32> = if is_continuous_beam && pellets > 0 {
+            vec![pellets]
+        } else {
+            vec![1; pellets as usize]
+        };
+        for copies_in_hit in hit_groups {
+            let merged_damage_scale = copies_in_hit as f64;
+            let beam_damage_scale = if is_continuous_beam {
+                let start = *beam_ramp_start.get_or_insert(time);
+                let initial = num(attack_profile, "beamRampStartFactor", 0.2).clamp(0.0, 1.0);
+                initial + (1.0 - initial) * ((time - start) / 0.6).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
             let crit_roll = rng.unit();
             let crit_tier = if crit_roll < crit_chance {
                 1 + ((crit_chance - crit_roll).floor() as u32)
             } else {
                 0
             };
+            let noncrit_proc =
+                crit_tier == 0 && noncrit_proc_chance > 0.0 && rng.unit() < noncrit_proc_chance;
+            let noncrit_proc_factor = if noncrit_proc {
+                noncrit_proc_multiplier
+            } else {
+                1.0
+            };
             let is_headshot = rng.unit() < headshot_chance;
+            let effective_crit_mult = crit_mult + target.cold_critical_damage_bonus(time);
             let crit_factor = if crit_tier == 0 {
                 1.0
             } else if is_headshot {
-                1.0 + crit_tier as f64 * (2.0 * crit_mult - 1.0)
+                1.0 + crit_tier as f64 * (2.0 * effective_crit_mult - 1.0)
             } else {
-                1.0 + crit_tier as f64 * (crit_mult - 1.0)
+                1.0 + crit_tier as f64 * (effective_crit_mult - 1.0)
             };
             let head_mult = if is_headshot {
                 headshot_multiplier
@@ -350,28 +680,44 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             };
             let slam_multiplier = remaining_slam_capacitor;
             let raw = raw_per_projectile
-                * global_scale
+                * merged_damage_scale
+                * beam_damage_scale
+                * direct_damage_scale
                 * crit_factor
                 * head_mult
                 * combo_multiplier
-                * slam_multiplier;
+                * slam_multiplier
+                * noncrit_proc_factor;
             shot_raw += raw;
             let mut dealt = 0.0;
             let mut hit_components = Vec::with_capacity(damage_types.len());
             for (kind, amount) in &damage_types {
                 let component = amount
-                    * global_scale
+                    * merged_damage_scale
+                    * beam_damage_scale
+                    * direct_damage_scale
                     * crit_factor
                     * head_mult
                     * combo_multiplier
-                    * slam_multiplier;
-                hit_components.push((component * type_multiplier(&faction, kind), false));
+                    * slam_multiplier
+                    * noncrit_proc_factor;
+                hit_components.push((
+                    component * type_multiplier(&faction, kind),
+                    false,
+                    bypasses_shields(kind),
+                ));
             }
             if first_hit == 0.0 {
                 first_hit = hit_damage_number(&target, hit_components.iter().copied());
             }
-            for (effective_component, bypass_armor) in hit_components {
-                dealt += apply_damage(&mut target, effective_component, bypass_armor);
+            for (effective_component, bypass_armor, bypass_shields) in hit_components {
+                dealt += apply_damage(
+                    &mut target,
+                    effective_component,
+                    bypass_armor,
+                    bypass_shields,
+                    time,
+                );
             }
             if is_slam && slam_multiplier > 1.0 {
                 remaining_slam_capacitor = 1.0;
@@ -391,10 +737,13 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                         * slam_multiplier
                         * type_multiplier(&faction, "Electricity")
                         * 0.5;
-                    let status_display = hit_damage_number(&target, [(tick, false)]);
-                    let instant = apply_damage(&mut target, tick, false);
+                    let status_display = hit_damage_number(&target, [(tick, false, false)]);
+                    let instant = apply_damage(&mut target, tick, false, false, time);
                     total_damage += instant;
                     dot_sum += instant;
+                    if target.hp <= 0.0 && ttk.is_none() {
+                        ttk = Some(time);
+                    }
                     if first_hit_status_damage == 0.0 {
                         first_hit_status_damage = status_display;
                     }
@@ -410,61 +759,97 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                         next_tick: time + 1.0,
                         end: time + 5.0,
                         per_tick: tick,
+                        bypass_armor: false,
+                        bypass_shields: false,
                     });
                 }
             }
-            let mut proc = None;
-            if rng.unit() < status_chance {
-                let weight_sum: f64 = damage_types.iter().map(|(_, v)| *v).sum();
-                if weight_sum > 0.0 {
-                    let mut pick = rng.unit() * weight_sum;
-                    for (kind, weight) in &damage_types {
-                        pick -= *weight;
-                        if pick <= 0.0 {
-                            proc = Some(kind.clone());
-                            break;
-                        }
-                    }
-                }
-            }
-            if let Some(status) = proc.as_deref() {
-                let dot_factor = match status {
-                    "Slash" => 0.35,
-                    "Heat" => 0.5,
-                    _ => 0.0,
-                };
-                if dot_factor > 0.0 {
-                    // MVP: slash and heat periodic damage only; other proc mechanics are not modeled yet.
-                    let adjusted = base_damage
-                        * global_scale
-                        * dot_factor
-                        * combo_multiplier
-                        * slam_multiplier;
-                    dots.push(Dot {
-                        status: status.to_string(),
-                        next_tick: time + 1.0,
-                        end: time + 6.0,
-                        per_tick: adjusted,
-                    });
-                }
-            }
+            // Enemy Overguard blocks crowd-control effects, but allows damage
+            // statuses such as Magnetic, Heat, Viral, and Corrosive.
+            let merged_status_chance = if is_continuous_beam {
+                status_chance * merged_damage_scale
+            } else {
+                status_chance
+            };
+            let proc_types = roll_status_types(&mut rng, merged_status_chance, &damage_types);
+            let first_proc = proc_types.first().cloned();
             if input.get("generateDebugLog").and_then(Value::as_bool) == Some(true) {
                 events.push(Event {
                     time,
-                    kind: "Projectile Hit".into(),
+                    kind: if is_continuous_beam {
+                        "Continuous Beam Tick".into()
+                    } else if noncrit_proc {
+                        "Projectile Hit · Incarnon non-critical damage proc".into()
+                    } else {
+                        "Projectile Hit".into()
+                    },
                     damage: dealt,
                     crit_tier,
-                    status: proc,
+                    status: first_proc,
                 });
+            }
+            for status in &proc_types {
+                apply_status_stack(&mut target, status, time);
+                let dot_factor = match status.as_str() {
+                    "Slash" => 0.35,
+                    "Heat" | "Toxin" => 0.5,
+                    _ => 0.0,
+                };
+                if dot_factor > 0.0 {
+                    // The initial DoT model uses modded base damage, the
+                    // inducing critical tier, applicable global multipliers,
+                    // and the damage type's current faction modifier.
+                    let tick_multiplier = dot_factor
+                        * direct_damage_scale
+                        * combo_multiplier
+                        * slam_multiplier
+                        * type_multiplier(&faction, status);
+                    let seed =
+                        modded_base_damage * merged_damage_scale * beam_damage_scale * crit_factor;
+                    let adjusted = (seed + 1.0) * tick_multiplier;
+                    let merged_heat = if status == "Heat" {
+                        if let Some(heat) = dots.iter_mut().find(|dot| dot.status == "Heat") {
+                            // Heat adds each new seed to the same DoT group
+                            // and refreshes the shared six-second duration.
+                            heat.per_tick += seed * tick_multiplier;
+                            heat.end = time + 6.0;
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+                    let immediate = status == "Electricity" || status == "Gas";
+                    if !merged_heat {
+                        dots.push(Dot {
+                            status: status.clone(),
+                            next_tick: if immediate { time } else { time + 1.0 },
+                            end: time + if immediate { 5.0 } else { 6.0 },
+                            per_tick: adjusted,
+                            bypass_armor: status == "Slash",
+                            bypass_shields: status == "Slash" || status == "Toxin",
+                        });
+                    }
+                }
+                if input.get("generateDebugLog").and_then(Value::as_bool) == Some(true) {
+                    events.push(Event {
+                        time,
+                        kind: "Status Proc".into(),
+                        damage: 0.0,
+                        crit_tier,
+                        status: Some(status.clone()),
+                    });
+                }
             }
         }
         if pellets > 0 {
             shots += 1;
             raw_sum += shot_raw;
         }
-        ammo -= num(stats, "ammoConsumption", 1.0).max(0.0);
+        ammo -= ammo_consumption;
         next_shot += 1.0 / fire_rate;
-        if target.hp + target.shields + target.overguard <= 0.0 && ttk.is_none() {
+        if target.hp <= 0.0 && ttk.is_none() {
             ttk = Some(time);
         }
     }
@@ -501,9 +886,11 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         },
         model: "native-warframe-sim-mvp-0.1",
         limitations: vec![
-            "models basic current armor reduction, weapon damage quantization, Grineer Impact vulnerability, and Orokin Puncture/Viral vulnerability and Radiation resistance; other enemy damage-type modifiers and hit-zone profiles are not modeled",
+            "models weapon damage quantization, current base armor reduction, per-type armored-health minimum damage, Toxin shield bypass, and the faction modifiers listed in docs/DAMAGE_MODEL.md; enemy-specific exceptions and hit-zone profiles are not modeled",
             "models Arca Titron's guaranteed Electricity proc and its direct-target ticks; proc chaining to nearby enemies, multi-target radial falloff/coverage, other forced procs, stacking interactions, armor stripping, and buff/conditional semantics remain unsupported",
             "base critical damage quantization is modeled; crit chance above 100% and fractional multishot use a simplified roll model",
+            "continuous beam same-target multishot merging, common startup ramp with selected exceptions, and Wiki ammo cost are modeled; target-switch decay, chaining, area effects, and other weapon-specific beam behavior remain incomplete",
+            "status chance above 100% can roll multiple independently weighted procs; Viral, Corrosive, and Magnetic stacks, timed Heat armor stripping, and basic Slash, Heat, and Toxin damage-over-time are modeled; Heat inheritance, Magnetic regeneration and break-trigger edge cases, elemental DoT scaling, status-duration modifiers, and control immunities remain incomplete",
             "60 Hz event stepping is an approximation of continuous firing and status timing",
         ],
     })
@@ -618,10 +1005,34 @@ fn main() {
                 }
             }
         }
+        "db-index" => {
+            let output = args
+                .get(2)
+                .map(PathBuf::from)
+                .unwrap_or_else(|| database::default_db_path(&root));
+            match database::sync_index(&root, &output) {
+                Ok(status) => println!("{}", serde_json::to_string_pretty(&status).unwrap()),
+                Err(e) => {
+                    eprintln!("database index failed: {e}");
+                    process::exit(1);
+                }
+            }
+        }
+        "db-search" => {
+            let db = database::default_db_path(&root);
+            let query = args.iter().skip(2).cloned().collect::<Vec<_>>().join(" ");
+            match database::search(&db, &query, None, 25) {
+                Ok(hits) => println!("{}", serde_json::to_string_pretty(&hits).unwrap()),
+                Err(e) => {
+                    eprintln!("database search failed: {e}");
+                    process::exit(1);
+                }
+            }
+        }
         "make-case" => {
             if args.len() < 3 {
                 eprintln!(
-                    "Usage: native-warframe-sim make-case <weapon-name> --enemy NAME --level N [--attack MODE] [--slam-charges 0-5] [--combo-multiplier 1-12] [--mod NAME=RANK ...] [--steel-path] [--seconds N] [--output FILE]"
+                    "Usage: native-warframe-sim make-case <weapon-name> --enemy NAME --level N [--attack MODE] [--valence-type TYPE --valence-bonus 25-60] [--slam-charges 0-5] [--combo-multiplier 1-12] [--mod NAME=RANK ...] [--steel-path] [--seconds N] [--output FILE]"
                 );
                 process::exit(2)
             }
@@ -633,6 +1044,8 @@ fn main() {
             let mut attack_mode = String::new();
             let mut slam_charges = 0u8;
             let mut combo_multiplier = 1.0f64;
+            let mut valence_type: Option<String> = None;
+            let mut valence_bonus = 0.0f64;
             let mut mod_specifications = Vec::new();
             let mut i = 3;
             while i < args.len() {
@@ -654,6 +1067,8 @@ fn main() {
                     "--attack" => attack_mode = val.clone(),
                     "--slam-charges" => slam_charges = parse_arg(val, key),
                     "--combo-multiplier" => combo_multiplier = parse_arg(val, key),
+                    "--valence-type" => valence_type = Some(val.clone()),
+                    "--valence-bonus" => valence_bonus = parse_arg(val, key),
                     "--seconds" => seconds = parse_arg(val, key),
                     "--output" => output = Some(val.clone()),
                     _ => {
@@ -671,7 +1086,11 @@ fn main() {
                 eprintln!("--level is required");
                 process::exit(2)
             };
-            match data::make_weapon_case_for_attack_with_mechanics(
+            if valence_type.is_some() != (valence_bonus > 0.0) {
+                eprintln!("--valence-type and --valence-bonus must be supplied together");
+                process::exit(2)
+            }
+            match data::make_weapon_case_for_attack_with_valence(
                 &root,
                 &args[2],
                 &enemy_name,
@@ -681,6 +1100,8 @@ fn main() {
                 &attack_mode,
                 slam_charges,
                 combo_multiplier,
+                valence_type.as_deref(),
+                valence_bonus,
                 &mod_specifications,
             ) {
                 Ok(case) => {
@@ -711,7 +1132,7 @@ fn parse_arg<T: std::str::FromStr>(value: &str, key: &str) -> T {
 }
 fn usage() {
     eprintln!(
-        "Usage:\n  native-warframe-sim update-data\n  native-warframe-sim normalize-cached\n  native-warframe-sim list-weapons\n  native-warframe-sim list-mods <weapon-name>\n  native-warframe-sim list-attacks <weapon-name>\n  native-warframe-sim make-case <weapon-name> [--attack MODE] [options]\n  native-warframe-sim <case-or-input.json> [sample-count] [base-seed] [output.json]"
+        "Usage:\n  native-warframe-sim update-data\n  native-warframe-sim normalize-cached\n  native-warframe-sim list-weapons\n  native-warframe-sim list-mods <weapon-name>\n  native-warframe-sim list-attacks <weapon-name>\n  native-warframe-sim db-index [output-path]\n  native-warframe-sim db-search <terms...>\n  native-warframe-sim make-case <weapon-name> [--attack MODE] [options]\n  native-warframe-sim <case-or-input.json> [sample-count] [base-seed] [output.json]"
     );
 }
 fn run_simulation(args: &[String]) {

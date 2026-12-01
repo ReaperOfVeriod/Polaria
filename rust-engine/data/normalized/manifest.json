@@ -10,9 +10,9 @@
   },
   "enemyWikiManifestSha256": "699beeb43704d0216d0839a5593bda40dbce54a193feb2ac455851e3d0bad4fb",
   "normalizedCatalog": {
-    "bytes": 2540751,
+    "bytes": 2662564,
     "file": "catalog.json",
-    "sha256": "a5564381f55b72fd72ddb2059b7a869aa39f70773789b8d23419d1658ab30074"
+    "sha256": "1b2b201500449a4e0f005dd527e3c5719be08d9e36648d275b0c8993731f1889"
   },
   "normalizedEnemyCatalog": {
     "bytes": 431471,
@@ -21,5 +21,10 @@
   },
   "schemaVersion": 1,
   "upstreamManifestSha256": "b0e4b93c4aa09bf7ce850bec1fc541c2292a791e0f854ab4a1152106d5a28a08",
-  "upstreamRetrievedAtUnix": 1796075446
+  "upstreamRetrievedAtUnix": 1796075446,
+  "weaponWikiModules": {
+    "Weapons_melee.lua": "633f674dc86fb9d511b5760bd9f20721ac8ed97d478aa7f9b9c9ca52326e0edf",
+    "Weapons_primary.lua": "4df3199cc9233c20f93c13944126e3ebd47e805bd196e31f05a6495df216e21c",
+    "Weapons_secondary.lua": "ae871e3a6f3279551f8cc5cb4f3c20d93e619d7c8f1d18e306b18c50bc2c0e41"
+  }
 }

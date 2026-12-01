@@ -29,7 +29,18 @@
     "resources": {
       "../../rust-engine/data/normalized/catalog.json": "engine-data/data/normalized/catalog.json",
       "../../rust-engine/data/normalized/enemies.json": "engine-data/data/normalized/enemies.json",
-      "../../rust-engine/data/normalized/manifest.json": "engine-data/data/normalized/manifest.json"
+      "../../rust-engine/data/normalized/manifest.json": "engine-data/data/normalized/manifest.json",
+      "../../rust-engine/data/public-export/manifest.json": "engine-data/data/public-export/manifest.json",
+      "../../rust-engine/data/public-export/ExportWarframes_en.json": "engine-data/data/public-export/ExportWarframes_en.json",
+      "../../rust-engine/data/public-export/ExportUpgrades_en.json": "engine-data/data/public-export/ExportUpgrades_en.json",
+      "../../rust-engine/data/public-export/ExportWeapons_en.json": "engine-data/data/public-export/ExportWeapons_en.json",
+      "../../rust-engine/data/public-export/ExportSentinels_en.json": "engine-data/data/public-export/ExportSentinels_en.json",
+      "../../rust-engine/data/public-export/ExportRelicArcane_en.json": "engine-data/data/public-export/ExportRelicArcane_en.json",
+      "../../rust-engine/data/public-export/ExportRegions_en.json": "engine-data/data/public-export/ExportRegions_en.json",
+      "../../rust-engine/data/enemy-wiki/manifest.json": "engine-data/data/enemy-wiki/manifest.json",
+      "../../rust-engine/data/weapon-wiki/incarnon-profiles.json": "engine-data/data/weapon-wiki/incarnon-profiles.json",
+      "../../rust-engine/data/weapon-wiki/riven-stats.json": "engine-data/data/weapon-wiki/riven-stats.json",
+      "../../rust-engine/data/weapon-wiki/manifest.json": "engine-data/data/weapon-wiki/manifest.json"
     },
     "icon": [
       "icons/32x32.png",

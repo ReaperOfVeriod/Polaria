@@ -1,0 +1,748 @@
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+const SCHEMA_VERSION: i64 = 1;
+const INDEXER_VERSION: &str = "3";
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub id: String,
+    pub category: String,
+    pub name: String,
+    pub summary: String,
+    pub source: String,
+    pub payload: Value,
+    pub score: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexStatus {
+    pub database_path: String,
+    pub entity_count: u64,
+    pub source_count: u64,
+    pub schema_version: i64,
+    pub fingerprint: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedBuildSummary {
+    pub name: String,
+    pub updated_at: String,
+}
+
+pub fn save_build(path: &Path, name: &str, loadout: &Value) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err("Loadout name must be between 1 and 80 characters".into());
+    }
+    if !loadout.is_object() {
+        return Err("Loadout data must be a JSON object".into());
+    }
+    let id = name.to_lowercase();
+    let serialized =
+        serde_json::to_string(loadout).map_err(|e| format!("serialize loadout: {e}"))?;
+    let now = unix_timestamp().to_string();
+    let conn = open(path)?;
+    conn.execute(
+        "INSERT INTO saved_builds(build_id,name,loadout_json,created_at,updated_at)
+         VALUES(?1,?2,?3,?4,?4)
+         ON CONFLICT(build_id) DO UPDATE SET name=excluded.name,
+           loadout_json=excluded.loadout_json, updated_at=excluded.updated_at",
+        params![id, name, serialized, now],
+    )
+    .map_err(|e| format!("save named loadout: {e}"))?;
+    Ok(())
+}
+
+pub fn list_saved_builds(path: &Path) -> Result<Vec<SavedBuildSummary>, String> {
+    let conn = open(path)?;
+    let mut statement = conn
+        .prepare("SELECT name,updated_at FROM saved_builds ORDER BY lower(name),name")
+        .map_err(|e| format!("prepare saved loadout list: {e}"))?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok(SavedBuildSummary {
+                name: row.get(0)?,
+                updated_at: row.get(1)?,
+            })
+        })
+        .map_err(|e| format!("list saved loadouts: {e}"))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("read saved loadout list: {e}"))
+}
+
+pub fn load_build(path: &Path, name: &str) -> Result<Value, String> {
+    let conn = open(path)?;
+    let serialized: String = conn
+        .query_row(
+            "SELECT loadout_json FROM saved_builds WHERE build_id=?1",
+            [name.trim().to_lowercase()],
+            |row| row.get(0),
+        )
+        .map_err(|e| format!("load named loadout {name:?}: {e}"))?;
+    serde_json::from_str(&serialized).map_err(|e| format!("parse saved loadout: {e}"))
+}
+
+pub fn delete_build(path: &Path, name: &str) -> Result<bool, String> {
+    let conn = open(path)?;
+    conn.execute(
+        "DELETE FROM saved_builds WHERE build_id=?1",
+        [name.trim().to_lowercase()],
+    )
+    .map(|changed| changed > 0)
+    .map_err(|e| format!("delete named loadout: {e}"))
+}
+
+fn unix_timestamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or_default()
+}
+
+fn open(path: &Path) -> Result<Connection, String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("create database directory: {e}"))?;
+    }
+    let conn = Connection::open(path).map_err(|e| format!("open SQLite database: {e}"))?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
+    conn.pragma_update(None, "foreign_keys", "ON")
+        .map_err(|e| e.to_string())?;
+    conn.execute_batch(
+        "PRAGMA journal_mode=WAL;
+         CREATE TABLE IF NOT EXISTS app_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS sources(
+           source_id TEXT PRIMARY KEY, retrieved_at TEXT NOT NULL, manifest_sha256 TEXT NOT NULL,
+           manifest_json TEXT NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS entities(
+           entity_id TEXT PRIMARY KEY, category TEXT NOT NULL, name TEXT NOT NULL,
+           lookup_name TEXT NOT NULL, summary TEXT NOT NULL, source_id TEXT NOT NULL,
+           payload_json TEXT NOT NULL,
+           FOREIGN KEY(source_id) REFERENCES sources(source_id)
+         );
+         CREATE INDEX IF NOT EXISTS entities_category_name ON entities(category, lookup_name);
+         CREATE VIRTUAL TABLE IF NOT EXISTS entity_search USING fts5(
+           entity_id UNINDEXED, category UNINDEXED, name, summary, tokenize='unicode61 remove_diacritics 2'
+         );
+         CREATE TABLE IF NOT EXISTS saved_builds(
+           build_id TEXT PRIMARY KEY, name TEXT NOT NULL, loadout_json TEXT NOT NULL,
+           created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS reference_scenarios(
+           scenario_id TEXT PRIMARY KEY, name TEXT NOT NULL, game_version TEXT,
+           conditions_json TEXT NOT NULL, expected_json TEXT, evidence TEXT NOT NULL DEFAULT '',
+           verification_status TEXT NOT NULL DEFAULT 'unverified', updated_at TEXT NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS damage_observations(
+           observation_id TEXT PRIMARY KEY, scenario_id TEXT, observed_json TEXT NOT NULL,
+           evidence TEXT NOT NULL DEFAULT '', observed_at TEXT NOT NULL,
+           FOREIGN KEY(scenario_id) REFERENCES reference_scenarios(scenario_id)
+         );",
+    ).map_err(|e| format!("initialize SQLite schema: {e}"))?;
+    let version: i64 = conn
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    if version > SCHEMA_VERSION {
+        return Err(format!(
+            "database schema version {version} is newer than supported version {SCHEMA_VERSION}"
+        ));
+    }
+    if version < SCHEMA_VERSION {
+        conn.pragma_update(None, "user_version", SCHEMA_VERSION)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(conn)
+}
+
+fn read_json(path: &Path) -> Result<Value, String> {
+    let bytes = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    serde_json::from_slice(&bytes).map_err(|e| format!("parse {}: {e}", path.display()))
+}
+
+fn hash(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn read_source_manifest(root: &Path, rel: &str) -> Result<(Value, String), String> {
+    let path = root.join(rel);
+    let bytes =
+        fs::read(&path).map_err(|e| format!("read source manifest {}: {e}", path.display()))?;
+    let value = serde_json::from_slice(&bytes)
+        .map_err(|e| format!("parse source manifest {}: {e}", path.display()))?;
+    Ok((value, hash(&bytes)))
+}
+
+fn source_identity(manifests: &[(String, Value, String)]) -> String {
+    let material = manifests
+        .iter()
+        .map(|(id, _, sha)| format!("{id}:{sha}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    hash(material.as_bytes())
+}
+
+fn strings(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(s) => out.push(s.clone()),
+        Value::Array(values) => values.iter().for_each(|v| strings(v, out)),
+        Value::Object(map) => map.values().for_each(|v| strings(v, out)),
+        _ => {}
+    }
+}
+
+fn insert_entity(
+    conn: &Connection,
+    id: &str,
+    category: &str,
+    name: &str,
+    summary: &str,
+    source_id: &str,
+    payload: &Value,
+) -> Result<(), String> {
+    let lookup = name.to_lowercase();
+    let encoded = serde_json::to_string(payload).map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT OR REPLACE INTO entities(entity_id, category, name, lookup_name, summary, source_id, payload_json) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+        params![id, category, name, lookup, summary, source_id, encoded],
+    ).map_err(|e| format!("index {category} {name}: {e}"))?;
+    let mut all_text = Vec::new();
+    strings(payload, &mut all_text);
+    let extra = all_text.join(" ");
+    conn.execute(
+        "INSERT INTO entity_search(entity_id, category, name, summary) VALUES(?1,?2,?3,?4)",
+        params![id, category, name, format!("{summary} {extra}")],
+    )
+    .map_err(|e| format!("add {category} {name} to full-text index: {e}"))?;
+    Ok(())
+}
+
+fn add_array(
+    conn: &Connection,
+    category: &str,
+    source_id: &str,
+    records: &[Value],
+) -> Result<u64, String> {
+    let mut inserted = 0;
+    for (i, record) in records.iter().enumerate() {
+        let name = record
+            .get("name")
+            .and_then(Value::as_str)
+            .or_else(|| record.get("abilityName").and_then(Value::as_str))
+            .unwrap_or("Unnamed record");
+        let unique = record
+            .get("uniqueName")
+            .and_then(Value::as_str)
+            .or_else(|| record.get("abilityUniqueName").and_then(Value::as_str))
+            .unwrap_or("");
+        let id = if unique.is_empty() {
+            format!("{category}:{}:{i}", name.to_lowercase())
+        } else {
+            format!("{category}:{unique}")
+        };
+        let mut fields = Vec::new();
+        strings(record, &mut fields);
+        let summary = fields.into_iter().take(6).collect::<Vec<_>>().join(" · ");
+        insert_entity(conn, &id, category, name, &summary, source_id, record)?;
+        inserted += 1;
+    }
+    Ok(inserted)
+}
+
+fn add_incarnons(conn: &Connection, root: &Path, source_id: &str) -> Result<u64, String> {
+    let data = read_json(&root.join("data/weapon-wiki/incarnon-profiles.json"))?;
+    let profiles = data["profiles"]
+        .as_array()
+        .ok_or("Incarnon profiles missing profiles array")?;
+    let mut count = 0;
+    for profile in profiles {
+        let weapon = profile["weaponName"].as_str().unwrap_or("Unknown weapon");
+        let id = format!("incarnon:{}", weapon.to_lowercase());
+        let summary = format!(
+            "{} · {} · {} evolution tiers",
+            profile["slot"].as_str().unwrap_or("Weapon"),
+            profile["family"].as_str().unwrap_or(weapon),
+            profile["evolutionOptions"]
+                .as_object()
+                .map(|o| o.len())
+                .unwrap_or(0)
+        );
+        insert_entity(conn, &id, "incarnon", weapon, &summary, source_id, profile)?;
+        count += 1;
+        if let Some(tiers) = profile["evolutionOptions"].as_object() {
+            for (tier, options) in tiers {
+                for option in options.as_array().into_iter().flatten() {
+                    let perk = option["name"].as_str().unwrap_or("Unnamed evolution");
+                    let option_id = format!(
+                        "incarnon-perk:{}:{tier}:{}",
+                        weapon.to_lowercase(),
+                        perk.to_lowercase()
+                    );
+                    let summary = option["description"].as_str().unwrap_or("");
+                    insert_entity(
+                        conn,
+                        &option_id,
+                        "incarnon_perk",
+                        &format!("{weapon} · {perk}"),
+                        summary,
+                        source_id,
+                        option,
+                    )?;
+                    count += 1;
+                }
+            }
+        }
+    }
+    Ok(count)
+}
+
+fn add_abilities(conn: &Connection, root: &Path, source_id: &str) -> Result<u64, String> {
+    let exports = read_json(&root.join("data/public-export/ExportWarframes_en.json"))?;
+    let mut count = 0;
+    for frame in exports["ExportWarframes"].as_array().into_iter().flatten() {
+        let frame_name = frame["name"].as_str().unwrap_or("Unknown Warframe");
+        for (i, ability) in frame["abilities"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            let ability_name = ability["abilityName"].as_str().unwrap_or("Unknown ability");
+            let id = format!(
+                "ability:{}:{}",
+                frame_name.to_lowercase(),
+                ability["abilityUniqueName"]
+                    .as_str()
+                    .unwrap_or(&i.to_string())
+            );
+            insert_entity(
+                conn,
+                &id,
+                "ability",
+                ability_name,
+                &format!(
+                    "{frame_name} · {}",
+                    ability["description"].as_str().unwrap_or("")
+                ),
+                source_id,
+                ability,
+            )?;
+            count += 1;
+        }
+    }
+    let shared = exports["ExportAbilities"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect::<Vec<_>>();
+    count += add_array(conn, "ability_shared", source_id, &shared)?;
+    Ok(count)
+}
+
+fn collect_manifests(root: &Path) -> Result<Vec<(String, Value, String)>, String> {
+    [
+        (
+            "public_export".to_string(),
+            "data/public-export/manifest.json",
+        ),
+        ("enemy_wiki".to_string(), "data/enemy-wiki/manifest.json"),
+        ("normalized".to_string(), "data/normalized/manifest.json"),
+        (
+            "incarnon_wiki".to_string(),
+            "data/weapon-wiki/manifest.json",
+        ),
+    ]
+    .into_iter()
+    .map(|(id, rel)| {
+        let (manifest, sha) = read_source_manifest(root, rel)?;
+        Ok((id, manifest, sha))
+    })
+    .collect()
+}
+
+/// Create or refresh the local searchable catalog from the currently pinned source snapshots.
+/// The immutable source snapshots remain the provenance record; SQLite is the indexed/queryable copy.
+pub fn sync_index(root: &Path, db_path: &Path) -> Result<IndexStatus, String> {
+    let manifests = collect_manifests(root)?;
+    let fingerprint = source_identity(&manifests);
+    let conn = open(db_path)?;
+    let current: Option<String> = conn
+        .query_row(
+            "SELECT value FROM app_meta WHERE key='source_fingerprint'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let current_indexer: Option<String> = conn
+        .query_row(
+            "SELECT value FROM app_meta WHERE key='indexer_version'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    if current.as_deref() != Some(&fingerprint)
+        || current_indexer.as_deref() != Some(INDEXER_VERSION)
+    {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch("DELETE FROM entity_search; DELETE FROM entities; DELETE FROM sources;")
+            .map_err(|e| e.to_string())?;
+        for (source_id, manifest, sha) in &manifests {
+            let retrieved = manifest
+                .get("retrievedAt")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .or_else(|| {
+                    manifest
+                        .get("retrievedAtUnix")
+                        .and_then(Value::as_i64)
+                        .map(|v| v.to_string())
+                })
+                .unwrap_or_default();
+            tx.execute("INSERT INTO sources(source_id,retrieved_at,manifest_sha256,manifest_json) VALUES(?1,?2,?3,?4)", params![source_id, retrieved, sha, serde_json::to_string(manifest).map_err(|e| e.to_string())?]).map_err(|e| e.to_string())?;
+        }
+        let catalog = read_json(&root.join("data/normalized/catalog.json"))?;
+        for (key, category) in [
+            ("weapons", "weapon"),
+            ("mods", "mod"),
+            ("warframes", "warframe"),
+            ("companions", "companion"),
+        ] {
+            let records = catalog[key]
+                .as_array()
+                .ok_or_else(|| format!("normalized catalog missing {key}"))?;
+            add_array(&tx, category, "normalized", records)?;
+            if key == "warframes" {
+                for frame in records {
+                    let frame_name = frame["name"].as_str().unwrap_or("Unknown Warframe");
+                    for (i, ability) in frame["abilities"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .enumerate()
+                    {
+                        let name = ability["abilityName"].as_str().unwrap_or("Unknown ability");
+                        let id = format!("ability:{}:{}", frame_name.to_lowercase(), i);
+                        insert_entity(
+                            &tx,
+                            &id,
+                            "ability",
+                            name,
+                            &format!(
+                                "{frame_name} · {}",
+                                ability["description"].as_str().unwrap_or("")
+                            ),
+                            "public_export",
+                            ability,
+                        )?;
+                    }
+                }
+            }
+        }
+        let enemies = read_json(&root.join("data/normalized/enemies.json"))?;
+        add_array(
+            &tx,
+            "enemy",
+            "enemy_wiki",
+            enemies["enemies"]
+                .as_array()
+                .ok_or("enemy catalog missing enemies")?,
+        )?;
+        add_incarnons(&tx, root, "incarnon_wiki")?;
+        let riven = read_json(&root.join("data/weapon-wiki/riven-stats.json"))?;
+        add_array(
+            &tx,
+            "riven_stat",
+            "incarnon_wiki",
+            riven["stats"]
+                .as_array()
+                .ok_or("Riven stats missing stats array")?,
+        )?;
+        add_abilities(&tx, root, "public_export")?;
+
+        let upgrades = read_json(&root.join("data/public-export/ExportUpgrades_en.json"))?;
+        add_array(
+            &tx,
+            "focus_upgrade",
+            "public_export",
+            upgrades["ExportFocusUpgrades"]
+                .as_array()
+                .ok_or("focus upgrades missing")?,
+        )?;
+        add_array(
+            &tx,
+            "mod_set",
+            "public_export",
+            upgrades["ExportModSet"]
+                .as_array()
+                .ok_or("mod sets missing")?,
+        )?;
+        add_array(
+            &tx,
+            "avionics",
+            "public_export",
+            upgrades["ExportAvionics"]
+                .as_array()
+                .ok_or("avionics missing")?,
+        )?;
+        let weapon_export = read_json(&root.join("data/public-export/ExportWeapons_en.json"))?;
+        add_array(
+            &tx,
+            "railjack_weapon",
+            "public_export",
+            weapon_export["ExportRailjackWeapons"]
+                .as_array()
+                .ok_or("Railjack weapons missing")?,
+        )?;
+        let frame_export = read_json(&root.join("data/public-export/ExportWarframes_en.json"))?;
+        add_array(
+            &tx,
+            "warframe_export",
+            "public_export",
+            frame_export["ExportWarframes"]
+                .as_array()
+                .ok_or("Warframe export missing")?,
+        )?;
+        let sentinel = read_json(&root.join("data/public-export/ExportSentinels_en.json"))?;
+        add_array(
+            &tx,
+            "companion_item",
+            "public_export",
+            sentinel["ExportSentinels"]
+                .as_array()
+                .ok_or("companion export missing")?,
+        )?;
+        let arcs = read_json(&root.join("data/public-export/ExportRelicArcane_en.json"))?;
+        let arc_records = arcs["ExportRelicArcane"]
+            .as_array()
+            .ok_or("arcane/relic export missing")?;
+        let arcana = arc_records
+            .iter()
+            .filter(|v| v["name"].as_str().unwrap_or("").starts_with("Arcane "))
+            .cloned()
+            .collect::<Vec<_>>();
+        let relics = arc_records
+            .iter()
+            .filter(|v| !v["name"].as_str().unwrap_or("").starts_with("Arcane "))
+            .cloned()
+            .collect::<Vec<_>>();
+        add_array(&tx, "arcane", "public_export", &arcana)?;
+        add_array(&tx, "relic", "public_export", &relics)?;
+        let regions = read_json(&root.join("data/public-export/ExportRegions_en.json"))?;
+        add_array(
+            &tx,
+            "region",
+            "public_export",
+            regions["ExportRegions"]
+                .as_array()
+                .ok_or("regions missing")?,
+        )?;
+        tx.execute(
+            "INSERT OR REPLACE INTO app_meta(key,value) VALUES('source_fingerprint',?1)",
+            [&fingerprint],
+        )
+        .map_err(|e| e.to_string())?;
+        tx.execute(
+            "INSERT OR REPLACE INTO app_meta(key,value) VALUES('indexer_version',?1)",
+            [INDEXER_VERSION],
+        )
+        .map_err(|e| e.to_string())?;
+        tx.execute(
+            "INSERT OR REPLACE INTO app_meta(key,value) VALUES('indexed_at',?1)",
+            [format!("{}", unix_time())],
+        )
+        .map_err(|e| e.to_string())?;
+        tx.commit()
+            .map_err(|e| format!("commit SQLite index: {e}"))?;
+    }
+    index_status_from_connection(&conn, db_path, fingerprint)
+}
+
+fn unix_time() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default()
+}
+
+fn index_status_from_connection(
+    conn: &Connection,
+    db_path: &Path,
+    fingerprint: String,
+) -> Result<IndexStatus, String> {
+    let entity_count: u64 = conn
+        .query_row("SELECT count(*) FROM entities", [], |r| r.get::<_, i64>(0))
+        .map_err(|e| e.to_string())?
+        .max(0) as u64;
+    let source_count: u64 = conn
+        .query_row("SELECT count(*) FROM sources", [], |r| r.get::<_, i64>(0))
+        .map_err(|e| e.to_string())?
+        .max(0) as u64;
+    let schema_version = conn
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    Ok(IndexStatus {
+        database_path: db_path.to_string_lossy().to_string(),
+        entity_count,
+        source_count,
+        schema_version,
+        fingerprint,
+    })
+}
+
+pub fn status(db_path: &Path) -> Result<IndexStatus, String> {
+    let conn = open(db_path)?;
+    let fingerprint: String = conn
+        .query_row(
+            "SELECT value FROM app_meta WHERE key='source_fingerprint'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+    index_status_from_connection(&conn, db_path, fingerprint)
+}
+
+fn records_for(conn: &Connection, category: &str) -> Result<Vec<Value>, String> {
+    let mut statement = conn
+        .prepare(
+            "SELECT payload_json FROM entities WHERE category=?1 ORDER BY lookup_name, entity_id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = statement
+        .query_map([category], |row| row.get::<_, String>(0))
+        .map_err(|e| e.to_string())?;
+    rows.map(|row| {
+        let value = row.map_err(|e| e.to_string())?;
+        serde_json::from_str(&value).map_err(|e| format!("decode indexed {category} record: {e}"))
+    })
+    .collect()
+}
+
+/// Read the normalized calculation catalogs from SQLite, preserving the JSON value shape used by the engine.
+pub fn catalog(db_path: &Path) -> Result<Value, String> {
+    let conn = open(db_path)?;
+    Ok(json!({
+        "weapons": records_for(&conn, "weapon")?,
+        "mods": records_for(&conn, "mod")?,
+        "warframes": records_for(&conn, "warframe")?,
+        "companions": records_for(&conn, "companion")?,
+        "notes": [],
+        "dataSource": "SQLite local index"
+    }))
+}
+
+pub fn enemy_catalog(db_path: &Path) -> Result<Value, String> {
+    let conn = open(db_path)?;
+    Ok(json!({"enemies": records_for(&conn, "enemy")?, "notes": []}))
+}
+
+/// List all stored payloads in a category, in deterministic display order.
+pub fn records(db_path: &Path, category: &str) -> Result<Vec<Value>, String> {
+    let conn = open(db_path)?;
+    records_for(&conn, category)
+}
+
+pub fn riven_stats(db_path: &Path) -> Result<Vec<Value>, String> {
+    records(db_path, "riven_stat")
+}
+
+pub fn incarnon_catalog(db_path: &Path) -> Result<Value, String> {
+    let conn = open(db_path)?;
+    let profiles = records_for(&conn, "incarnon")?;
+    let manifest = source_manifest(db_path, "incarnon_wiki")?;
+    let urls = manifest["sources"].as_array().cloned().unwrap_or_default();
+    Ok(json!({
+        "source": "Pinned WARFRAME Wiki weapon modules and evolution pages",
+        "sourceUrls": urls,
+        "profiles": profiles
+    }))
+}
+
+pub fn source_manifest(db_path: &Path, source_id: &str) -> Result<Value, String> {
+    let conn = open(db_path)?;
+    let payload: String = conn
+        .query_row(
+            "SELECT manifest_json FROM sources WHERE source_id=?1",
+            [source_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| {
+            format!("source manifest {source_id:?} is missing from the SQLite index: {e}")
+        })?;
+    serde_json::from_str(&payload).map_err(|e| format!("decode source manifest {source_id}: {e}"))
+}
+
+fn fts_query(query: &str) -> String {
+    query
+        .split_whitespace()
+        .map(|token| {
+            let cleaned = token
+                .chars()
+                .filter(|c| c.is_alphanumeric() || *c == '_' || *c == '\'')
+                .collect::<String>();
+            format!("\"{}\"*", cleaned.replace('"', ""))
+        })
+        .filter(|token| token != "\"\"*")
+        .collect::<Vec<_>>()
+        .join(" AND ")
+}
+
+pub fn search(
+    db_path: &Path,
+    query: &str,
+    category: Option<&str>,
+    limit: usize,
+) -> Result<Vec<SearchHit>, String> {
+    let q = fts_query(query);
+    if q.is_empty() {
+        return Ok(Vec::new());
+    }
+    let conn = open(db_path)?;
+    let mut stmt = conn.prepare(
+        "SELECT e.entity_id,e.category,e.name,e.summary,e.source_id,e.payload_json,bm25(entity_search,0.0,0.0,8.0,1.0) \
+         FROM entity_search JOIN entities e USING(entity_id) \
+         WHERE entity_search MATCH ?1 AND (?2 IS NULL OR e.category=?2) \
+         ORDER BY bm25(entity_search,0.0,0.0,8.0,1.0), e.name LIMIT ?3"
+    ).map_err(|e| format!("prepare search: {e}"))?;
+    let rows = stmt
+        .query_map(params![q, category, limit.clamp(1, 100) as i64], |row| {
+            let payload: String = row.get(5)?;
+            Ok(SearchHit {
+                id: row.get(0)?,
+                category: row.get(1)?,
+                name: row.get(2)?,
+                summary: row.get(3)?,
+                source: row.get(4)?,
+                payload: serde_json::from_str(&payload).unwrap_or(Value::Null),
+                score: row.get(6)?,
+            })
+        })
+        .map_err(|e| format!("run search: {e}"))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("read search results: {e}"))
+}
+
+pub fn default_db_path(root: &Path) -> PathBuf {
+    root.join("data/local-index.sqlite3")
+}
+
+pub fn catalog_snapshot(root: &Path) -> Value {
+    json!({"root":root.display().to_string(),"dbPath":default_db_path(root).display().to_string()})
+}

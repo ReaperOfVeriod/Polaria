@@ -1,0 +1,199 @@
+use native_warframe_sim::{data, database, simulate_batch};
+use serde_json::Value;
+use std::{path::Path, path::PathBuf, sync::OnceLock};
+
+fn indexed_db() -> &'static Path {
+    static DB: OnceLock<PathBuf> = OnceLock::new();
+    DB.get_or_init(|| {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let path = std::env::temp_dir().join(format!(
+            "warframe-damage-lab-regressions-{}.sqlite3",
+            std::process::id()
+        ));
+        database::sync_index(&root, &path).expect("index the pinned local game-data snapshot");
+        path
+    })
+}
+
+fn make_case(
+    weapon: &str,
+    attack: &str,
+    seconds: f64,
+    valence: Option<(&str, f64)>,
+    charges: u8,
+) -> Result<Value, String> {
+    make_case_with_mods(weapon, attack, seconds, valence, charges, &[])
+}
+
+fn make_case_with_mods(
+    weapon: &str,
+    attack: &str,
+    seconds: f64,
+    valence: Option<(&str, f64)>,
+    charges: u8,
+    mods: &[String],
+) -> Result<Value, String> {
+    let (element, bonus) = valence
+        .map(|(element, bonus)| (Some(element), bonus))
+        .unwrap_or((None, 0.0));
+    data::make_weapon_case_for_attack_with_valence_db(
+        indexed_db(),
+        weapon,
+        "Lancer",
+        220,
+        true,
+        seconds,
+        attack,
+        charges,
+        1.0,
+        element,
+        bonus,
+        mods,
+    )
+}
+
+fn damage_types(case: &Value) -> &serde_json::Map<String, Value> {
+    case["weaponStats"][0]["finalDamageTypes"]
+        .as_object()
+        .expect("weapon damage profile")
+}
+
+#[test]
+fn ordinary_braton_has_no_adversary_bonus_and_builds_from_sqlite() {
+    let case = make_case("Braton", "default", 10.0, None, 0).unwrap();
+    assert_eq!(case["weapon"]["name"], "Braton");
+    assert_eq!(case["enemyProfile"]["name"], "Lancer");
+    assert_eq!(case["attackProfile"]["isContinuousBeam"], false);
+    assert!((case["weaponStats"][0]["moddedBaseDamage"].as_f64().unwrap() - 24.0).abs() < 1e-5);
+    assert!(make_case("Braton", "default", 10.0, Some(("Toxin", 60.0)), 0).is_err());
+}
+
+#[test]
+fn named_loadout_storage_roundtrips_overwrites_and_deletes() {
+    let path = indexed_db();
+    let original = serde_json::json!({"version":1,"primary":"Braton","mods":["Serration"]});
+    database::save_build(path, "Regression Save Slot", &original).unwrap();
+    assert_eq!(
+        database::load_build(path, "regression save slot").unwrap(),
+        original
+    );
+
+    let updated = serde_json::json!({"version":1,"primary":"Tenet Glaxion","mods":[]});
+    database::save_build(path, "REGRESSION SAVE SLOT", &updated).unwrap();
+    assert_eq!(
+        database::load_build(path, "Regression Save Slot").unwrap(),
+        updated
+    );
+    assert!(
+        database::list_saved_builds(path)
+            .unwrap()
+            .iter()
+            .any(|entry| entry.name == "REGRESSION SAVE SLOT")
+    );
+    assert!(database::delete_build(path, "Regression Save Slot").unwrap());
+    assert!(database::load_build(path, "Regression Save Slot").is_err());
+    assert!(database::save_build(path, "   ", &original).is_err());
+}
+
+#[test]
+fn tenet_flux_rifle_keeps_valence_damage_as_its_own_type() {
+    let case = make_case("Tenet Flux Rifle", "default", 1.0, Some(("Toxin", 60.0)), 0).unwrap();
+    let types = damage_types(&case);
+    assert!((types["Toxin"].as_f64().unwrap() - 13.2).abs() < 1e-4);
+    assert!((case["weaponStats"][0]["moddedBaseDamage"].as_f64().unwrap() - 35.2).abs() < 1e-4);
+    assert!(!types.contains_key("Viral"));
+}
+
+#[test]
+fn tenet_glaxion_combines_cold_and_toxin_into_viral_and_simulates_beam_ticks() {
+    let mut case = make_case("Tenet Glaxion", "default", 2.0, Some(("Toxin", 60.0)), 0).unwrap();
+    let types = damage_types(&case);
+    assert_eq!(types.len(), 1);
+    assert!((types["Viral"].as_f64().unwrap() - 54.4).abs() < 1e-4);
+    assert!(case["attackProfile"]["isContinuousBeam"].as_bool().unwrap());
+    assert!((case["weaponStats"][0]["ammoConsumption"].as_f64().unwrap() - 0.5).abs() < 1e-5);
+    case["weaponStats"][0]["simulationPerProjectileStatusChance"] = Value::from(100.0);
+    let simulation = simulate_batch(&case, 1, 481516).unwrap();
+    let run = &simulation["runs"][0];
+    assert!(run["avgDps"].as_f64().unwrap() > 0.0);
+    assert_eq!(run["avgDotPerShot"], 0.0);
+    let proc_events = run["debugLog"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["kind"] == "Status Proc")
+        .collect::<Vec<_>>();
+    assert!(!proc_events.is_empty());
+    assert!(proc_events.iter().all(|event| event["status"] == "Viral"));
+}
+
+#[test]
+fn beam_multishot_mod_changes_copies_per_tick_without_changing_beam_identity() {
+    let mods = ["Split Chamber=0".to_string()];
+    let case = make_case_with_mods(
+        "Tenet Glaxion",
+        "default",
+        1.0,
+        Some(("Toxin", 60.0)),
+        0,
+        &mods,
+    )
+    .unwrap();
+    assert!(case["attackProfile"]["isContinuousBeam"].as_bool().unwrap());
+    assert!((case["weaponStats"][0]["finalMultishot"].as_f64().unwrap() - 1.15).abs() < 1e-4);
+    assert!(
+        (case["weaponStats"][0]["simulationPerProjectileStatusChance"]
+            .as_f64()
+            .unwrap()
+            - 40.0)
+            .abs()
+            < 1e-4
+    );
+}
+
+#[test]
+fn kuva_karak_valence_adds_damage_without_replacing_physical_types() {
+    let case = make_case("Kuva Karak", "default", 1.0, Some(("Cold", 60.0)), 0).unwrap();
+    let types = damage_types(&case);
+    assert!(types.contains_key("Impact"));
+    assert!(types.contains_key("Puncture"));
+    assert!(types.contains_key("Slash"));
+    assert!((types["Cold"].as_f64().unwrap() - 13.8).abs() < 1e-4);
+}
+
+#[test]
+fn coda_tysis_keeps_innate_corrosive_separate_from_toxin_bonus() {
+    let case = make_case("Coda Tysis", "default", 1.0, Some(("Toxin", 60.0)), 0).unwrap();
+    let types = damage_types(&case);
+    assert!((types["Corrosive"].as_f64().unwrap() - 59.0).abs() < 1e-4);
+    assert!((types["Toxin"].as_f64().unwrap() - 81.0).abs() < 1e-4);
+}
+
+#[test]
+fn soma_prime_incarnon_profile_preserves_form_multishot_and_damage() {
+    let case = make_case("Soma Prime", "incarnon_form", 1.0, None, 0).unwrap();
+    assert_eq!(case["attackProfile"]["id"], "incarnon_form");
+    assert_eq!(case["attackProfile"]["isIncarnon"], true);
+    assert!((case["weaponStats"][0]["finalMultishot"].as_f64().unwrap() - 8.0).abs() < 1e-5);
+    assert!((case["weaponStats"][0]["moddedBaseDamage"].as_f64().unwrap() - 18.0).abs() < 1e-5);
+}
+
+#[test]
+fn arca_titron_heavy_slam_applies_charges_and_radius() {
+    let case = make_case("Arca Titron", "heavy_slam_radial", 1.0, None, 5).unwrap();
+    assert_eq!(case["attackProfile"]["isSlam"], true);
+    assert_eq!(case["attackProfile"]["isHeavyAttack"], true);
+    assert_eq!(
+        case["weaponStats"][0]["finalDamageTypes"]["Electricity"],
+        1080.0
+    );
+    assert!((case["attackProfile"]["effectiveRadius"].as_f64().unwrap() - 20.0).abs() < 1e-5);
+    assert!(
+        (case["attackProfile"]["slamCapacitorDamageMultiplier"]
+            .as_f64()
+            .unwrap()
+            - 13.5)
+            .abs()
+            < 1e-5
+    );
+}

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use tauri::{Manager, State};
 
 struct AppState {
-    data_root: PathBuf,
+    database_path: PathBuf,
 }
 
 #[derive(Serialize)]
@@ -16,7 +16,9 @@ struct InitialData {
     melee_weapons: Vec<String>,
     enemies: Vec<String>,
     warframes: Vec<String>,
+    warframe_abilities: Value,
     companions: Vec<String>,
+    indexed_records: u64,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +28,9 @@ struct ModChoice {
     base_drain: i32,
     max_rank: u32,
     kind: String,
+    is_utility: bool,
+    rank_stats: Vec<Vec<String>>,
+    compatibility: String,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,14 +48,28 @@ struct BuildRequest {
     mods: Vec<ModPick>,
     hit_zone: String,
     crit_mode: String,
+    #[serde(default)]
+    target_primed: bool,
+    #[serde(default)]
+    incarnon_adapter_installed: bool,
+    #[serde(default)]
+    valence_element: Option<String>,
+    #[serde(default)]
+    valence_bonus_pct: f64,
     headshot_multiplier: f64,
     samples: usize,
+    #[serde(default = "default_simulation_seconds")]
+    simulation_seconds: f64,
     attack_mode: String,
     slam_capacitor_charges: u8,
     heavy_attack_combo_multiplier: f64,
     loadout_bonuses: Vec<LoadoutBonus>,
     enemy_armor_reduction_pct: f64,
     loadout_context: Value,
+}
+
+fn default_simulation_seconds() -> f64 {
+    10.0
 }
 
 #[derive(Deserialize)]
@@ -60,22 +79,68 @@ struct LoadoutBonus {
     kind: String,
     value: f64,
     element: Option<String>,
+    chance: Option<f64>,
+}
+
+fn valence_for_case(element: Option<&str>, bonus_pct: f64) -> (Option<&str>, f64) {
+    match element {
+        Some(element) => (Some(element), bonus_pct),
+        None => (None, 0.0),
+    }
 }
 
 #[tauri::command]
 fn initial_data(state: State<'_, AppState>) -> Result<InitialData, String> {
-    let root = &state.data_root;
-    let weapons = native_warframe_sim::data::list_weapon_names(root)?;
-    let enemies = native_warframe_sim::data::list_enemy_names(root)?;
+    let db = &state.database_path;
+    let weapons = native_warframe_sim::data::list_weapon_names_db(db)?;
+    let enemies = native_warframe_sim::data::list_enemy_names_db(db)?;
     Ok(InitialData {
         weapons,
-        primary_weapons: native_warframe_sim::data::list_weapon_names_for_slot(root, 1)?,
-        secondary_weapons: native_warframe_sim::data::list_weapon_names_for_slot(root, 0)?,
-        melee_weapons: native_warframe_sim::data::list_weapon_names_for_slot(root, 5)?,
+        primary_weapons: native_warframe_sim::data::list_weapon_names_for_slot_db(db, 1)?,
+        secondary_weapons: native_warframe_sim::data::list_weapon_names_for_slot_db(db, 0)?,
+        melee_weapons: native_warframe_sim::data::list_weapon_names_for_slot_db(db, 5)?,
         enemies,
-        warframes: native_warframe_sim::data::list_warframe_names(root)?,
-        companions: native_warframe_sim::data::list_companion_names(root)?,
+        warframes: native_warframe_sim::data::list_warframe_names_db(db)?,
+        warframe_abilities: native_warframe_sim::data::list_warframe_abilities_db(db)?,
+        companions: native_warframe_sim::data::list_companion_names_db(db)?,
+        indexed_records: native_warframe_sim::database::status(&state.database_path)?.entity_count,
     })
+}
+
+#[tauri::command]
+fn saved_loadouts(
+    state: State<'_, AppState>,
+) -> Result<Vec<native_warframe_sim::database::SavedBuildSummary>, String> {
+    native_warframe_sim::database::list_saved_builds(&state.database_path)
+}
+
+#[tauri::command]
+fn save_loadout(state: State<'_, AppState>, name: String, loadout: Value) -> Result<(), String> {
+    native_warframe_sim::database::save_build(&state.database_path, &name, &loadout)
+}
+
+#[tauri::command]
+fn load_loadout(state: State<'_, AppState>, name: String) -> Result<Value, String> {
+    native_warframe_sim::database::load_build(&state.database_path, &name)
+}
+
+#[tauri::command]
+fn delete_loadout(state: State<'_, AppState>, name: String) -> Result<bool, String> {
+    native_warframe_sim::database::delete_build(&state.database_path, &name)
+}
+
+#[tauri::command]
+fn search_game_data(
+    query: String,
+    category: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<native_warframe_sim::database::SearchHit>, String> {
+    native_warframe_sim::database::search(&state.database_path, &query, category.as_deref(), 30)
+}
+
+#[tauri::command]
+fn riven_stat_options(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
+    native_warframe_sim::database::riven_stats(&state.database_path)
 }
 
 fn to_mod_choices(mods: Vec<Value>) -> Vec<ModChoice> {
@@ -90,6 +155,21 @@ fn to_mod_choices(mods: Vec<Value>) -> Vec<ModChoice> {
                 base_drain: m["baseDrain"].as_i64().unwrap_or(0) as i32,
                 max_rank: fusion,
                 kind: kind.into(),
+                is_utility: m["isUtility"].as_bool().unwrap_or(false),
+                rank_stats: m["rankStats"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|rank| {
+                        rank.as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .collect(),
+                compatibility: m["compatibility"].as_str().unwrap_or("").into(),
             })
         })
         .collect()
@@ -97,13 +177,19 @@ fn to_mod_choices(mods: Vec<Value>) -> Vec<ModChoice> {
 
 #[tauri::command]
 fn mods_for_weapon(weapon: String, state: State<'_, AppState>) -> Result<Vec<ModChoice>, String> {
-    let mods = native_warframe_sim::data::list_mods_for_weapon(&state.data_root, &weapon)?;
+    let mods = native_warframe_sim::data::list_mods_for_weapon_db(&state.database_path, &weapon)?;
+    Ok(to_mod_choices(mods))
+}
+
+#[tauri::command]
+fn mods_for_warframe(state: State<'_, AppState>) -> Result<Vec<ModChoice>, String> {
+    let mods = native_warframe_sim::data::list_mods_for_warframe_db(&state.database_path)?;
     Ok(to_mod_choices(mods))
 }
 
 #[tauri::command]
 fn weapon_profile(weapon: String, state: State<'_, AppState>) -> Result<Value, String> {
-    native_warframe_sim::data::weapon_attack_profile(&state.data_root, &weapon)
+    native_warframe_sim::data::weapon_attack_profile_db(&state.database_path, &weapon)
 }
 
 #[tauri::command]
@@ -111,38 +197,77 @@ fn build_result(request: BuildRequest, state: State<'_, AppState>) -> Result<Val
     if request.level == 0 || request.level > 999 {
         return Err("Enemy level must be between 1 and 999".into());
     }
+    let profile =
+        native_warframe_sim::data::weapon_attack_profile_db(&state.database_path, &request.weapon)?;
+    let selected_incarnon_mode =
+        profile["attackModes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|mode| {
+                mode["id"].as_str() == Some(&request.attack_mode)
+                    && mode["isIncarnon"].as_bool() == Some(true)
+            });
+    if selected_incarnon_mode
+        && profile["incarnon"]["requiresAdapter"].as_bool() != Some(false)
+        && !request.incarnon_adapter_installed
+    {
+        return Err(
+            "Install this weapon's Incarnon Genesis adapter before selecting its Incarnon form"
+                .into(),
+        );
+    }
     let mod_specs = request
         .mods
         .iter()
         .map(|m| format!("{}={}", m.name, m.rank))
         .collect::<Vec<_>>();
-    let mut case = native_warframe_sim::data::make_weapon_case_for_attack_with_mechanics(
-        &state.data_root,
+    let (valence_element, valence_bonus_pct) = valence_for_case(
+        request.valence_element.as_deref(),
+        request.valence_bonus_pct,
+    );
+    let mut case = native_warframe_sim::data::make_weapon_case_for_attack_with_valence_db(
+        &state.database_path,
         &request.weapon,
         &request.enemy,
         request.level,
         request.steel_path,
-        0.05,
+        request.simulation_seconds.clamp(0.1, 60.0),
         &request.attack_mode,
         request.slam_capacitor_charges,
         request.heavy_attack_combo_multiplier,
+        valence_element,
+        valence_bonus_pct,
         &mod_specs,
     )?;
+    let mut loadout_bonuses = request.loadout_bonuses;
+    if request.target_primed {
+        loadout_bonuses.push(LoadoutBonus {
+            source: "Target primed by Molecular Prime".into(),
+            kind: "targetDamageVulnerabilityPct".into(),
+            value: 100.0,
+            element: None,
+            chance: None,
+        });
+    }
     apply_loadout_effects(
         &mut case,
-        &request.loadout_bonuses,
+        &loadout_bonuses,
         request.enemy_armor_reduction_pct,
     )?;
     case["loadoutContext"] = request.loadout_context;
-    let stats = case["weaponStats"]
-        .as_array_mut()
-        .and_then(|a| a.first_mut())
-        .ok_or("engine produced no weapon stats")?;
-    match request.crit_mode.as_str() {
-        "noncrit" => stats["finalCritChance"] = json!(0.0),
-        "crit" => stats["finalCritChance"] = json!(100.0),
-        _ => {}
-    }
+    let headshot_bonus = {
+        let stats = case["weaponStats"]
+            .as_array_mut()
+            .and_then(|a| a.first_mut())
+            .ok_or("engine produced no weapon stats")?;
+        match request.crit_mode.as_str() {
+            "noncrit" => stats["finalCritChance"] = json!(0.0),
+            "crit" => stats["finalCritChance"] = json!(100.0),
+            _ => {}
+        }
+        stats["headshotDamageBonusPct"].as_f64().unwrap_or(0.0) / 100.0
+    };
     let enemy = case["enemyConfig"]
         .as_object_mut()
         .ok_or("engine produced no enemy config")?;
@@ -150,12 +275,14 @@ fn build_result(request: BuildRequest, state: State<'_, AppState>) -> Result<Val
     enemy.insert(
         "headshotMultiplier".into(),
         json!(if is_headshot {
-            request.headshot_multiplier.max(1.0)
+            request.headshot_multiplier.max(1.0) * (1.0 + headshot_bonus)
         } else {
             1.0
         }),
     );
     case["simulationParams"]["headshotChance"] = json!(if is_headshot { 1.0 } else { 0.0 });
+    case["generateDebugLog"] = json!(true);
+    case["simulationParams"]["maxTime"] = json!(request.simulation_seconds.clamp(0.1, 60.0));
     let simulation =
         native_warframe_sim::simulate_batch(&case, request.samples.clamp(1, 100), 20261130)?;
     Ok(json!({ "case": case, "simulation": simulation }))
@@ -171,6 +298,18 @@ fn apply_loadout_effects(
         return Err("Enemy armor reduction must be between 0 and 100 percent".into());
     }
     let attack_base = case["attackProfile"]["baseDamage"].as_f64().unwrap_or(0.0);
+    let target_faction = case["enemyConfig"]["faction"]
+        .as_str()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let physical_base_types = case["attackProfile"]["damageByType"]
+        .as_object()
+        .cloned()
+        .or_else(|| case["weapon"]["baseDamageByType"].as_object().cloned())
+        .unwrap_or_default();
+    let weapon_base_total = case["weapon"]["baseDamageTotal"]
+        .as_f64()
+        .unwrap_or(attack_base);
     let is_slam = case["attackProfile"]["isSlam"].as_bool() == Some(true);
     let charges = case["simulationParams"]["slamCapacitorCharges"]
         .as_f64()
@@ -187,13 +326,28 @@ fn apply_loadout_effects(
     };
     let mut extra_damage_pct = 0.0;
     let mut extra_crit_chance = 0.0;
+    let mut extra_crit_chance_pct = 0.0;
     let mut extra_crit_damage_pct = 0.0;
     let mut extra_crit_damage_flat = 0.0;
+    let mut extra_base_crit_damage_flat = 0.0;
+    let mut extra_base_crit_chance_flat = 0.0;
+    let mut extra_base_status_chance_flat = 0.0;
+    let mut extra_status_chance_flat = 0.0;
+    let mut extra_multishot_flat = 0.0;
+    let mut extra_headshot_damage_pct = 0.0;
     let mut extra_faction_damage_pct = 0.0;
+    let mut extra_multiplicative_damage_pct = 0.0;
+    let mut target_damage_vulnerability_pct = 0.0;
+    let mut target_status_damage_pct = 0.0;
+    let mut extra_hit_pct = 0.0;
     let mut extra_status_pct = 0.0;
     let mut extra_fire_rate_pct = 0.0;
     let mut extra_multishot_pct = 0.0;
+    let mut extra_reload_speed_pct = 0.0;
+    let mut noncrit_proc_chance: f64 = 0.0;
+    let mut noncrit_proc_damage_pct: f64 = 0.0;
     let mut elemental_bonuses = Vec::new();
+    let mut physical_bonuses = Vec::new();
     let mut sources = Vec::new();
     for bonus in bonuses {
         if !bonus.value.is_finite() || bonus.value.abs() > 10_000.0 {
@@ -202,28 +356,83 @@ fn apply_loadout_effects(
         if bonus.value == 0.0 {
             continue;
         }
-        sources.push(json!({"source":bonus.source,"kind":bonus.kind,"value":bonus.value,"element":bonus.element}));
+        sources.push(json!({"source":bonus.source,"kind":bonus.kind,"value":bonus.value,"chance":bonus.chance,"element":bonus.element}));
         match bonus.kind.as_str() {
             "damagePct" => extra_damage_pct += bonus.value,
             "critChanceFlat" => extra_crit_chance += bonus.value,
+            "critChancePct" => extra_crit_chance_pct += bonus.value,
             "critDamagePct" => extra_crit_damage_pct += bonus.value,
             "critDamageFlat" => extra_crit_damage_flat += bonus.value,
-            "factionDamagePct" => extra_faction_damage_pct += bonus.value,
+            "baseCritDamageFlat" => extra_base_crit_damage_flat += bonus.value,
+            "baseCritChanceFlat" => extra_base_crit_chance_flat += bonus.value,
+            "baseStatusChanceFlat" => extra_base_status_chance_flat += bonus.value,
+            "statusChanceFlat" => extra_status_chance_flat += bonus.value,
+            "factionDamagePct" => {
+                let applies_to = bonus
+                    .element
+                    .as_deref()
+                    .map(|faction| {
+                        let faction = faction.to_ascii_lowercase();
+                        target_faction.contains(&faction) || faction.contains(&target_faction)
+                    })
+                    .unwrap_or(true);
+                if applies_to {
+                    extra_faction_damage_pct += bonus.value;
+                }
+            }
+            "multiplicativeDamagePct" => extra_multiplicative_damage_pct += bonus.value,
+            "targetDamageVulnerabilityPct" => target_damage_vulnerability_pct += bonus.value,
+            "targetStatusDamagePct" => target_status_damage_pct += bonus.value,
+            "extraHitPct" => extra_hit_pct += bonus.value,
             "statusChancePct" => extra_status_pct += bonus.value,
             "fireRatePct" => extra_fire_rate_pct += bonus.value,
             "multishotPct" => extra_multishot_pct += bonus.value,
+            "multishotFlat" => extra_multishot_flat += bonus.value,
+            "reloadSpeedPct" => extra_reload_speed_pct += bonus.value,
+            "headshotDamagePct" => extra_headshot_damage_pct += bonus.value,
+            "nonCritDamageProc" => {
+                noncrit_proc_chance = bonus.chance.unwrap_or(0.0).clamp(0.0, 100.0);
+                noncrit_proc_damage_pct += bonus.value;
+            }
             "elementalPct" => {
                 let element = bonus
                     .element
                     .as_deref()
-                    .filter(|value| matches!(
-                        *value,
-                        "Heat" | "Cold" | "Electricity" | "Toxin" | "Blast" | "Corrosive" | "Gas" | "Magnetic" | "Radiation" | "Viral"
-                    ))
-                    .ok_or_else(|| format!("{} needs a valid elemental damage type", bonus.source))?;
+                    .filter(|value| {
+                        matches!(
+                            *value,
+                            "Heat"
+                                | "Cold"
+                                | "Electricity"
+                                | "Toxin"
+                                | "Blast"
+                                | "Corrosive"
+                                | "Gas"
+                                | "Magnetic"
+                                | "Radiation"
+                                | "Viral"
+                                | "Void"
+                        )
+                    })
+                    .ok_or_else(|| {
+                        format!("{} needs a valid elemental damage type", bonus.source)
+                    })?;
                 elemental_bonuses.push((element.to_string(), bonus.value));
             }
-            _ => return Err(format!("{} uses an unknown loadout bonus type", bonus.source)),
+            "physicalDamagePct" => {
+                let element = bonus
+                    .element
+                    .as_deref()
+                    .filter(|value| matches!(*value, "Impact" | "Puncture" | "Slash"))
+                    .ok_or_else(|| format!("{} needs a physical damage type", bonus.source))?;
+                physical_bonuses.push((element.to_string(), bonus.value));
+            }
+            _ => {
+                return Err(format!(
+                    "{} uses an unknown loadout bonus type",
+                    bonus.source
+                ));
+            }
         }
     }
 
@@ -249,32 +458,93 @@ fn apply_loadout_effects(
             let previous = types.get(element).and_then(Value::as_f64).unwrap_or(0.0);
             types.insert(element.clone(), json!(previous + added));
         }
+        let mode_scale = if weapon_base_total > 0.0 {
+            attack_base / weapon_base_total
+        } else {
+            1.0
+        };
+        for (kind, pct) in &physical_bonuses {
+            let base_amount = physical_base_types
+                .get(kind)
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0)
+                * mode_scale;
+            let added = base_amount * damage_factor * pct / 100.0;
+            let previous = types.get(kind).and_then(Value::as_f64).unwrap_or(0.0);
+            types.insert(kind.clone(), json!((previous + added).max(0.0)));
+        }
+        if extra_hit_pct != 0.0 {
+            let total_weapon_damage = types.values().filter_map(Value::as_f64).sum::<f64>();
+            let xata_damage = total_weapon_damage * extra_hit_pct / 100.0
+                * (1.0 + extra_faction_damage_pct / 100.0);
+            let previous = types.get("Void").and_then(Value::as_f64).unwrap_or(0.0);
+            types.insert("Void".into(), json!(previous + xata_damage));
+        }
     }
     stats["moddedBaseDamage"] = json!(current_base * weapon_damage_ratio);
-    stats["base_damage"] = json!(stats["finalDamageTypes"]
-        .as_object()
-        .into_iter()
-        .flat_map(|types| types.values())
-        .filter_map(Value::as_f64)
-        .sum::<f64>());
+    stats["base_damage"] = json!(
+        stats["finalDamageTypes"]
+            .as_object()
+            .into_iter()
+            .flat_map(|types| types.values())
+            .filter_map(Value::as_f64)
+            .sum::<f64>()
+    );
     stats["totalFinalDamage"] = stats["base_damage"].clone();
-    stats["finalCritChance"] = json!(stats["finalCritChance"].as_f64().unwrap_or(0.0) + extra_crit_chance);
-    stats["relativeCritDamageBonus"] = json!(stats["relativeCritDamageBonus"].as_f64().unwrap_or(0.0) + extra_crit_damage_pct / 100.0);
+    stats["finalCritChance"] = json!(
+        stats["finalCritChance"].as_f64().unwrap_or(0.0) * (1.0 + extra_crit_chance_pct / 100.0)
+            + extra_crit_chance
+            + extra_base_crit_chance_flat
+                * stats["criticalChanceModFactor"].as_f64().unwrap_or(1.0)
+    );
+    stats["relativeCritDamageBonus"] = json!(
+        stats["relativeCritDamageBonus"].as_f64().unwrap_or(0.0) + extra_crit_damage_pct / 100.0
+    );
     stats["flatCritDamageBonus"] = json!(extra_crit_damage_flat);
-    let base_crit = stats["baseCritMultiplier"].as_f64().unwrap_or(1.0);
-    stats["finalCritMultiplier"] = json!(base_crit * (1.0 + stats["relativeCritDamageBonus"].as_f64().unwrap_or(0.0)) + extra_crit_damage_flat);
-    stats["finalStatusChance"] = json!(stats["finalStatusChance"].as_f64().unwrap_or(0.0) * (1.0 + extra_status_pct / 100.0));
+    let base_crit =
+        stats["baseCritMultiplier"].as_f64().unwrap_or(1.0) + extra_base_crit_damage_flat;
+    stats["baseCritMultiplier"] = json!(base_crit);
+    stats["finalCritMultiplier"] = json!(
+        base_crit * (1.0 + stats["relativeCritDamageBonus"].as_f64().unwrap_or(0.0))
+            + extra_crit_damage_flat
+    );
+    stats["finalStatusChance"] = json!(
+        stats["finalStatusChance"].as_f64().unwrap_or(0.0) * (1.0 + extra_status_pct / 100.0)
+            + extra_status_chance_flat
+            + extra_base_status_chance_flat
+                * stats["statusChanceModFactor"].as_f64().unwrap_or(1.0)
+    );
     stats["simulationPerProjectileStatusChance"] = stats["finalStatusChance"].clone();
-    stats["finalFireRate"] = json!(stats["finalFireRate"].as_f64().unwrap_or(0.0) * (1.0 + extra_fire_rate_pct / 100.0));
-    stats["finalMultishot"] = json!(stats["finalMultishot"].as_f64().unwrap_or(1.0) * (1.0 + extra_multishot_pct / 100.0));
+    stats["finalFireRate"] =
+        json!(stats["finalFireRate"].as_f64().unwrap_or(0.0) * (1.0 + extra_fire_rate_pct / 100.0));
+    stats["finalMultishot"] = json!(
+        stats["finalMultishot"].as_f64().unwrap_or(1.0) * (1.0 + extra_multishot_pct / 100.0)
+            + extra_multishot_flat
+    );
+    stats["headshotDamageBonusPct"] = json!(extra_headshot_damage_pct);
+    stats["nonCritProcChance"] = json!(noncrit_proc_chance / 100.0);
+    stats["nonCritProcDamagePct"] = json!(noncrit_proc_damage_pct);
     stats["simulationFactionDamageBonus"] = json!(extra_faction_damage_pct / 100.0);
+    stats["simulationMultiplicativeDamageBonus"] = json!(extra_multiplicative_damage_pct / 100.0);
+    stats["simulationTargetDamageVulnerability"] = json!(target_damage_vulnerability_pct / 100.0);
+    stats["simulationTargetStatusDamageBonus"] = json!(target_status_damage_pct / 100.0);
+    if extra_reload_speed_pct != 0.0 {
+        let reload_multiplier = 1.0 + extra_reload_speed_pct / 100.0;
+        if reload_multiplier <= 0.0 {
+            return Err("Reload speed bonuses reduce reload speed below zero".into());
+        }
+        stats["reloadTime"] =
+            json!(stats["reloadTime"].as_f64().unwrap_or(0.0) / reload_multiplier);
+    }
 
     case["simulationParams"]["slamCapacitorMultiplier"] = json!(capacitor_ratio);
     case["attackProfile"]["slamCapacitorDamageMultiplier"] = json!(capacitor_ratio);
-    case["attackProfile"]["effectiveBaseDamage"] = json!(attack_base * (damage_factor + capacitor_bonus));
+    case["attackProfile"]["effectiveBaseDamage"] =
+        json!(attack_base * (damage_factor + capacitor_bonus));
     case["loadoutBonusEffects"] = json!(sources);
     let armor_ratio = 1.0 - enemy_armor_reduction_pct / 100.0;
-    case["enemyConfig"]["armor"] = json!(case["enemyConfig"]["armor"].as_f64().unwrap_or(0.0) * armor_ratio);
+    case["enemyConfig"]["armor"] =
+        json!(case["enemyConfig"]["armor"].as_f64().unwrap_or(0.0) * armor_ratio);
     case["enemyProfile"]["scaledStats"]["armor"] = case["enemyConfig"]["armor"].clone();
     Ok(())
 }
@@ -286,20 +556,75 @@ pub fn run() {
         .setup(|app| {
             let bundled = app.path().resource_dir()?.join("engine-data");
             let development = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rust-engine");
-            let data_root = if bundled.join("data/normalized/catalog.json").exists() {
+            let bundled_data_complete = bundled.join("data/normalized/catalog.json").exists()
+                && bundled.join("data/normalized/enemies.json").exists()
+                && bundled.join("data/normalized/manifest.json").exists()
+                && bundled.join("data/public-export/manifest.json").exists()
+                && bundled
+                    .join("data/public-export/ExportWarframes_en.json")
+                    .exists()
+                && bundled
+                    .join("data/public-export/ExportUpgrades_en.json")
+                    .exists()
+                && bundled
+                    .join("data/public-export/ExportWeapons_en.json")
+                    .exists()
+                && bundled
+                    .join("data/public-export/ExportSentinels_en.json")
+                    .exists()
+                && bundled
+                    .join("data/public-export/ExportRelicArcane_en.json")
+                    .exists()
+                && bundled
+                    .join("data/public-export/ExportRegions_en.json")
+                    .exists()
+                && bundled.join("data/enemy-wiki/manifest.json").exists()
+                && bundled
+                    .join("data/weapon-wiki/incarnon-profiles.json")
+                    .exists()
+                && bundled.join("data/weapon-wiki/riven-stats.json").exists()
+                && bundled.join("data/weapon-wiki/manifest.json").exists();
+            let data_root = if bundled_data_complete {
                 bundled
             } else {
                 development
             };
-            app.manage(AppState { data_root });
+            let app_data = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&app_data)?;
+            let database_path = app_data.join("warframe-damage-lab.sqlite3");
+            native_warframe_sim::database::sync_index(&data_root, &database_path)
+                .map_err(std::io::Error::other)?;
+            app.manage(AppState { database_path });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             initial_data,
+            search_game_data,
+            riven_stat_options,
             mods_for_weapon,
+            mods_for_warframe,
             weapon_profile,
-            build_result
+            build_result,
+            saved_loadouts,
+            save_loadout,
+            load_loadout,
+            delete_loadout
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valence_for_case;
+
+    #[test]
+    fn no_valence_element_discards_stale_bonus_percentage() {
+        assert_eq!(valence_for_case(None, 25.0), (None, 0.0));
+    }
+
+    #[test]
+    fn selected_valence_element_keeps_user_entered_percentage() {
+        assert_eq!(valence_for_case(Some("Toxin"), 60.0), (Some("Toxin"), 60.0));
+    }
 }

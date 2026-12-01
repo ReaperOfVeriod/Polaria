@@ -7,6 +7,18 @@ use std::{
     path::{Path, PathBuf},
 };
 
+fn combine_primary_elements(first: &str, second: &str) -> Option<&'static str> {
+    match (first, second) {
+        ("Cold", "Toxin") | ("Toxin", "Cold") => Some("Viral"),
+        ("Heat", "Cold") | ("Cold", "Heat") => Some("Blast"),
+        ("Heat", "Electricity") | ("Electricity", "Heat") => Some("Radiation"),
+        ("Heat", "Toxin") | ("Toxin", "Heat") => Some("Gas"),
+        ("Cold", "Electricity") | ("Electricity", "Cold") => Some("Magnetic"),
+        ("Electricity", "Toxin") | ("Toxin", "Electricity") => Some("Corrosive"),
+        _ => None,
+    }
+}
+
 const INDEX_URL: &str = "https://origin.warframe.com/PublicExport/index_en.txt.lzma";
 const SELECTED: &[&str] = &[
     "ExportWeapons_en.json",
@@ -150,6 +162,27 @@ fn string_field(value: &Value, key: &str) -> String {
 fn float_field(value: &Value, key: &str, fallback: f64) -> f64 {
     value.get(key).and_then(Value::as_f64).unwrap_or(fallback)
 }
+
+fn read_json_path(path: &Path) -> Result<Value, String> {
+    serde_json::from_slice(&fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?)
+        .map_err(|e| format!("parse {}: {e}", path.display()))
+}
+
+fn read_catalog(root: &Path) -> Result<Value, String> {
+    read_json_path(&root.join("data/normalized/catalog.json"))
+}
+
+fn read_enemy_catalog(root: &Path) -> Result<Value, String> {
+    read_json_path(&root.join("data/normalized/enemies.json"))
+}
+
+fn read_incarnon_catalog(root: &Path) -> Result<Value, String> {
+    read_json_path(&root.join("data/weapon-wiki/incarnon-profiles.json"))
+}
+
+fn read_incarnon_manifest(root: &Path) -> Result<Value, String> {
+    read_json_path(&root.join("data/weapon-wiki/manifest.json"))
+}
 fn normalize_weapon(item: &Value) -> Value {
     let raw = item
         .get("damagePerShot")
@@ -216,6 +249,7 @@ fn normalize_mod(item: &Value) -> Value {
         "polarity": item.get("polarity"),
         "baseDrain": item.get("baseDrain"),
         "fusionLimit": item.get("fusionLimit"),
+        "isUtility": item.get("isUtility").and_then(Value::as_bool).unwrap_or(false),
         "rankStats": rank_stats,
         "description": item.get("description").cloned().unwrap_or(json!([])),
         "source": "ExportUpgrades_en.json"
@@ -247,6 +281,7 @@ pub fn normalize_public_export(root: &Path) -> Result<Value, String> {
             .map_err(|e| format!("enemy wiki data unavailable; run update-data first: {e}"))?,
     )
     .map_err(|e| e.to_string())?;
+    let weapon_wiki_profiles = weapon_wiki_profiles(root)?;
     let weapons: Vec<Value> = weapons_raw
         .get("ExportWeapons")
         .and_then(Value::as_array)
@@ -259,7 +294,25 @@ pub fn normalize_public_export(root: &Path) -> Result<Value, String> {
                     .and_then(Value::as_array)
                     .is_some()
         })
-        .map(normalize_weapon)
+        .map(|item| {
+            let mut weapon = normalize_weapon(item);
+            if let Some(fields) = weapon.as_object_mut() {
+                let profile = weapon_wiki_profiles.get(&string_field(item, "name").to_lowercase());
+                fields.insert(
+                    "isContinuousBeam".into(),
+                    json!(profile.is_some_and(|(_, is_beam, _)| *is_beam)),
+                );
+                fields.insert(
+                    "weaponClass".into(),
+                    json!(profile.map(|(class, _, _)| class.as_str()).unwrap_or("")),
+                );
+                fields.insert(
+                    "ammoCostPerAttack".into(),
+                    json!(profile.map(|(_, _, ammo_cost)| *ammo_cost).unwrap_or(1.0)),
+                );
+            }
+            weapon
+        })
         .collect();
     let mods: Vec<Value> = mods_raw
         .get("ExportUpgrades")
@@ -360,6 +413,7 @@ pub fn normalize_public_export(root: &Path) -> Result<Value, String> {
         "upstreamRetrievedAtUnix": upstream_manifest_value.get("retrievedAtUnix"),
         "upstreamManifestSha256": sha256(&upstream_manifest),
         "enemyWikiManifestSha256": sha256(&enemy_wiki_manifest),
+        "weaponWikiModules": continuous_beam_module_hashes(root)?,
         "normalizedCatalog": {"file":"catalog.json", "bytes":catalog_bytes.len(), "sha256":sha256(&catalog_bytes)},
         "normalizedEnemyCatalog": {"file":"enemies.json", "bytes":enemy_bytes.len(), "sha256":sha256(&enemy_bytes)},
         "counts": {
@@ -377,6 +431,68 @@ pub fn normalize_public_export(root: &Path) -> Result<Value, String> {
         &serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?,
     )?;
     Ok(manifest)
+}
+
+fn continuous_beam_module_paths(root: &Path) -> [PathBuf; 3] {
+    [
+        root.join("data/weapon-wiki/sources/modules/Weapons_primary.lua"),
+        root.join("data/weapon-wiki/sources/modules/Weapons_secondary.lua"),
+        root.join("data/weapon-wiki/sources/modules/Weapons_melee.lua"),
+    ]
+}
+
+fn continuous_beam_module_hashes(root: &Path) -> Result<Value, String> {
+    let mut hashes = serde_json::Map::new();
+    for path in continuous_beam_module_paths(root) {
+        let bytes = fs::read(&path)
+            .map_err(|e| format!("read weapon Wiki module {}: {e}", path.display()))?;
+        hashes.insert(
+            path.file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string(),
+            json!(sha256(&bytes)),
+        );
+    }
+    Ok(Value::Object(hashes))
+}
+
+/// Uses Wiki weapon classes and CompatibilityTags to distinguish continuous
+/// beams from projectile weapons that merely accept beam-compatible mods.
+fn weapon_wiki_profiles(root: &Path) -> Result<HashMap<String, (String, bool, f64)>, String> {
+    let mut profiles = HashMap::new();
+    for path in continuous_beam_module_paths(root) {
+        let source = fs::read_to_string(&path)
+            .map_err(|e| format!("read weapon Wiki module {}: {e}", path.display()))?;
+        let lines: Vec<&str> = source.lines().collect();
+        for start in 0..lines.len() {
+            let Some(name) = parse_lua_key(lines[start]) else {
+                continue;
+            };
+            let end = (start + 1..lines.len())
+                .find(|index| parse_lua_key(lines[*index]).is_some())
+                .unwrap_or(lines.len());
+            let tags = lines[start + 1..end]
+                .iter()
+                .find(|line| line.contains("CompatibilityTags = {"))
+                .copied()
+                .unwrap_or_default();
+            let class = lines[start + 1..end]
+                .iter()
+                .find_map(|line| line.split_once("Class = \"").map(|(_, rest)| rest))
+                .and_then(|rest| rest.split_once('\"').map(|(value, _)| value))
+                .unwrap_or_default()
+                .to_string();
+            let is_beam = tags.contains("\"BEAM\"") && !tags.contains("\"PROJECTILE\"");
+            let ammo_cost = lines[start + 1..end]
+                .iter()
+                .find_map(|line| line.split_once("AmmoCost = ").map(|(_, raw)| raw))
+                .and_then(|raw| raw.trim().trim_end_matches(',').parse::<f64>().ok())
+                .unwrap_or(1.0);
+            profiles.insert(name.to_lowercase(), (class, is_beam, ammo_cost));
+        }
+    }
+    Ok(profiles)
 }
 
 pub fn update_and_normalize(root: &Path) -> Result<Value, String> {
@@ -599,6 +715,7 @@ struct ModBonuses {
     multishot_pct: f64,
     fire_rate_pct: f64,
     element_pct: HashMap<String, f64>,
+    ordered_element_pct: Vec<(String, f64)>,
     equipped: Vec<Value>,
 }
 
@@ -651,13 +768,76 @@ pub fn mod_fits_weapon(weapon: &Value, item: &Value) -> bool {
     let weapon_name = string_field(weapon, "name").to_ascii_lowercase();
     match compatibility.as_str() {
         "any" | "primary" | "secondary" | "melee" => true,
-        "rifle" => unique_name.contains("/rifle/"),
-        "pistol" => unique_name.contains("/pistol/") || unique_name.contains("/pistols/"),
-        "shotgun" => unique_name.contains("/shotgun/"),
-        "bow" => unique_name.contains("/bow/") || weapon_name.contains(" bow"),
-        "sniper" => unique_name.contains("/sniperrifle/") || unique_name.contains("/sniper/"),
+        "rifle" => {
+            weapon.get("weaponClass").and_then(Value::as_str) == Some("Rifle")
+                || unique_name.contains("/rifle/")
+        }
+        "pistol" => {
+            weapon.get("weaponClass").and_then(Value::as_str) == Some("Pistol")
+                || unique_name.contains("/pistol/")
+                || unique_name.contains("/pistols/")
+        }
+        "shotgun" => {
+            weapon.get("weaponClass").and_then(Value::as_str) == Some("Shotgun")
+                || unique_name.contains("/shotgun/")
+        }
+        "bow" => {
+            weapon.get("weaponClass").and_then(Value::as_str) == Some("Bow")
+                || unique_name.contains("/bow/")
+                || weapon_name.contains(" bow")
+        }
+        "sniper" => {
+            weapon.get("weaponClass").and_then(Value::as_str) == Some("Sniper")
+                || unique_name.contains("/sniperrifle/")
+                || unique_name.contains("/sniper/")
+        }
         _ => compatibility == weapon_name,
     }
+}
+
+/// Return visible Warframe mods from the Public Export's Warframe mod category.
+pub fn list_mods_for_warframe(root: &Path) -> Result<Vec<Value>, String> {
+    list_mods_for_warframe_from_catalog(&read_catalog(root)?)
+}
+
+pub fn list_mods_for_warframe_db(db_path: &Path) -> Result<Vec<Value>, String> {
+    list_mods_for_warframe_from_catalog(&crate::database::catalog(db_path)?)
+}
+
+fn list_mods_for_warframe_from_catalog(catalog: &Value) -> Result<Vec<Value>, String> {
+    let mut grouped: HashMap<String, Vec<Value>> = HashMap::new();
+    for item in catalog["mods"]
+        .as_array()
+        .ok_or("mod catalog is missing")?
+        .iter()
+        .filter(|item| {
+            !item["codexSecret"].as_bool().unwrap_or(false)
+                && matches!(item["type"].as_str(), Some("WARFRAME" | "AURA" | "EXILUS"))
+        })
+    {
+        grouped
+            .entry(string_field(item, "lookupName"))
+            .or_default()
+            .push(item.clone());
+    }
+    let mut mods: Vec<Value> = grouped
+        .into_values()
+        .map(|choices| {
+            let refs = choices.iter().collect::<Vec<_>>();
+            let preferred = prefer_canonical_mod_variant(refs);
+            preferred
+                .into_iter()
+                .max_by_key(|item| item["fusionLimit"].as_u64().unwrap_or(0))
+                .cloned()
+                .unwrap_or_else(|| choices[0].clone())
+        })
+        .collect();
+    mods.sort_by(|a, b| {
+        string_field(a, "name")
+            .to_lowercase()
+            .cmp(&string_field(b, "name").to_lowercase())
+    });
+    Ok(mods)
 }
 
 fn is_ranked_variant(item: &Value) -> bool {
@@ -703,11 +883,17 @@ fn prefer_canonical_mod_variant(mut choices: Vec<&Value>) -> Vec<&Value> {
 
 /// Return visible mods accepted by the same compatibility rules as the case builder.
 pub fn list_mods_for_weapon(root: &Path, weapon_name: &str) -> Result<Vec<Value>, String> {
-    let catalog: Value = serde_json::from_slice(
-        &fs::read(root.join("data/normalized/catalog.json"))
-            .map_err(|e| format!("catalog unavailable; run update-data first: {e}"))?,
-    )
-    .map_err(|e| e.to_string())?;
+    list_mods_for_weapon_from_catalog(&read_catalog(root)?, weapon_name)
+}
+
+pub fn list_mods_for_weapon_db(db_path: &Path, weapon_name: &str) -> Result<Vec<Value>, String> {
+    list_mods_for_weapon_from_catalog(&crate::database::catalog(db_path)?, weapon_name)
+}
+
+fn list_mods_for_weapon_from_catalog(
+    catalog: &Value,
+    weapon_name: &str,
+) -> Result<Vec<Value>, String> {
     let weapons = catalog["weapons"]
         .as_array()
         .ok_or("weapon catalog is missing")?;
@@ -814,6 +1000,9 @@ fn add_mod_effect(bonuses: &mut ModBonuses, stat: &str) -> Result<(), String> {
                     .element_pct
                     .entry((*element).to_string())
                     .or_default() += pct;
+                bonuses
+                    .ordered_element_pct
+                    .push(((*element).to_string(), pct));
             } else {
                 return Err(format!(
                     "mod stat {stat:?} is not supported yet; supported: Damage, Critical Chance, Critical Damage, Status Chance, Multishot, Fire Rate, and one elemental damage type"
@@ -871,7 +1060,7 @@ fn resolve_mods(
     }
     if bonuses.element_pct.len() > 1 {
         return Err(
-            "combined elemental mods are not supported yet; equip one elemental damage type".into(),
+            "multiple distinct elemental mod types are not supported yet; equip one elemental damage type".into(),
         );
     }
     Ok(bonuses)
@@ -896,6 +1085,29 @@ pub fn make_weapon_case(
         "",
         mod_specifications,
     )
+}
+
+fn adversary_variant_info(name: &str) -> Option<Value> {
+    let lower = name.to_ascii_lowercase();
+    let (family, source) = if lower.starts_with("kuva ") {
+        ("Kuva", "progenitor Warframe")
+    } else if lower.starts_with("tenet ") {
+        ("Tenet", "progenitor Warframe or shop rotation")
+    } else if lower.starts_with("coda ") || lower.starts_with("dual coda ") {
+        ("Coda", "Eleanor's shop rotation")
+    } else {
+        return None;
+    };
+    Some(json!({
+        "family": family,
+        "bonusSource": source,
+        "bonusTypes": ["Impact", "Heat", "Cold", "Electricity", "Toxin", "Magnetic", "Radiation"],
+        "minimumBonusPct": 25.0,
+        "maximumBonusPct": 60.0,
+        "maximumRank": 40,
+        "valenceFusion": true,
+        "elementalVice": true
+    }))
 }
 
 pub fn make_weapon_case_for_attack(
@@ -934,12 +1146,136 @@ pub fn make_weapon_case_for_attack_with_mechanics(
     heavy_attack_combo_multiplier: f64,
     mod_specifications: &[String],
 ) -> Result<Value, String> {
-    let catalog_path = root.join("data/normalized/catalog.json");
-    let catalog: Value = serde_json::from_slice(
-        &fs::read(&catalog_path)
-            .map_err(|e| format!("catalog unavailable; run update-data first: {e}"))?,
+    make_weapon_case_for_attack_with_valence(
+        root,
+        weapon_name,
+        enemy_name,
+        normal_level,
+        steel_path,
+        seconds,
+        attack_mode,
+        slam_capacitor_charges,
+        heavy_attack_combo_multiplier,
+        None,
+        0.0,
+        mod_specifications,
     )
-    .map_err(|e| format!("parse catalog: {e}"))?;
+}
+
+pub fn make_weapon_case_for_attack_with_valence(
+    root: &Path,
+    weapon_name: &str,
+    enemy_name: &str,
+    normal_level: u32,
+    steel_path: bool,
+    seconds: f64,
+    attack_mode: &str,
+    slam_capacitor_charges: u8,
+    heavy_attack_combo_multiplier: f64,
+    valence_element: Option<&str>,
+    valence_bonus_pct: f64,
+    mod_specifications: &[String],
+) -> Result<Value, String> {
+    make_weapon_case_for_attack_with_mechanics_from_sources(
+        root,
+        read_catalog(root)?,
+        read_enemy_catalog(root)?,
+        read_incarnon_catalog(root)?,
+        read_incarnon_manifest(root)?,
+        weapon_name,
+        enemy_name,
+        normal_level,
+        steel_path,
+        seconds,
+        attack_mode,
+        slam_capacitor_charges,
+        heavy_attack_combo_multiplier,
+        valence_element,
+        valence_bonus_pct,
+        mod_specifications,
+    )
+}
+
+pub fn make_weapon_case_for_attack_with_mechanics_db(
+    db_path: &Path,
+    weapon_name: &str,
+    enemy_name: &str,
+    normal_level: u32,
+    steel_path: bool,
+    seconds: f64,
+    attack_mode: &str,
+    slam_capacitor_charges: u8,
+    heavy_attack_combo_multiplier: f64,
+    mod_specifications: &[String],
+) -> Result<Value, String> {
+    make_weapon_case_for_attack_with_valence_db(
+        db_path,
+        weapon_name,
+        enemy_name,
+        normal_level,
+        steel_path,
+        seconds,
+        attack_mode,
+        slam_capacitor_charges,
+        heavy_attack_combo_multiplier,
+        None,
+        0.0,
+        mod_specifications,
+    )
+}
+
+pub fn make_weapon_case_for_attack_with_valence_db(
+    db_path: &Path,
+    weapon_name: &str,
+    enemy_name: &str,
+    normal_level: u32,
+    steel_path: bool,
+    seconds: f64,
+    attack_mode: &str,
+    slam_capacitor_charges: u8,
+    heavy_attack_combo_multiplier: f64,
+    valence_element: Option<&str>,
+    valence_bonus_pct: f64,
+    mod_specifications: &[String],
+) -> Result<Value, String> {
+    make_weapon_case_for_attack_with_mechanics_from_sources(
+        db_path,
+        crate::database::catalog(db_path)?,
+        crate::database::enemy_catalog(db_path)?,
+        crate::database::incarnon_catalog(db_path)?,
+        crate::database::source_manifest(db_path, "incarnon_wiki")?,
+        weapon_name,
+        enemy_name,
+        normal_level,
+        steel_path,
+        seconds,
+        attack_mode,
+        slam_capacitor_charges,
+        heavy_attack_combo_multiplier,
+        valence_element,
+        valence_bonus_pct,
+        mod_specifications,
+    )
+}
+
+fn make_weapon_case_for_attack_with_mechanics_from_sources(
+    source_root: &Path,
+    catalog: Value,
+    enemy_catalog: Value,
+    incarnon_catalog: Value,
+    incarnon_manifest: Value,
+    weapon_name: &str,
+    enemy_name: &str,
+    normal_level: u32,
+    steel_path: bool,
+    seconds: f64,
+    attack_mode: &str,
+    slam_capacitor_charges: u8,
+    heavy_attack_combo_multiplier: f64,
+    valence_element: Option<&str>,
+    valence_bonus_pct: f64,
+    mod_specifications: &[String],
+) -> Result<Value, String> {
     let matching: Vec<&Value> = catalog["weapons"]
         .as_array()
         .into_iter()
@@ -955,7 +1291,12 @@ pub fn make_weapon_case_for_attack_with_mechanics(
         ));
     }
     let weapon = matching[0];
-    let attack_profile = weapon_attack_profile(root, weapon_name)?;
+    let attack_profile = weapon_attack_profile_from_catalog(
+        &catalog,
+        &incarnon_catalog,
+        &incarnon_manifest,
+        weapon_name,
+    )?;
     let available_modes = attack_profile["attackModes"]
         .as_array()
         .ok_or("weapon attack modes are missing")?;
@@ -986,6 +1327,38 @@ pub fn make_weapon_case_for_attack_with_mechanics(
         return Err("Heavy attack combo multiplier must be between 1 and 12".into());
     }
     let mode_base_damage = selected_mode["baseDamage"].as_f64().unwrap_or(0.0);
+    let adversary = adversary_variant_info(&string_field(weapon, "name"));
+    if !valence_bonus_pct.is_finite() {
+        return Err("Valence bonus must be a finite percentage".into());
+    }
+    if valence_element.is_some() && adversary.is_none() {
+        return Err(format!(
+            "{} does not use a Valence bonus",
+            string_field(weapon, "name")
+        ));
+    }
+    if valence_element.is_some() {
+        if !(25.0..=60.0).contains(&valence_bonus_pct) {
+            return Err("Valence bonus must be between 25% and 60%".into());
+        }
+    } else if valence_bonus_pct != 0.0 {
+        return Err("Choose a Valence element when entering a Valence bonus".into());
+    }
+    if let Some(element) = valence_element {
+        if !matches!(
+            element,
+            "Impact" | "Heat" | "Cold" | "Electricity" | "Toxin" | "Magnetic" | "Radiation"
+        ) {
+            return Err(format!(
+                "{element} is not a valid adversary weapon Valence type"
+            ));
+        }
+    }
+    let valence_base_damage = if valence_element.is_some() {
+        mode_base_damage * valence_bonus_pct / 100.0
+    } else {
+        0.0
+    };
     let base_damage = weapon["baseDamageTotal"].as_f64().unwrap_or(0.0);
     let attack_scale = if base_damage > 0.0 {
         mode_base_damage / base_damage
@@ -1016,6 +1389,13 @@ pub fn make_weapon_case_for_attack_with_mechanics(
             "Electricity".into(),
             json!(mode_base_damage * damage_multiplier),
         );
+    } else if let Some(mode_types) = selected_mode["damageByType"].as_object() {
+        for (kind, amount) in mode_types {
+            final_damage_types.insert(
+                kind.clone(),
+                json!(amount.as_f64().unwrap_or(0.0) * damage_multiplier),
+            );
+        }
     } else if let Some(base_types) = weapon["baseDamageByType"].as_object() {
         for (kind, amount) in base_types {
             final_damage_types.insert(
@@ -1024,21 +1404,86 @@ pub fn make_weapon_case_for_attack_with_mechanics(
             );
         }
     }
-    for (element, pct) in &bonuses.element_pct {
-        let added = base_damage * pct / 100.0 * damage_multiplier * attack_scale;
+    let elemental_types = ["Heat", "Cold", "Electricity", "Toxin"];
+    let mut innate = Vec::new();
+    for kind in elemental_types {
+        if let Some(amount) = final_damage_types
+            .remove(kind)
+            .and_then(|value| value.as_f64())
+        {
+            innate.push((kind.to_string(), amount));
+        }
+    }
+    if let Some(element) = valence_element {
+        innate.push((element.to_string(), valence_base_damage * damage_multiplier));
+    }
+    // Elemental mods are combined in installed slot order. Preserve this
+    // order, then combine the weapon's innate/Valence elements in HCET order.
+    let mut elemental_mods = bonuses.ordered_element_pct.clone();
+    elemental_mods.sort_by_key(|(element, _)| {
+        mod_specifications
+            .iter()
+            .position(|specification| {
+                specification.split_once('=').is_some_and(|(name, _)| {
+                    bonuses.equipped.iter().any(|equipped| {
+                        equipped["name"].as_str() == Some(name)
+                            && equipped["effects"].as_array().is_some_and(|effects| {
+                                effects.iter().any(|effect| {
+                                    effect.as_str().is_some_and(|effect| {
+                                        effect
+                                            .to_ascii_lowercase()
+                                            .contains(&element.to_ascii_lowercase())
+                                    })
+                                })
+                            })
+                    })
+                })
+            })
+            .unwrap_or(usize::MAX)
+    });
+    for (element, pct) in elemental_mods {
+        let added = (mode_base_damage + valence_base_damage) * pct / 100.0 * damage_multiplier;
+        if elemental_types.contains(&element.as_str()) {
+            innate.push((element, added));
+        } else {
+            let previous = final_damage_types
+                .get(&element)
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0);
+            final_damage_types.insert(element, json!(previous + added));
+        }
+    }
+    innate.sort_by_key(|(kind, _)| {
+        elemental_types
+            .iter()
+            .position(|candidate| *candidate == kind)
+            .unwrap_or(elemental_types.len())
+    });
+    let mut pending: Option<(String, f64)> = None;
+    for (kind, amount) in innate {
+        if let Some((prior_kind, prior_amount)) = pending.take() {
+            if let Some(combined) = combine_primary_elements(&prior_kind, &kind) {
+                pending = Some((combined.to_string(), prior_amount + amount));
+            } else {
+                let previous = final_damage_types
+                    .get(&prior_kind)
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                final_damage_types.insert(prior_kind, json!(previous + prior_amount));
+                pending = Some((kind, amount));
+            }
+        } else {
+            pending = Some((kind, amount));
+        }
+    }
+    if let Some((kind, amount)) = pending {
         let previous = final_damage_types
-            .get(element)
+            .get(&kind)
             .and_then(Value::as_f64)
             .unwrap_or(0.0);
-        final_damage_types.insert(element.clone(), json!(previous + added));
+        final_damage_types.insert(kind, json!(previous + amount));
     }
     let modified_total: f64 = final_damage_types.values().filter_map(Value::as_f64).sum();
-    let enemy_path = root.join("data/normalized/enemies.json");
-    let enemy_catalog: Value = serde_json::from_slice(
-        &fs::read(&enemy_path)
-            .map_err(|e| format!("enemy catalog unavailable; run update-data first: {e}"))?,
-    )
-    .map_err(|e| format!("parse enemy catalog: {e}"))?;
     let enemy_matches: Vec<&Value> = enemy_catalog["enemies"]
         .as_array()
         .into_iter()
@@ -1083,7 +1528,9 @@ pub fn make_weapon_case_for_attack_with_mechanics(
             mod_label.join(" + ")
         )
     };
-    let mode_name = if attack_profile["isMelee"].as_bool() == Some(true) {
+    let mode_name = if attack_profile["isMelee"].as_bool() == Some(true)
+        || selected_mode["isIncarnon"].as_bool() == Some(true)
+    {
         format!(
             "{} · {}",
             base_mode_name,
@@ -1095,8 +1542,13 @@ pub fn make_weapon_case_for_attack_with_mechanics(
     let mut selected_mode_result = selected_mode.clone();
     selected_mode_result["slamCapacitorCharges"] = json!(slam_capacitor_charges);
     selected_mode_result["slamCapacitorDamageMultiplier"] = json!(slam_capacitor_multiplier);
-    selected_mode_result["effectiveBaseDamage"] =
-        json!(mode_base_damage * damage_multiplier * slam_capacitor_multiplier);
+    selected_mode_result["effectiveBaseDamage"] = json!(
+        (mode_base_damage + valence_base_damage) * damage_multiplier * slam_capacitor_multiplier
+    );
+    selected_mode_result["valenceElement"] = valence_element
+        .map(|value| json!(value))
+        .unwrap_or(Value::Null);
+    selected_mode_result["valenceBonusPct"] = json!(valence_bonus_pct);
     selected_mode_result["effectiveRadius"] = json!(
         selected_mode["radius"].as_f64().unwrap_or(0.0)
             + if is_arca_titron && is_slam {
@@ -1115,34 +1567,67 @@ pub fn make_weapon_case_for_attack_with_mechanics(
     } else {
         Value::Null
     };
+    let mode_crit_chance = selected_mode
+        .get("criticalChance")
+        .and_then(Value::as_f64)
+        .unwrap_or_else(|| weapon["criticalChance"].as_f64().unwrap_or(0.0));
+    let mode_crit_multiplier = selected_mode
+        .get("criticalMultiplier")
+        .and_then(Value::as_f64)
+        .unwrap_or_else(|| weapon["criticalMultiplier"].as_f64().unwrap_or(1.0));
+    let mode_status_chance = selected_mode
+        .get("statusChance")
+        .and_then(Value::as_f64)
+        .unwrap_or_else(|| weapon["statusChance"].as_f64().unwrap_or(0.0));
+    let mode_fire_rate = selected_mode
+        .get("fireRate")
+        .and_then(Value::as_f64)
+        .unwrap_or_else(|| weapon["fireRate"].as_f64().unwrap_or(0.0));
+    let mode_multishot = selected_mode
+        .get("multishot")
+        .and_then(Value::as_f64)
+        .unwrap_or_else(|| weapon["multishot"].as_f64().unwrap_or(1.0));
+    let mode_magazine = selected_mode
+        .get("magazineSize")
+        .and_then(Value::as_f64)
+        .unwrap_or_else(|| weapon["magazineSize"].as_f64().unwrap_or(1.0));
+    let mode_reload = selected_mode
+        .get("reloadTime")
+        .and_then(Value::as_f64)
+        .unwrap_or_else(|| weapon["reloadTime"].as_f64().unwrap_or(0.0));
     let stats = json!({
         "mode_name": mode_name,
         "base_damage": modified_total,
-        "moddedBaseDamage": base_damage * damage_multiplier * attack_scale,
+        "moddedBaseDamage": (mode_base_damage + valence_base_damage) * damage_multiplier,
         "totalFinalDamage": modified_total,
         "finalDamageTypes": final_damage_types,
-        "finalCritChance": weapon["criticalChance"].as_f64().unwrap_or(0.0) * 100.0 * (1.0 + bonuses.critical_chance_pct / 100.0),
-        "baseCritMultiplier": weapon["criticalMultiplier"],
+        "finalCritChance": mode_crit_chance * 100.0 * (1.0 + bonuses.critical_chance_pct / 100.0),
+        "criticalChanceModFactor": 1.0 + bonuses.critical_chance_pct / 100.0,
+        "baseCritMultiplier": mode_crit_multiplier,
         "relativeCritDamageBonus": bonuses.critical_damage_pct / 100.0,
-        "finalCritMultiplier": weapon["criticalMultiplier"].as_f64().unwrap_or(1.0)
+        "finalCritMultiplier": mode_crit_multiplier
             * (1.0 + bonuses.critical_damage_pct / 100.0),
-        "finalStatusChance": weapon["statusChance"].as_f64().unwrap_or(0.0) * 100.0 * (1.0 + bonuses.status_chance_pct / 100.0),
-        "simulationPerProjectileStatusChance": weapon["statusChance"].as_f64().unwrap_or(0.0) * 100.0 * (1.0 + bonuses.status_chance_pct / 100.0),
-        "finalFireRate": weapon["fireRate"].as_f64().unwrap_or(0.0) * (1.0 + bonuses.fire_rate_pct / 100.0),
-        "baseFireRate": weapon["fireRate"],
-        "finalMultishot": weapon["multishot"].as_f64().unwrap_or(1.0) * (1.0 + bonuses.multishot_pct / 100.0),
-        "magazineSize": weapon["magazineSize"].as_f64().unwrap_or(1.0),
-        "realMagazineSize": weapon["magazineSize"].as_f64().unwrap_or(1.0),
-        "reloadTime": weapon["reloadTime"].as_f64().unwrap_or(0.0),
-        "ammoConsumption": 1
+        "finalStatusChance": mode_status_chance * 100.0 * (1.0 + bonuses.status_chance_pct / 100.0),
+        "statusChanceModFactor": 1.0 + bonuses.status_chance_pct / 100.0,
+        "simulationPerProjectileStatusChance": mode_status_chance * 100.0 * (1.0 + bonuses.status_chance_pct / 100.0),
+        "finalFireRate": mode_fire_rate * (1.0 + bonuses.fire_rate_pct / 100.0),
+        "baseFireRate": mode_fire_rate,
+        "finalMultishot": mode_multishot * (1.0 + bonuses.multishot_pct / 100.0),
+        "magazineSize": mode_magazine,
+        "realMagazineSize": mode_magazine,
+        "reloadTime": mode_reload,
+        "ammoConsumption": weapon["ammoCostPerAttack"].as_f64().unwrap_or(1.0)
     });
-    let manifest: Value = serde_json::from_slice(
-        &fs::read(root.join("data/normalized/manifest.json")).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
+    let manifest: Value = if source_root.join("data/normalized/manifest.json").exists() {
+        read_json_path(&source_root.join("data/normalized/manifest.json"))?
+    } else {
+        crate::database::source_manifest(source_root, "normalized")?
+    };
     Ok(json!({
         "dataSource":"Digital Extremes WARFRAME Public Export",
         "dataManifest":manifest,
+        "incarnonDataSource":attack_profile["incarnon"],
+        "incarnonDataManifest":attack_profile["incarnonDataManifest"],
         "weapon":weapon,
         "equippedMods":bonuses.equipped,
         "attackProfile":selected_mode_result,
@@ -1214,13 +1699,22 @@ fn shield_formula(faction: &str) -> (f32, f32, f32, f32) {
 }
 
 fn scaled_enemy(enemy: &Value, normal_level: u32, steel_path: bool) -> Result<Value, String> {
-    let faction = string_field(enemy, "faction");
+    let base_faction = string_field(enemy, "faction");
+    let faction_override = string_field(enemy, "factionDamageOverride");
+    let damage_faction = if !faction_override.is_empty() && !faction_override.starts_with('/') {
+        faction_override.clone()
+    } else {
+        base_faction.clone()
+    };
     let base_level = enemy["baseLevel"].as_f64().unwrap_or(1.0) as f32;
-    let actual_level = normal_level.saturating_add(if steel_path { 100 } else { 0 });
+    // The level entered in the builder is the enemy's displayed in-game level.
+    // Steel Path increases health and shields, but no longer adds armor; adding
+    // 100 here incorrectly pushed high-level Simulacrum targets to the armor cap.
+    let actual_level = normal_level;
     let difference = (actual_level as f32 - base_level).max(0.0);
-    let (hc, he, hh, hhe) = health_formula(&faction);
+    let (hc, he, hh, hhe) = health_formula(&base_faction);
     let health_mult = curve_multiplier(difference, hc, he, hh, hhe);
-    let (sc, se, sh, she) = shield_formula(&faction);
+    let (sc, se, sh, she) = shield_formula(&base_faction);
     let shield_mult = curve_multiplier(difference, sc, se, sh, she);
     let armor_mult = curve_multiplier(difference, 0.005, 1.75, 0.4, 0.75);
     let base_health = enemy["baseHealth"].as_f64().unwrap_or(0.0) as f32;
@@ -1246,7 +1740,8 @@ fn scaled_enemy(enemy: &Value, normal_level: u32, steel_path: bool) -> Result<Va
     let overguard = base_overguard;
     let profile = json!({
         "name": enemy["name"], "module": enemy["module"], "internalName": enemy["internalName"],
-        "faction": faction, "baseLevel": base_level, "requestedNormalPathLevel": normal_level,
+        "faction": base_faction, "damageFaction": damage_faction, "factionDamageOverride": faction_override,
+        "baseLevel": base_level, "requestedEnemyLevel": normal_level,
         "level": actual_level, "steelPath": steel_path,
         "baseStats":{"health":base_health,"shields":base_shields,"armor":base_armor,"overguard":base_overguard},
         "scaledStats":{"health":health,"shields":shields,"armor":armor,"overguard":overguard},
@@ -1254,17 +1749,20 @@ fn scaled_enemy(enemy: &Value, normal_level: u32, steel_path: bool) -> Result<Va
     });
     Ok(json!({
         "enemyConfig":{"level":actual_level,"hp":health,"armor":armor,"shields":shields,"overguard":overguard,
-            "faction":faction,"headshotMultiplier":1,"damageResistance":1},
+            "faction":damage_faction,"headshotMultiplier":1,"damageResistance":1},
         "enemyProfile":profile
     }))
 }
 
 pub fn list_enemy_names(root: &Path) -> Result<Vec<String>, String> {
-    let catalog: Value = serde_json::from_slice(
-        &fs::read(root.join("data/normalized/enemies.json"))
-            .map_err(|e| format!("run update-data first: {e}"))?,
-    )
-    .map_err(|e| e.to_string())?;
+    list_enemy_names_from_catalog(&read_enemy_catalog(root)?)
+}
+
+pub fn list_enemy_names_db(db: &Path) -> Result<Vec<String>, String> {
+    list_enemy_names_from_catalog(&crate::database::enemy_catalog(db)?)
+}
+
+fn list_enemy_names_from_catalog(catalog: &Value) -> Result<Vec<String>, String> {
     let mut names: Vec<String> = catalog["enemies"]
         .as_array()
         .into_iter()
@@ -1277,11 +1775,14 @@ pub fn list_enemy_names(root: &Path) -> Result<Vec<String>, String> {
 }
 
 pub fn list_weapon_names(root: &Path) -> Result<Vec<String>, String> {
-    let catalog_path = root.join("data/normalized/catalog.json");
-    let catalog: Value = serde_json::from_slice(
-        &fs::read(catalog_path).map_err(|e| format!("run update-data first: {e}"))?,
-    )
-    .map_err(|e| e.to_string())?;
+    list_weapon_names_from_catalog(&read_catalog(root)?)
+}
+
+pub fn list_weapon_names_db(db: &Path) -> Result<Vec<String>, String> {
+    list_weapon_names_from_catalog(&crate::database::catalog(db)?)
+}
+
+fn list_weapon_names_from_catalog(catalog: &Value) -> Result<Vec<String>, String> {
     let mut names: Vec<String> = catalog["weapons"]
         .as_array()
         .into_iter()
@@ -1294,11 +1795,17 @@ pub fn list_weapon_names(root: &Path) -> Result<Vec<String>, String> {
 }
 
 pub fn list_weapon_names_for_slot(root: &Path, slot: u64) -> Result<Vec<String>, String> {
-    let catalog: Value = serde_json::from_slice(
-        &fs::read(root.join("data/normalized/catalog.json"))
-            .map_err(|e| format!("run update-data first: {e}"))?,
-    )
-    .map_err(|e| e.to_string())?;
+    list_weapon_names_for_slot_from_catalog(&read_catalog(root)?, slot)
+}
+
+pub fn list_weapon_names_for_slot_db(db: &Path, slot: u64) -> Result<Vec<String>, String> {
+    list_weapon_names_for_slot_from_catalog(&crate::database::catalog(db)?, slot)
+}
+
+fn list_weapon_names_for_slot_from_catalog(
+    catalog: &Value,
+    slot: u64,
+) -> Result<Vec<String>, String> {
     let mut names: Vec<String> = catalog["weapons"]
         .as_array()
         .into_iter()
@@ -1312,11 +1819,14 @@ pub fn list_weapon_names_for_slot(root: &Path, slot: u64) -> Result<Vec<String>,
 }
 
 pub fn list_warframe_names(root: &Path) -> Result<Vec<String>, String> {
-    let catalog: Value = serde_json::from_slice(
-        &fs::read(root.join("data/normalized/catalog.json"))
-            .map_err(|e| format!("run update-data first: {e}"))?,
-    )
-    .map_err(|e| e.to_string())?;
+    list_warframe_names_from_catalog(&read_catalog(root)?)
+}
+
+pub fn list_warframe_names_db(db: &Path) -> Result<Vec<String>, String> {
+    list_warframe_names_from_catalog(&crate::database::catalog(db)?)
+}
+
+fn list_warframe_names_from_catalog(catalog: &Value) -> Result<Vec<String>, String> {
     let mut names: Vec<String> = catalog["warframes"]
         .as_array()
         .into_iter()
@@ -1328,12 +1838,36 @@ pub fn list_warframe_names(root: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+pub fn list_warframe_abilities(root: &Path) -> Result<Value, String> {
+    list_warframe_abilities_from_catalog(&read_catalog(root)?)
+}
+
+pub fn list_warframe_abilities_db(db: &Path) -> Result<Value, String> {
+    list_warframe_abilities_from_catalog(&crate::database::catalog(db)?)
+}
+
+fn list_warframe_abilities_from_catalog(catalog: &Value) -> Result<Value, String> {
+    let mut abilities = serde_json::Map::new();
+    for frame in catalog["warframes"].as_array().into_iter().flatten() {
+        let Some(name) = frame["name"].as_str() else {
+            continue;
+        };
+        if let Some(frame_abilities) = frame["abilities"].as_array() {
+            abilities.insert(name.to_string(), Value::Array(frame_abilities.clone()));
+        }
+    }
+    Ok(Value::Object(abilities))
+}
+
 pub fn list_companion_names(root: &Path) -> Result<Vec<String>, String> {
-    let catalog: Value = serde_json::from_slice(
-        &fs::read(root.join("data/normalized/catalog.json"))
-            .map_err(|e| format!("run update-data first: {e}"))?,
-    )
-    .map_err(|e| e.to_string())?;
+    list_companion_names_from_catalog(&read_catalog(root)?)
+}
+
+pub fn list_companion_names_db(db: &Path) -> Result<Vec<String>, String> {
+    list_companion_names_from_catalog(&crate::database::catalog(db)?)
+}
+
+fn list_companion_names_from_catalog(catalog: &Value) -> Result<Vec<String>, String> {
     let mut names: Vec<String> = catalog["companions"]
         .as_array()
         .into_iter()
@@ -1370,11 +1904,29 @@ fn append_attack_mode(
 /// Return data-backed attack choices for a weapon. Melee values come from the
 /// same Public Export weapon record used to build its damage profile.
 pub fn weapon_attack_profile(root: &Path, weapon_name: &str) -> Result<Value, String> {
-    let catalog: Value = serde_json::from_slice(
-        &fs::read(root.join("data/normalized/catalog.json"))
-            .map_err(|e| format!("catalog unavailable; run normalize-cached first: {e}"))?,
+    weapon_attack_profile_from_catalog(
+        &read_catalog(root)?,
+        &read_incarnon_catalog(root)?,
+        &read_incarnon_manifest(root)?,
+        weapon_name,
     )
-    .map_err(|e| e.to_string())?;
+}
+
+pub fn weapon_attack_profile_db(db: &Path, weapon_name: &str) -> Result<Value, String> {
+    weapon_attack_profile_from_catalog(
+        &crate::database::catalog(db)?,
+        &crate::database::incarnon_catalog(db)?,
+        &crate::database::source_manifest(db, "incarnon_wiki")?,
+        weapon_name,
+    )
+}
+
+fn weapon_attack_profile_from_catalog(
+    catalog: &Value,
+    incarnon_catalog: &Value,
+    incarnon_manifest: &Value,
+    weapon_name: &str,
+) -> Result<Value, String> {
     let matches = catalog["weapons"]
         .as_array()
         .into_iter()
@@ -1429,6 +1981,58 @@ pub fn weapon_attack_profile(root: &Path, weapon_name: &str) -> Result<Value, St
     } else {
         modes.push(json!({ "id":"default", "label":"Direct hit", "baseDamage":base_damage, "radius":0, "windUp":0, "isSlam":false, "isHeavyAttack":false }));
     }
+    let incarnon_profile = incarnon_catalog["profiles"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|profile| string_field(profile, "lookupName") == weapon_name.to_lowercase());
+    let incarnon_data_manifest = if incarnon_profile.is_some() {
+        incarnon_manifest.clone()
+    } else {
+        Value::Null
+    };
+    if let Some(profile) = incarnon_profile {
+        if let Some(incarnon_modes) = profile["modes"].as_array() {
+            modes.extend(incarnon_modes.iter().map(|mode| {
+                json!({
+                    "id": mode["id"],
+                    "label": mode["label"],
+                    "baseDamage": mode["baseDamage"],
+                    "damageByType": mode["damageByType"],
+                    "criticalChance": mode["criticalChance"],
+                    "criticalMultiplier": mode["criticalMultiplier"],
+                    "statusChance": mode["statusChance"],
+                    "fireRate": mode["fireRate"],
+                    "multishot": mode["multishot"],
+                    "magazineSize": mode["magazineSize"],
+                    "reloadTime": mode["reloadTime"],
+                    "radius": mode["radius"],
+                    "shotType": mode["shotType"],
+                    "punchThrough": mode["punchThrough"],
+                    "falloff": mode["falloff"],
+                    "forcedProcs": mode["forcedProcs"],
+                    "attackParentIndex": mode["attackParentIndex"],
+                    "isArea": mode["isArea"],
+                    "isSlam": false,
+                    "isHeavyAttack": false,
+                    "isIncarnon": true
+                })
+            }));
+        }
+    }
+    let is_continuous_beam = weapon["isContinuousBeam"].as_bool().unwrap_or(false);
+    let beam_ramp_start_factor = match string_field(weapon, "name").to_ascii_lowercase().as_str() {
+        "convectrix" => 0.6,
+        "phage" => 0.7,
+        "embolist" | "glaxion vandal" => 0.3,
+        _ => 0.2,
+    };
+    for mode in &mut modes {
+        mode["isContinuousBeam"] = json!(is_continuous_beam);
+        if is_continuous_beam {
+            mode["beamRampStartFactor"] = json!(beam_ramp_start_factor);
+        }
+    }
     let is_arca_titron = string_field(weapon, "lookupName") == "arca titron";
     if is_arca_titron {
         for mode in &mut modes {
@@ -1444,6 +2048,19 @@ pub fn weapon_attack_profile(root: &Path, weapon_name: &str) -> Result<Value, St
     Ok(json!({
         "name": weapon["name"],
         "isMelee": is_melee,
+        "adversary": adversary_variant_info(&string_field(weapon, "name")),
+        "incarnon": incarnon_profile.map(|profile| json!({
+            "adapterName": profile["adapterName"],
+            "requiresAdapter": profile["requiresAdapter"],
+            "naturalIncarnon": profile["naturalIncarnon"],
+            "source": incarnon_catalog["source"],
+            "evolutions": profile["evolutions"],
+            "evolutionOptions": profile["evolutionOptions"],
+            "notes": profile["notes"],
+            "hasFormModes": profile["modes"].as_array().is_some_and(|modes| !modes.is_empty()),
+            "sourceUrls": incarnon_catalog["sourceUrls"]
+        })),
+        "incarnonDataManifest": incarnon_data_manifest,
         "attackModes": modes,
         "slamCapacitor": if is_arca_titron { json!({
             "maxCharges":5,
@@ -1454,6 +2071,8 @@ pub fn weapon_attack_profile(root: &Path, weapon_name: &str) -> Result<Value, St
         "range": weapon["range"],
         "followThrough": weapon["followThrough"],
         "comboDuration": weapon["comboDuration"],
+        "baseDamageTotal": weapon["baseDamageTotal"],
+        "baseDamageByType": weapon["baseDamageByType"],
     }))
 }
 
