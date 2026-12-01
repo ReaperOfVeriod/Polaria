@@ -4,14 +4,14 @@ The app loads the project's pinned snapshots into a local SQLite database at sta
 
 ## What is indexed
 
-The global search covers normalized weapons, mods, Warframes and abilities, companions, Wiki enemy records, Incarnon profiles and evolution perks, exported companion items, arcanes, relics, Focus upgrades, regions, Railjack weapons, mod sets, avionics, and the raw Warframe export entries. Payloads are retained as JSON so the full source-backed fields can be inspected from a result. The December 1, 2026 snapshot builds 9,721 searchable records.
+The global search covers normalized weapons, mods, Warframes and abilities, companions, Wiki enemy records, Incarnon profiles and evolution perks, exported companion items, all rank-stat Arcane records (including Primary, Secondary, and Melee Arcanes), relics, Focus upgrades, regions, Railjack weapons, mod sets, avionics, and the raw Warframe export entries. Payloads are retained as JSON so the full source-backed fields can be inspected from a result. Weapon Arcane choices load their rank stats from this SQLite index. The December 1, 2026 snapshot builds 9,721 searchable records before the indexer reclassifies the rank-stat Arcane records that were previously counted as relics.
 
 ## Where it lives
 
 - Desktop app: Tauri's OS-specific application data directory, as `warframe-damage-lab.sqlite3`.
 - CLI index: `rust-engine/data/local-index.sqlite3` by default. This generated file is ignored by Git and can be rebuilt from the checked-in snapshots.
 
-On app startup the indexer compares the four source-manifest hashes and its own indexer version. It rebuilds the searchable tables only when either changes. User-specific app data is kept outside the repository; the CLI database is a reproducible local convenience.
+On app startup the indexer compares the source-manifest hashes and its own indexer version. It rebuilds the searchable tables only when either changes. The Arcane classification fix increments that version so an existing local database is refreshed on next startup. User-specific app data is kept outside the repository; the CLI database is a reproducible local convenience.
 
 ## Commands
 

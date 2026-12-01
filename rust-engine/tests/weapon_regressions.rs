@@ -69,6 +69,108 @@ fn ordinary_braton_has_no_adversary_bonus_and_builds_from_sqlite() {
 }
 
 #[test]
+fn elemental_mod_pairs_form_the_six_combined_damage_types() {
+    let pairs = [
+        ("Hellfire", "Heat", "Cryo Rounds", "Cold", "Blast"),
+        (
+            "Hellfire",
+            "Heat",
+            "Stormbringer",
+            "Electricity",
+            "Radiation",
+        ),
+        ("Hellfire", "Heat", "Infected Clip", "Toxin", "Gas"),
+        (
+            "Cryo Rounds",
+            "Cold",
+            "Stormbringer",
+            "Electricity",
+            "Magnetic",
+        ),
+        ("Cryo Rounds", "Cold", "Infected Clip", "Toxin", "Viral"),
+        (
+            "Stormbringer",
+            "Electricity",
+            "Infected Clip",
+            "Toxin",
+            "Corrosive",
+        ),
+    ];
+    for (first, first_type, second, second_type, combined) in pairs {
+        let case = make_case_with_mods(
+            "Braton",
+            "default",
+            1.0,
+            None,
+            0,
+            &[format!("{first}=0"), format!("{second}=0")],
+        )
+        .unwrap_or_else(|error| panic!("{first} + {second}: {error}"));
+        assert!(
+            damage_types(&case).contains_key(combined),
+            "{first} + {second} should form {combined}"
+        );
+        assert!(!damage_types(&case).contains_key(first_type));
+        assert!(!damage_types(&case).contains_key(second_type));
+    }
+}
+
+#[test]
+fn elemental_combination_order_follows_mod_slots_and_innate_elements() {
+    let case = make_case_with_mods(
+        "Amprex",
+        "default",
+        1.0,
+        None,
+        0,
+        &[
+            "Stormbringer=0".into(),
+            "Cryo Rounds=0".into(),
+            "Hellfire=0".into(),
+        ],
+    )
+    .unwrap();
+    let types = damage_types(&case);
+    assert!(
+        types.contains_key("Magnetic"),
+        "Electricity is pulled to the Stormbringer slot, then combines with Cold"
+    );
+    assert!(types.contains_key("Heat"));
+    assert!(!types.contains_key("Electricity"));
+    assert!(!types.contains_key("Blast"));
+}
+
+#[test]
+fn combined_damage_types_determine_status_proc_types() {
+    let mut case = make_case_with_mods(
+        "Braton",
+        "default",
+        3.0,
+        None,
+        0,
+        &["Cryo Rounds=0".into(), "Infected Clip=0".into()],
+    )
+    .unwrap();
+    assert!(damage_types(&case).contains_key("Viral"));
+    assert!(!damage_types(&case).contains_key("Cold"));
+    assert!(!damage_types(&case).contains_key("Toxin"));
+    case["weaponStats"][0]["simulationPerProjectileStatusChance"] = Value::from(100.0);
+    let simulation = simulate_batch(&case, 3, 8128).unwrap();
+    let proc_events = simulation["runs"][0]["debugLog"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["kind"] == "Status Proc")
+        .collect::<Vec<_>>();
+    assert!(!proc_events.is_empty());
+    assert!(
+        proc_events
+            .iter()
+            .all(|event| event["status"] != "Cold" && event["status"] != "Toxin")
+    );
+}
+
+#[test]
 fn named_loadout_storage_roundtrips_overwrites_and_deletes() {
     let path = indexed_db();
     let original = serde_json::json!({"version":1,"primary":"Braton","mods":["Serration"]});
@@ -93,6 +195,34 @@ fn named_loadout_storage_roundtrips_overwrites_and_deletes() {
     assert!(database::delete_build(path, "Regression Save Slot").unwrap());
     assert!(database::load_build(path, "Regression Save Slot").is_err());
     assert!(database::save_build(path, "   ", &original).is_err());
+}
+
+#[test]
+fn weapon_arcane_records_and_rank_stats_are_loaded_from_sqlite() {
+    let path = indexed_db();
+    for (slot, name, expected_effect) in [
+        ("primary", "Primary Merciless", "30% Damage"),
+        ("secondary", "Secondary Deadhead", "120% Damage"),
+        ("melee", "Melee Exposure", "60% Corrosive Damage"),
+    ] {
+        let options = database::weapon_arcane_options(path, slot).unwrap();
+        let arcane = options
+            .iter()
+            .find(|arcane| arcane["name"] == name)
+            .unwrap_or_else(|| panic!("{name} missing from indexed {slot} Arcanes"));
+        assert!(
+            arcane["rankStats"][5][0]
+                .as_str()
+                .unwrap()
+                .contains(expected_effect)
+        );
+    }
+    let indexed = database::search(path, "Primary Merciless", Some("arcane"), 10).unwrap();
+    assert!(
+        indexed
+            .iter()
+            .any(|entry| entry.name == "Primary Merciless")
+    );
 }
 
 #[test]

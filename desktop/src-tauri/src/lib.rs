@@ -182,6 +182,11 @@ fn mods_for_weapon(weapon: String, state: State<'_, AppState>) -> Result<Vec<Mod
 }
 
 #[tauri::command]
+fn weapon_arcane_options(slot: String, state: State<'_, AppState>) -> Result<Vec<Value>, String> {
+    native_warframe_sim::database::weapon_arcane_options(&state.database_path, &slot)
+}
+
+#[tauri::command]
 fn mods_for_warframe(state: State<'_, AppState>) -> Result<Vec<ModChoice>, String> {
     let mods = native_warframe_sim::data::list_mods_for_warframe_db(&state.database_path)?;
     Ok(to_mod_choices(mods))
@@ -602,6 +607,7 @@ pub fn run() {
             search_game_data,
             riven_stat_options,
             mods_for_weapon,
+            weapon_arcane_options,
             mods_for_warframe,
             weapon_profile,
             build_result,

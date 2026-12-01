@@ -4,6 +4,9 @@
 
   type ModChoice = { name: string; polarity: string; baseDrain: number; maxRank: number; kind: string; isUtility: boolean; rankStats: string[][]; compatibility: string };
   type Slot = { mod: string; rank: number; polarity: string };
+  type WeaponArcaneConfig = { adapterInstalled: boolean; name: string; rank: number; stacks: number };
+  type WeaponArcaneDefinition = { weaponSlot: WeaponSlot; name: string; rankStats: string[][] };
+  type WeaponArcaneEffect = { kind: string; perStack: number; maxStacks: number; element?: string; heavyAttackOnly?: boolean; reloadSpeedPct?: number; headshotDamagePct?: number };
   type WeaponSlot = 'primary' | 'secondary' | 'melee';
   type SavedLoadout = { name: string; updatedAt: string };
   type LoadoutBuff = { source: string; kind: string; value: number; element: string; active: boolean };
@@ -44,6 +47,13 @@
   let railCollapsed = $state(true);
   let loadoutWeapons = $state<Record<WeaponSlot, string>>({ primary: 'Braton', secondary: 'Pyrana', melee: 'Arca Titron' });
   let weaponBuilds = $state<Record<string, Slot[]>>({});
+  let weaponExilusBuilds = $state<Record<string, Slot>>({});
+  let weaponExilusAdapters = $state<Record<string, boolean>>({});
+  let weaponArcaneConfigs = $state<Record<string, WeaponArcaneConfig>>({});
+  let weaponArcaneDefinitions = $state<WeaponArcaneDefinition[]>([]);
+  const defaultWeaponArcane: WeaponArcaneConfig = { adapterInstalled: false, name: 'none', rank: 5, stacks: 0 };
+  const currentWeaponExilus = $derived(weaponExilusBuilds[weapon] ?? { mod: '', rank: 0, polarity: '' });
+  const currentWeaponArcane = $derived(weaponArcaneConfigs[weapon] ?? defaultWeaponArcane);
   let warframe = $state('Nova Prime');
   let companion = $state('');
   let focusSchool = $state('Naramon');
@@ -137,6 +147,8 @@
     { value: 'arcaneAvenger', label: 'Arcane Avenger · +45% critical chance' },
     { value: 'other', label: 'Other arcane · tracked only' },
   ];
+  const compatibleWeaponArcanes = $derived(weaponArcaneDefinitions.filter(arcane => arcane.weaponSlot === selectedWeaponSlot && isSupportedWeaponArcane(arcane)));
+  const currentWeaponArcaneDefinition = $derived(weaponArcaneDefinitions.find(arcane => arcane.name === currentWeaponArcane.name));
   const buffKinds = [
     { value: 'damagePct', label: 'Weapon damage · additive %' },
     { value: 'factionDamagePct', label: 'Faction damage · %' },
@@ -153,10 +165,12 @@
   ];
 
   onMount(async () => {
-    try { data = await invoke<InitialData>('initial_data'); rivenStats = await invoke<RivenStat[]>('riven_stat_options'); activeAbilities = createAbilitySlots(warframe); await loadMods(weapon); warframeMods = await invoke<ModChoice[]>('mods_for_warframe'); savedLoadouts = await invoke<SavedLoadout[]>('saved_loadouts'); }
+    try { data = await invoke<InitialData>('initial_data'); rivenStats = await invoke<RivenStat[]>('riven_stat_options'); weaponArcaneDefinitions = (await Promise.all((['primary', 'secondary', 'melee'] as const).map(slot => invoke<WeaponArcaneDefinition[]>('weapon_arcane_options', { slot })))).flat(); activeAbilities = createAbilitySlots(warframe); await loadMods(weapon); warframeMods = await invoke<ModChoice[]>('mods_for_warframe'); savedLoadouts = await invoke<SavedLoadout[]>('saved_loadouts'); }
     catch (e) { error = String(e); }
   });
   const selectedMods = $derived(mods.filter(m => !search || m.name.toLowerCase().includes(search.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name)));
+  const weaponExilusMods = $derived(mods.filter(m => m.isUtility).sort((a, b) => a.name.localeCompare(b.name)));
+  const filteredWeaponExilusMods = $derived(weaponExilusMods.filter(m => m.name === currentWeaponExilus.mod || !search || m.name.toLowerCase().includes(search.toLowerCase())));
   const normalFrameMods = $derived(warframeMods.filter(m => m.kind === 'WARFRAME' && compatibleWithWarframe(m)));
   const baseAbilitySlots = $derived(data?.warframeAbilities?.[warframe] ?? []);
   const canPrimeSelectedTarget = $derived(
@@ -176,6 +190,13 @@
   const warframeCapacity = $derived(30 + Number(warframeRank) + auraCapacityBonus(auraSlot, auraMods));
   const warframeDrain = $derived(warframeSlots.reduce((sum, slot) => sum + frameSlotDrain(slot, normalFrameMods), 0) + frameSlotDrain(warframeExilus, exilusMods));
   const capacity = $derived((Number(weaponRank) + Number(masteryRank)) * (catalyst ? 2 : 1));
+  const weaponExilusDrain = $derived.by(() => {
+    const mod = weaponExilusMods.find(item => item.name === currentWeaponExilus.mod);
+    if (!mod) return 0;
+    const raw = mod.baseDrain < 0 ? mod.baseDrain : mod.baseDrain + currentWeaponExilus.rank;
+    if (!currentWeaponExilus.polarity || !mod.polarity) return Math.max(0, raw);
+    return Math.max(0, currentWeaponExilus.polarity === mod.polarity ? Math.ceil(raw / 2) : Math.ceil(raw * 1.25));
+  });
   const totalDrain = $derived(slots.slice(0, currentRiven.enabled ? 7 : 8).reduce((sum, slot) => {
     if (!slot.mod) return sum;
     const mod = mods.find(m => m.name === slot.mod);
@@ -183,7 +204,7 @@
     const raw = mod.baseDrain < 0 ? mod.baseDrain : mod.baseDrain + slot.rank;
     if (!slot.polarity || !mod.polarity) return sum + raw;
     return sum + (slot.polarity === mod.polarity ? Math.ceil(raw / 2) : Math.ceil(raw * 1.25));
-  }, 0) + (currentRiven.enabled ? rivenDrain(currentRiven) : 0));
+  }, 0) + (currentRiven.enabled ? rivenDrain(currentRiven) : 0) + (weaponExilusAdapters[weapon] ? weaponExilusDrain : 0));
   const equippedModCount = $derived(slots.slice(0, currentRiven.enabled ? 7 : 8).filter(slot => slot.mod).length + (currentRiven.enabled ? 1 : 0));
   const loadoutBonuses = $derived.by(() => {
     const bonuses: { source: string; kind: string; value: number; element?: string; chance?: number }[] = [];
@@ -195,6 +216,19 @@
     }
     if (includeArcanes && frameArcanes.some(arcane => arcane.name === 'arcaneFury' && arcane.active) && melee) bonuses.push({ source: 'Arcane Fury (active)', kind: 'damagePct', value: 180 });
     if (includeArcanes && frameArcanes.some(arcane => arcane.name === 'arcaneAvenger' && arcane.active)) bonuses.push({ source: 'Arcane Avenger (active)', kind: 'critChanceFlat', value: 45 });
+    if (includeArcanes && currentWeaponArcane.adapterInstalled && currentWeaponArcaneDefinition) {
+      const arcane = currentWeaponArcaneDefinition;
+      const maxRank = Math.max(0, arcane.rankStats.length - 1);
+      const rank = Math.max(0, Math.min(maxRank, Number(currentWeaponArcane.rank) || 0));
+      const effect = weaponArcaneEffect(arcane, rank);
+      const stacks = Math.max(0, Math.min(effect?.maxStacks ?? 0, Number(currentWeaponArcane.stacks) || 0));
+      if (effect && (!effect.heavyAttackOnly || selectedAttack?.isHeavyAttack)) {
+        const value = effect.perStack * stacks;
+        if (value > 0) bonuses.push({ source: `${arcane.name} · ${stacks} active stacks`, kind: effect.kind, value, element: effect.element });
+      }
+      if (effect?.reloadSpeedPct && rank === maxRank) bonuses.push({ source: `${arcane.name} (passive)`, kind: 'reloadSpeedPct', value: effect.reloadSpeedPct });
+      if (effect?.headshotDamagePct && rank === maxRank && hitZone === 'head') bonuses.push({ source: `${arcane.name} (headshot bonus)`, kind: 'headshotDamagePct', value: effect.headshotDamagePct });
+    }
     if (includeCompanionEffects && tenaciousBondActive) bonuses.push({ source: 'Tenacious Bond (active)', kind: 'critDamageFlat', value: 1.2 });
     if (includeAbilities) for (const effect of activeAbilities) {
       if (!effect.active || effect.kind === 'none') continue;
@@ -560,6 +594,61 @@
   function saveCurrentWeaponBuild() {
     weaponBuilds = { ...weaponBuilds, [weapon]: slots.map(slot => ({ ...slot })) };
   }
+  function updateWeaponExilus(patch: Partial<Slot>) {
+    const next = { ...currentWeaponExilus, ...patch };
+    weaponExilusBuilds = { ...weaponExilusBuilds, [weapon]: next };
+    result = null;
+  }
+  function updateWeaponExilusMod(name: string) {
+    const mod = weaponExilusMods.find(item => item.name === name);
+    updateWeaponExilus({ mod: name, rank: mod?.maxRank ?? 0 });
+  }
+  function isWeaponExilusDamageSupported(slot = currentWeaponExilus) {
+    const mod = weaponExilusMods.find(item => item.name === slot.mod);
+    if (!mod) return false;
+    const effects = mod.rankStats[Math.min(slot.rank, mod.rankStats.length - 1)] ?? [];
+    return effects.length > 0 && effects.every(effect => {
+      const clean = effect.replace(/<[^>]*>/g, '').trim();
+      return /(?:damage|critical chance|critical damage|status chance|multishot|fire rate|melee attack speed|heat|cold|electricity|toxin|blast|corrosive|gas|magnetic|radiation|viral)\s*$/i.test(clean);
+    });
+  }
+  function updateWeaponArcane(patch: Partial<WeaponArcaneConfig>) {
+    const next = { ...currentWeaponArcane, ...patch };
+    const definition = weaponArcaneDefinitions.find(arcane => arcane.name === next.name);
+    if (definition) next.stacks = Math.min(weaponArcaneStackLimit(definition, next.rank), Math.max(0, Math.trunc(Number(next.stacks) || 0)));
+    weaponArcaneConfigs = { ...weaponArcaneConfigs, [weapon]: next };
+    result = null;
+  }
+  function weaponArcaneStackLimit(arcane: typeof weaponArcaneDefinitions[number], rankValue: number) {
+    return weaponArcaneEffect(arcane, rankValue)?.maxStacks ?? 0;
+  }
+  function isSupportedWeaponArcane(arcane: WeaponArcaneDefinition) {
+    return /(Merciless|Deadhead|Dexterity|Exposure|Animosity)$/.test(arcane.name);
+  }
+  function weaponArcaneEffect(arcane: WeaponArcaneDefinition, rankValue: number): WeaponArcaneEffect | null {
+    const rank = Math.max(0, Math.min(arcane.rankStats.length - 1, Math.trunc(Number(rankValue) || 0)));
+    const text = (arcane.rankStats[rank] ?? []).join(' ').replace(/<[^>]*>/g, ' ');
+    const kind = arcane.name.endsWith('Exposure') ? 'elementalPct' : arcane.name.endsWith('Animosity') ? 'critChanceFlat' : 'damagePct';
+    const statPattern = kind === 'elementalPct'
+      ? /([\d.]+)%\s*Corrosive Damage/i
+      : kind === 'critChanceFlat'
+        ? /([\d.]+)%\s*Critical Chance/i
+        : /([\d.]+)%\s*Damage/i;
+    const perStack = Number(text.match(statPattern)?.[1] ?? 0);
+    if (!perStack) return null;
+    const stackCount = text.match(/Stacks up to\s+(\d+)x/i);
+    const percentageCap = text.match(/up to\s+([\d.]+)%/i);
+    const maxStacks = stackCount ? Number(stackCount[1]) : percentageCap ? Math.floor(Number(percentageCap[1]) / perStack) : 0;
+    return {
+      kind,
+      perStack,
+      maxStacks,
+      ...(kind === 'elementalPct' ? { element: 'Corrosive' } : {}),
+      ...(arcane.name.endsWith('Animosity') ? { heavyAttackOnly: true } : {}),
+      ...(arcane.name.endsWith('Merciless') ? { reloadSpeedPct: Number(text.match(/([\d.]+)%\s*Reload Speed/i)?.[1] ?? 0) } : {}),
+      ...(arcane.name.endsWith('Deadhead') ? { headshotDamagePct: Number(text.match(/([\d.]+)%\s*(?:to\s+)?Headshot Multiplier/i)?.[1] ?? 0) } : {}),
+    };
+  }
   async function loadMods(forWeapon: string) {
     const [weaponMods, profile] = await Promise.all([
       invoke<ModChoice[]>('mods_for_weapon', { weapon: forWeapon }),
@@ -567,6 +656,9 @@
     ]);
     mods = weaponMods;
     weaponProfile = profile;
+    if (weaponExilusBuilds[forWeapon] && !weaponMods.some(mod => mod.isUtility && mod.name === weaponExilusBuilds[forWeapon].mod)) {
+      weaponExilusBuilds = { ...weaponExilusBuilds, [forWeapon]: { mod: '', rank: 0, polarity: '' } };
+    }
     if (!profile.adversary && Number(weaponRank) > 30) weaponRank = 30;
     const savedMode = weaponModes[forWeapon] ?? 'default';
     const adapterAvailable = !profile.incarnon?.requiresAdapter || (incarnonConfigs[forWeapon] ?? defaultIncarnonConfig).adapterInstalled;
@@ -672,6 +764,7 @@
     saveCurrentWarframeBuild();
     return JSON.parse(JSON.stringify({
       version: 1, weapon, selectedWeaponSlot, loadoutWeapons, weaponBuilds, weaponModes,
+      weaponExilusBuilds, weaponExilusAdapters, weaponArcaneConfigs,
       incarnonConfigs, adversaryWeaponConfigs, slamCharges, heavyComboMultiplier,
       warframe, warframeBuilds, warframeSlots, warframeExilus, warframeRank, warframeForma,
       auraSlot, activeAbilities, activeWarframeAugments, companion, focusSchool, parazon,
@@ -702,6 +795,7 @@
       if (build.version !== 1) throw new Error('This saved loadout version is not supported.');
       weapon = build.weapon; selectedWeaponSlot = build.selectedWeaponSlot; activeScreen = 'simulation';
       loadoutWeapons = build.loadoutWeapons; weaponBuilds = build.weaponBuilds; weaponModes = build.weaponModes;
+      weaponExilusBuilds = build.weaponExilusBuilds ?? {}; weaponExilusAdapters = build.weaponExilusAdapters ?? {}; weaponArcaneConfigs = build.weaponArcaneConfigs ?? {};
       incarnonConfigs = build.incarnonConfigs; adversaryWeaponConfigs = build.adversaryWeaponConfigs;
       slamCharges = build.slamCharges; heavyComboMultiplier = build.heavyComboMultiplier;
       warframe = build.warframe; warframeBuilds = build.warframeBuilds; warframeSlots = build.warframeSlots;
@@ -750,7 +844,7 @@
           valenceElement: currentAdversaryWeaponConfig.element || null,
           valenceBonusPct: weaponProfile?.adversary ? Number(currentAdversaryWeaponConfig.bonusPct) : 0,
           slamCapacitorCharges: Number(slamCharges), heavyAttackComboMultiplier: Number(effectiveComboMultiplier),
-          mods: slots.slice(0, currentRiven.enabled ? 7 : 8).filter(s => s.mod).map(s => ({ name: s.mod, rank: s.rank })),
+          mods: [...slots.slice(0, currentRiven.enabled ? 7 : 8).filter(s => s.mod).map(s => ({ name: s.mod, rank: s.rank })), ...(weaponExilusAdapters[weapon] && isWeaponExilusDamageSupported() ? [{ name: currentWeaponExilus.mod, rank: currentWeaponExilus.rank }] : [])],
           loadoutBonuses,
           enemyArmorReductionPct: Number(enemyArmorReductionPct),
           loadoutContext: {
@@ -862,27 +956,47 @@
       {/if}
       <div class="capacity-row"><div><div class="field-label">MOD CAPACITY</div><small>Weapon rank + mastery rank{catalyst ? ' · catalyst installed' : ''}</small></div><div class="capacity-input"><b>{totalDrain} <i>/ {capacity}</i></b></div></div>
       <div class="catalyst-toggle"><label>WEAPON RANK <input type="number" min="0" max={weaponProfile?.adversary?.maximumRank ?? 30} bind:value={weaponRank}/></label><label>MASTERY RANK <input type="number" min="0" max="30" bind:value={masteryRank}/></label><label class="catalyst-check"><input type="checkbox" bind:checked={catalyst}/> Orokin Catalyst</label><span class="tag">CAPACITY</span></div>
-      <div class="slots">
-        {#each slots.slice(0, currentRiven.enabled ? 7 : 8) as slot, i}
-          <div class="slot-row">
-            <div class="slot-index">{String(i + 1).padStart(2, '0')}</div>
-            <div class="slot-content">
-              <select aria-label={`Mod in slot ${i + 1}`} value={slot.mod} onchange={(e) => chooseMod(i, e.currentTarget.value)}>
-                <option value="">Empty mod slot</option>
-                {#each selectedMods as mod}<option value={mod.name}>{mod.name} · {mod.polarity.replace('AP_', '')}</option>{/each}
-              </select>
-              <div class="slot-options">
-                <select aria-label={`Polarity in slot ${i + 1}`} bind:value={slot.polarity} onchange={() => { saveCurrentWeaponBuild(); result = null; }}>
-                  {#each polarities as p}<option value={p.key}>{p.label}</option>{/each}
+      <div class="weapon-slot-layout">
+        <div class="slots weapon-slots-grid">
+          {#each slots.slice(0, currentRiven.enabled ? 7 : 8) as slot, i}
+            <div class="slot-row">
+              <div class="slot-index">{String(i + 1).padStart(2, '0')}</div>
+              <div class="slot-content">
+                <select aria-label={`Mod in slot ${i + 1}`} value={slot.mod} onchange={(e) => chooseMod(i, e.currentTarget.value)}>
+                  <option value="">Empty mod slot</option>
+                  {#each selectedMods as mod}<option value={mod.name} disabled={currentWeaponExilus.mod === mod.name}>{mod.name} · {mod.polarity.replace('AP_', '')}</option>{/each}
                 </select>
-                {#if slot.mod}
-                  <label class="rank-control">RANK <input aria-label={`Rank for ${slot.mod}`} type="number" min="0" max={mods.find(m => m.name === slot.mod)?.maxRank ?? 0} value={slot.rank} onchange={(e) => setRank(i, e.currentTarget.value)} /></label>
-                  <button class="clear" aria-label="Remove mod" onclick={() => removeMod(i)}>×</button>
-                {/if}
+                <div class="slot-options">
+                  <select aria-label={`Polarity in slot ${i + 1}`} bind:value={slot.polarity} onchange={() => { saveCurrentWeaponBuild(); result = null; }}>
+                    {#each polarities as p}<option value={p.key}>{p.label}</option>{/each}
+                  </select>
+                  {#if slot.mod}
+                    <label class="rank-control">RANK <input aria-label={`Rank for ${slot.mod}`} type="number" min="0" max={mods.find(m => m.name === slot.mod)?.maxRank ?? 0} value={slot.rank} onchange={(e) => setRank(i, e.currentTarget.value)} /></label>
+                    <button class="clear" aria-label="Remove mod" onclick={() => removeMod(i)}>×</button>
+                  {/if}
+                </div>
               </div>
             </div>
-          </div>
-        {/each}
+          {/each}
+        </div>
+        <aside class="weapon-special-slots">
+          <section class="weapon-addon">
+            <div class="subsection-heading"><b>WEAPON ARCANE</b><small>One slot</small></div>
+            <label class="steel-toggle"><input type="checkbox" checked={currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ adapterInstalled: e.currentTarget.checked })}/><span class="switch"></span><span><b>Arcane Adapter installed</b><small>Unlock this weapon’s Arcane slot</small></span><span class="tag">ARCANE</span></label>
+            <label class="field compact"><span>ARCANE</span><select value={currentWeaponArcane.name} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ name: e.currentTarget.value, stacks: 0 })}><option value="none">Empty Arcane slot</option>{#each compatibleWeaponArcanes as arcane}<option value={arcane.name}>{arcane.name}</option>{/each}</select></label>
+            {#if currentWeaponArcane.name !== 'none'}
+              <div class="weapon-arcane-fields"><label class="field compact"><span>RANK</span><input type="number" min="0" max={Math.max(0, (currentWeaponArcaneDefinition?.rankStats.length ?? 1) - 1)} value={currentWeaponArcane.rank} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ rank: Math.min(Math.max(0, (currentWeaponArcaneDefinition?.rankStats.length ?? 1) - 1), Math.max(0, Number(e.currentTarget.value) || 0)) })}/></label><label class="field compact"><span>ACTIVE STACKS · 0–{currentWeaponArcaneDefinition ? weaponArcaneStackLimit(currentWeaponArcaneDefinition, currentWeaponArcane.rank) : 0}</span><input type="number" min="0" max={currentWeaponArcaneDefinition ? weaponArcaneStackLimit(currentWeaponArcaneDefinition, currentWeaponArcane.rank) : 0} value={currentWeaponArcane.stacks} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ stacks: Number(e.currentTarget.value) || 0 })}/></label></div>
+              {#if currentWeaponArcane.name.endsWith('Animosity')}<p class="fineprint">The configured critical chance applies only to heavy attacks. Stack count is a scenario snapshot.</p>{:else}<p class="fineprint">Configured stacks are treated as already active for the whole simulation. Kill triggers, timers, and stack decay are not simulated yet.</p>{/if}
+            {/if}
+          </section>
+          <section class="weapon-addon">
+            <div class="subsection-heading"><b>EXILUS · SLOT 9</b><small>{weaponExilusDrain} capacity</small></div>
+            <label class="steel-toggle"><input type="checkbox" checked={Boolean(weaponExilusAdapters[weapon])} onchange={(e) => { weaponExilusAdapters = { ...weaponExilusAdapters, [weapon]: e.currentTarget.checked }; result = null; }}/><span class="switch"></span><span><b>Exilus Weapon Adapter installed</b><small>Unlock the final mod slot</small></span><span class="tag">EXILUS</span></label>
+            <select class="weapon-exilus-select" aria-label="Weapon Exilus mod" value={currentWeaponExilus.mod} disabled={!weaponExilusAdapters[weapon]} onchange={(e) => updateWeaponExilusMod(e.currentTarget.value)}><option value="">Empty Exilus slot</option>{#each filteredWeaponExilusMods as mod}<option value={mod.name} disabled={slots.some(slot => slot.mod === mod.name)}>{mod.name} · {mod.polarity.replace('AP_', '')}</option>{/each}</select>
+            <div class="slot-options"><select aria-label="Weapon Exilus polarity" value={currentWeaponExilus.polarity} disabled={!weaponExilusAdapters[weapon]} onchange={(e) => updateWeaponExilus({ polarity: e.currentTarget.value })}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if currentWeaponExilus.mod}<label class="rank-control">RANK <input type="number" min="0" max={weaponExilusMods.find(m => m.name === currentWeaponExilus.mod)?.maxRank ?? 0} value={currentWeaponExilus.rank} onchange={(e) => updateWeaponExilus({ rank: Math.max(0, Math.min(weaponExilusMods.find(m => m.name === currentWeaponExilus.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)) })}/></label>{/if}</div>
+            {#if currentWeaponExilus.mod && !isWeaponExilusDamageSupported()}<p class="fineprint">This Exilus mod is saved and its capacity is counted, but its effect is not supported by the damage model yet.</p>{/if}
+          </section>
+        </aside>
       </div>
       <div class="subsection-heading"><b>RIVEN MOD</b><small>Enter the values shown on your equipped Riven</small></div>
       <label class="steel-toggle"><input type="checkbox" checked={currentRiven.enabled} onchange={(e) => updateRiven({ enabled: e.currentTarget.checked })}/><span class="switch"></span><span><b>Equip a Riven for {weapon}</b><small>Uses the eighth weapon slot. The regular mod list is database-backed.</small></span><span class="tag">RIVEN</span></label>
@@ -1179,4 +1293,7 @@
   @media(max-width:700px){.timeline-rows{grid-template-columns:1fr}}
   .loadout-save{height:40px;padding:0 16px;border:1px solid var(--app-line);border-radius:var(--app-radius);background:var(--app-accent);color:var(--ed-bg);font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}.loadout-save span{margin-left:18px;font-size:14px}.loadouts-page{display:grid;align-content:start;gap:14px;width:100%;min-width:0}.loadouts-intro>p{max-width:620px;margin:-5px 0 18px;color:var(--app-muted);font-size:12px;line-height:1.55}.loadout-create-row{display:flex;align-items:end;gap:10px;max-width:780px}.loadout-create-row .field{flex:1;margin:0}.loadout-create-row input{height:40px}.loadout-message{margin-top:12px;color:var(--app-accent);font-size:10px}.saved-list-panel{min-height:260px}.saved-loadout-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:10px}.saved-loadout-card{display:flex;flex-direction:column;justify-content:space-between;gap:22px;min-height:125px;padding:14px;background:var(--app-control);border:1px solid var(--app-line-soft);border-radius:var(--app-radius)}.saved-loadout-card.saved-loadout-active{border-color:var(--app-focus)}.saved-loadout-card-title{display:flex;align-items:flex-start;gap:11px;min-width:0}.saved-loadout-mark{display:grid;place-items:center;flex:0 0 34px;height:34px;border:1px solid var(--app-line);color:var(--app-accent);font-size:17px}.saved-loadout-card h4{margin:0;color:var(--app-text);font-size:13px;font-weight:650;overflow-wrap:anywhere}.saved-loadout-card small{display:block;margin-top:6px;color:var(--app-muted);font-size:9px}.saved-loadout-actions{display:flex;gap:7px}.loadout-open,.loadout-remove{height:32px;padding:0 11px;border:1px solid var(--app-line);border-radius:var(--app-radius);font-size:9px;font-weight:750;cursor:pointer}.loadout-open{flex:1;background:var(--app-accent);color:var(--ed-bg)}.loadout-remove{background:transparent;color:var(--app-muted)}.loadouts-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:190px;padding:25px;border:1px dashed var(--app-line);text-align:center}.loadouts-empty>span{color:var(--app-accent);font-size:25px}.loadouts-empty>b{margin-top:10px;font-size:13px}.loadouts-empty>p{max-width:370px;color:var(--app-muted);font-size:11px;line-height:1.5}
   @media(max-width:700px){.loadout-create-row{align-items:stretch;flex-direction:column}.loadout-create-row .field{width:100%}.loadout-create-row .loadout-save{width:100%;text-align:left}}
+  .weapon-slot-layout{display:grid;grid-template-columns:minmax(0,4fr) minmax(210px,1.15fr);gap:10px;align-items:start}.weapon-slots-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;align-content:start}.weapon-slots-grid .slot-row{display:flex;flex-direction:column;gap:4px;min-width:0}.weapon-slots-grid .slot-index{width:auto;height:16px;justify-content:start;padding:0 6px}.weapon-slots-grid .slot-content{width:100%}.weapon-slots-grid .slot-content>select{min-height:42px;font-size:10px;white-space:normal}.weapon-slots-grid .slot-options{flex-wrap:wrap}.weapon-special-slots{display:grid;gap:10px;min-width:0}.weapon-addon{min-width:0;padding:9px;border:1px solid var(--app-line-soft);background:color-mix(in srgb,var(--app-accent) 3%,var(--ed-panel));border-radius:var(--app-radius)}.weapon-addon .subsection-heading{margin:2px 0 7px}.weapon-addon .steel-toggle{padding:7px;gap:6px}.weapon-addon .steel-toggle b{font-size:10px}.weapon-addon .steel-toggle small{font-size:9px}.weapon-addon .field.compact{margin:9px 0}.weapon-addon .field.compact>span{font-size:9px}.weapon-addon .field.compact input,.weapon-addon .field.compact select,.weapon-exilus-select{width:100%;padding:8px;background:var(--app-control);border:1px solid var(--app-line);border-radius:var(--app-radius);color:var(--app-text);font-size:10px}.weapon-arcane-fields{display:grid;grid-template-columns:75px minmax(0,1fr);gap:7px}.weapon-addon .slot-options{margin-top:5px}.weapon-addon .fineprint{font-size:9px;margin:6px 0 0}.weapon-addon :disabled{opacity:.55}
+  @media(max-width:900px){.weapon-slot-layout{grid-template-columns:1fr}.weapon-special-slots{grid-template-columns:1fr 1fr}}
+  @media(max-width:600px){.weapon-slots-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.weapon-special-slots{grid-template-columns:1fr}}
 </style>

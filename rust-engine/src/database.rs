@@ -8,7 +8,7 @@ use std::{
 };
 
 const SCHEMA_VERSION: i64 = 1;
-const INDEXER_VERSION: &str = "3";
+const INDEXER_VERSION: &str = "4";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -531,14 +531,17 @@ pub fn sync_index(root: &Path, db_path: &Path) -> Result<IndexStatus, String> {
         let arc_records = arcs["ExportRelicArcane"]
             .as_array()
             .ok_or("arcane/relic export missing")?;
+        // The export includes Warframe Arcanes prefixed with "Arcane", but
+        // weapon Arcanes use Primary/Secondary/Melee names. Level stats mark
+        // Arcane records; relic records instead contain relicRewards.
         let arcana = arc_records
             .iter()
-            .filter(|v| v["name"].as_str().unwrap_or("").starts_with("Arcane "))
+            .filter(|v| v.get("levelStats").is_some())
             .cloned()
             .collect::<Vec<_>>();
         let relics = arc_records
             .iter()
-            .filter(|v| !v["name"].as_str().unwrap_or("").starts_with("Arcane "))
+            .filter(|v| v.get("levelStats").is_none())
             .cloned()
             .collect::<Vec<_>>();
         add_array(&tx, "arcane", "public_export", &arcana)?;
@@ -646,6 +649,46 @@ pub fn catalog(db_path: &Path) -> Result<Value, String> {
         "notes": [],
         "dataSource": "SQLite local index"
     }))
+}
+
+/// Return rank-specific weapon Arcane data from the indexed Public Export.
+/// The UI may present only mechanics it currently models, but the values and
+/// rank tables come from the SQLite record rather than a duplicated table.
+pub fn weapon_arcane_options(db_path: &Path, slot: &str) -> Result<Vec<Value>, String> {
+    let prefix = match slot {
+        "primary" => "Primary ",
+        "secondary" => "Secondary ",
+        "melee" => "Melee ",
+        _ => return Err(format!("unknown weapon slot {slot:?}")),
+    };
+    let conn = open(db_path)?;
+    records_for(&conn, "arcane")?
+        .into_iter()
+        .filter(|record| {
+            record["name"]
+                .as_str()
+                .is_some_and(|name| name.starts_with(prefix))
+        })
+        .map(|mut record| {
+            let ranks = record["levelStats"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|rank| {
+                    rank["stats"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>();
+            record["weaponSlot"] = json!(slot);
+            record["rankStats"] = json!(ranks);
+            Ok(record)
+        })
+        .collect()
 }
 
 pub fn enemy_catalog(db_path: &Path) -> Result<Value, String> {

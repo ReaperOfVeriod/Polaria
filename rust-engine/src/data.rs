@@ -714,7 +714,6 @@ struct ModBonuses {
     status_chance_pct: f64,
     multishot_pct: f64,
     fire_rate_pct: f64,
-    element_pct: HashMap<String, f64>,
     ordered_element_pct: Vec<(String, f64)>,
     equipped: Vec<Value>,
 }
@@ -996,16 +995,12 @@ fn add_mod_effect(bonuses: &mut ModBonuses, stat: &str) -> Result<(), String> {
             .iter()
             .find(|candidate| candidate.eq_ignore_ascii_case(&label));
             if let Some(element) = element {
-                *bonuses
-                    .element_pct
-                    .entry((*element).to_string())
-                    .or_default() += pct;
                 bonuses
                     .ordered_element_pct
                     .push(((*element).to_string(), pct));
             } else {
                 return Err(format!(
-                    "mod stat {stat:?} is not supported yet; supported: Damage, Critical Chance, Critical Damage, Status Chance, Multishot, Fire Rate, and one elemental damage type"
+                    "mod stat {stat:?} is not supported yet; supported: Damage, Critical Chance, Critical Damage, Status Chance, Multishot, Fire Rate, and elemental damage types"
                 ));
             }
         }
@@ -1057,11 +1052,6 @@ fn resolve_mods(
             "name":string_field(item,"name"), "rank":rank,
             "uniqueName":unique_name, "effects":effects
         }));
-    }
-    if bonuses.element_pct.len() > 1 {
-        return Err(
-            "multiple distinct elemental mod types are not supported yet; equip one elemental damage type".into(),
-        );
     }
     Ok(bonuses)
 }
@@ -1419,32 +1409,21 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
     }
     // Elemental mods are combined in installed slot order. Preserve this
     // order, then combine the weapon's innate/Valence elements in HCET order.
-    let mut elemental_mods = bonuses.ordered_element_pct.clone();
-    elemental_mods.sort_by_key(|(element, _)| {
-        mod_specifications
-            .iter()
-            .position(|specification| {
-                specification.split_once('=').is_some_and(|(name, _)| {
-                    bonuses.equipped.iter().any(|equipped| {
-                        equipped["name"].as_str() == Some(name)
-                            && equipped["effects"].as_array().is_some_and(|effects| {
-                                effects.iter().any(|effect| {
-                                    effect.as_str().is_some_and(|effect| {
-                                        effect
-                                            .to_ascii_lowercase()
-                                            .contains(&element.to_ascii_lowercase())
-                                    })
-                                })
-                            })
-                    })
-                })
-            })
-            .unwrap_or(usize::MAX)
-    });
+    // The specification list is built from mod slots in reading order. Preserve
+    // that order: it determines which primary elements combine with one another.
+    let elemental_mods = bonuses.ordered_element_pct.clone();
+    let mut ordered_primary: Vec<(String, f64)> = Vec::new();
     for (element, pct) in elemental_mods {
         let added = (mode_base_damage + valence_base_damage) * pct / 100.0 * damage_multiplier;
         if elemental_types.contains(&element.as_str()) {
-            innate.push((element, added));
+            if let Some((_, amount)) = ordered_primary
+                .iter_mut()
+                .find(|(kind, _)| kind == &element)
+            {
+                *amount += added;
+            } else {
+                ordered_primary.push((element, added));
+            }
         } else {
             let previous = final_damage_types
                 .get(&element)
@@ -1459,29 +1438,38 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
             .position(|candidate| *candidate == kind)
             .unwrap_or(elemental_types.len())
     });
-    let mut pending: Option<(String, f64)> = None;
     for (kind, amount) in innate {
-        if let Some((prior_kind, prior_amount)) = pending.take() {
-            if let Some(combined) = combine_primary_elements(&prior_kind, &kind) {
-                pending = Some((combined.to_string(), prior_amount + amount));
-            } else {
-                let previous = final_damage_types
-                    .get(&prior_kind)
-                    .and_then(Value::as_f64)
-                    .unwrap_or(0.0);
-                final_damage_types.insert(prior_kind, json!(previous + prior_amount));
-                pending = Some((kind, amount));
-            }
+        if let Some((_, prior_amount)) =
+            ordered_primary.iter_mut().find(|(prior, _)| prior == &kind)
+        {
+            *prior_amount += amount;
         } else {
-            pending = Some((kind, amount));
+            ordered_primary.push((kind, amount));
         }
     }
-    if let Some((kind, amount)) = pending {
-        let previous = final_damage_types
-            .get(&kind)
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0);
-        final_damage_types.insert(kind, json!(previous + amount));
+    for pair in ordered_primary.chunks(2) {
+        if pair.len() == 2 {
+            let (first, first_amount) = &pair[0];
+            let (second, second_amount) = &pair[1];
+            if let Some(combined) = combine_primary_elements(first, second) {
+                let previous = final_damage_types
+                    .get(combined)
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                final_damage_types.insert(
+                    combined.to_string(),
+                    json!(previous + first_amount + second_amount),
+                );
+                continue;
+            }
+        }
+        for (kind, amount) in pair {
+            let previous = final_damage_types
+                .get(kind)
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0);
+            final_damage_types.insert(kind.clone(), json!(previous + amount));
+        }
     }
     let modified_total: f64 = final_damage_types.values().filter_map(Value::as_f64).sum();
     let enemy_matches: Vec<&Value> = enemy_catalog["enemies"]
