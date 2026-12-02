@@ -2024,6 +2024,7 @@
   .jade-special-slots .frame-special-card{min-width:0;padding:5px;background:linear-gradient(145deg,#0e1720,#0a1016);border:1px solid color-mix(in srgb,var(--app-line) 75%,transparent)}
   .jade-special-options{justify-content:flex-start!important}
   .jade-special-label{color:var(--app-muted);font-size:8px;letter-spacing:.6px}
+  .jade-special-slots .frame-special-mod > :global(.mod-card-host.equipped),.jade-special-slots .frame-special-mod > .slot-dropzone{width:min(190px,100%);align-self:center}
   .mod-library{position:relative;inset:auto;width:100%;min-width:0;max-width:100%;margin:18px 0 0;padding:10px;border:1px solid var(--app-line);border-radius:var(--app-radius);overflow:visible}
   .mod-library-grid{display:grid;width:100%;min-width:0;max-width:100%;grid-auto-flow:column;grid-auto-columns:88px;grid-template-rows:repeat(2,164px);height:346px;max-height:346px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x;padding:3px 3px 8px}
   @media(max-width:1280px){.weapon-slot-layout{grid-template-columns:minmax(0,1fr) minmax(220px,.65fr)}.weapon-stats-panel{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:18px}.weapon-stats-panel .subsection-heading,.weapon-stats-damage,.weapon-stats-divider{grid-column:1/-1}.weapon-stats-panel .subsection-heading{margin-bottom:6px}}
@@ -2146,6 +2147,7 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-mod{display:flex;flex-direction:column;gap:5px;margin:0}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-mod > :global(.mod-card-host.equipped){width:100%}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-mod > .slot-dropzone{width:100%;max-width:none;min-width:0;aspect-ratio:190 / 145}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .jade-special-slots .frame-special-mod > :global(.mod-card-host.equipped),:global(.scale-viewport.scale-active > main.scaled-canvas) .jade-special-slots .frame-special-mod > .slot-dropzone{width:min(190px,100%);align-self:center}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-slots-grid{max-width:none}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-mod-library{flex:0 0 auto;margin:10px 0 0}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .loadout-rail{height:100%}
