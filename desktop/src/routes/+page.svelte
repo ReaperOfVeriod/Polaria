@@ -1329,12 +1329,6 @@
           {#each slots.slice(0, virtualRivenSlot ? 7 : 8) as slot, i}
             <div class="slot-row" class:slot-filled={Boolean(slot.mod)} class:drop-match={draggedModName && slotDropFeedback(slot) === 'match'} class:drop-mismatch={draggedModName && slotDropFeedback(slot) === 'mismatch'} class:drop-neutral={draggedModName && slotDropFeedback(slot) === 'neutral'} role="group" aria-label={`Mod slot ${i + 1}; drop a mod here`} ondragover={allowModDrop} ondrop={(event) => dropMod(event, i)}>
               <div class="slot-content">
-                {#if slot.mod}
-                  {@const equippedMod = mods.find(mod => mod.name === slot.mod)}
-                  {#if equippedMod}<ModCard mod={equippedMod} rank={slot.rank} variant="equipped" equipped displayStats={isRivenMod(equippedMod.name) ? currentRivenDisplayStats : undefined} maxRankOverride={isRivenMod(equippedMod.name) ? 8 : undefined} drainOverride={isRivenMod(equippedMod.name) ? 10 + slot.rank : undefined} onRemove={() => removeMod(i)}/>{/if}
-                {:else}
-                  <div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty mod slot</b><small>Drop a mod here</small></div>
-                {/if}
                 <div class="slot-options">
                   <select use:themedSelect aria-label={`Polarity in slot ${i + 1}`} bind:value={slot.polarity} onchange={() => { if (isRivenMod(slot.mod)) updateRiven({ slotPolarity: slot.polarity }); saveCurrentWeaponBuild(); result = null; }}>
                     {#each polarities as p}<option value={p.key}>{p.label}</option>{/each}
@@ -1344,6 +1338,12 @@
                     <label class="rank-control">RANK <input aria-label={`Rank for ${slot.mod}`} type="number" min="0" max={maxWeaponModRank(slot.mod)} value={slot.rank} onchange={(e) => setRank(i, e.currentTarget.value)} /></label>
                   {/if}
                 </div>
+                {#if slot.mod}
+                  {@const equippedMod = mods.find(mod => mod.name === slot.mod)}
+                  {#if equippedMod}<ModCard mod={equippedMod} rank={slot.rank} variant="equipped" equipped displayStats={isRivenMod(equippedMod.name) ? currentRivenDisplayStats : undefined} maxRankOverride={isRivenMod(equippedMod.name) ? 8 : undefined} drainOverride={isRivenMod(equippedMod.name) ? 10 + slot.rank : undefined} onRemove={() => removeMod(i)}/>{/if}
+                {:else}
+                  <div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty mod slot</b><small>Drop a mod here</small></div>
+                {/if}
               </div>
             </div>
           {/each}
