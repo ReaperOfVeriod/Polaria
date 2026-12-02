@@ -1552,7 +1552,7 @@
     <div class="build-column">
     <section class="panel squad-panel">
       <div class="frame-editor-scroll">
-      <label class="field"><span>WARFRAME</span><select use:themedSelect class="warframe-select-control" value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select></label>
+      <label class="field"><select use:themedSelect class="warframe-select-control" aria-label="Warframe" value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select></label>
       <div class="frame-rank-row"><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label><button type="button" class="incarnon-edit-button" onclick={() => shardEditorOpen = true}>ARCHON SHARDS</button><button type="button" class="incarnon-edit-button" onclick={() => frameArcaneEditorOpen = true}>WARFRAME ARCANES</button></div>
       {#snippet auraSlotCard(index: number)}
         {@const slot = index === 0 ? auraSlot : auraSlot2}
