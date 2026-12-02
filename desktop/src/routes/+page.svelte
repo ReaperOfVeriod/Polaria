@@ -1240,7 +1240,7 @@
 <svelte:head><title>Polaria</title><meta name="description" content="Local Warframe weapon build simulator" /></svelte:head>
 
 <div class="scale-viewport" class:scale-active={isWeaponLoadoutScreen}>
-<main class:scaled-canvas={isWeaponLoadoutScreen} style={isWeaponLoadoutScreen ? `zoom:${interfaceScale};width:${interfaceCanvas.width}px;min-height:${interfaceCanvas.height}px` : ''}>
+<main class:scaled-canvas={isWeaponLoadoutScreen} style={isWeaponLoadoutScreen ? `--canvas-height:${interfaceCanvas.height}px;zoom:${interfaceScale};width:${interfaceCanvas.width}px;min-height:${interfaceCanvas.height}px` : ''}>
   <header class="topbar">
     <div class="brand"><div class="mark">P</div><div><h1>Polaria</h1></div></div>
     {#if ['primary', 'secondary', 'melee'].includes(activeScreen)}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / {selectedWeaponSlot.toUpperCase()}</div><h2>Weapon & mods</h2></div>
@@ -1912,6 +1912,12 @@
   :global(.scale-viewport:not(.scale-active)){display:contents}
   :global(.scale-viewport.scale-active){position:fixed;z-index:0;inset:0;display:flex;align-items:flex-start;justify-content:center;overflow:auto;overscroll-behavior:contain;background:var(--app-bg)}
   :global(.scale-viewport.scale-active > main.scaled-canvas){flex:none;margin:0;padding:0 12px;max-width:none}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench{height:calc(var(--canvas-height) - 64px);min-height:calc(var(--canvas-height) - 64px)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .loadout-rail{height:100%}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .mod-library{max-height:none}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .mod-library-grid{grid-auto-columns:190px;grid-template-rows:repeat(2,132px);height:290px;max-height:290px;gap:13px 12px;padding:13px 3px 0;margin-top:-10px}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) :global(.mod-library-grid > .mod-card-host.library){width:190px;height:145px;margin-top:-13px}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) :global(.mod-library-grid .mod-card-face){top:13px;width:190px;height:102px}
   @media(max-width:1280px){
     :global(.scale-viewport.scale-active > main.scaled-canvas) .weapon-slot-layout{grid-template-columns:minmax(245px,1.15fr) minmax(520px,3fr) minmax(225px,.8fr)}
     :global(.scale-viewport.scale-active > main.scaled-canvas) .weapon-stats-panel{grid-column:auto;display:flex;flex-direction:column;grid-template-columns:none}
@@ -1923,7 +1929,7 @@
     :global(.scale-viewport.scale-active > main.scaled-canvas) .topbar{height:68px}
     :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench{grid-template-columns:220px minmax(0,1fr);gap:17px}
     :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench.rail-collapsed{grid-template-columns:60px minmax(0,1fr)}
-    :global(.scale-viewport.scale-active > main.scaled-canvas) .loadout-rail{height:auto;position:sticky;top:14px}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .loadout-rail{position:sticky;top:14px}
     :global(.scale-viewport.scale-active > main.scaled-canvas) .status{font-size:11px}
   }
   @media(max-width:740px){
@@ -1936,17 +1942,12 @@
   @media(max-width:650px){
     :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench{grid-template-columns:220px minmax(0,1fr)}
     :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench.rail-collapsed{grid-template-columns:60px minmax(0,1fr)}
-    :global(.scale-viewport.scale-active > main.scaled-canvas) .loadout-rail{height:auto;position:sticky;display:grid;grid-template-columns:1fr;justify-content:initial}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .loadout-rail{position:sticky;display:grid;grid-template-columns:1fr;justify-content:initial}
     :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-heading{width:auto;grid-column:auto;justify-content:space-between}
     :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-divider{display:block;grid-column:auto}
     :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-simulate{width:auto;height:auto;grid-column:auto;justify-content:flex-start;padding:12px}
     :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-item{width:auto;height:auto;min-height:42px;display:grid;grid-template-columns:38px minmax(0,1fr) 12px;place-items:initial;padding:7px}
     :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-copy,:global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-item i,:global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-sim-label,:global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-simulate i{display:block}
-  }
-  @media(max-height:780px){
-    :global(.scale-viewport.scale-active > main.scaled-canvas) .mod-library-grid{grid-template-rows:repeat(2,132px);height:290px;max-height:290px}
-    :global(.scale-viewport.scale-active > main.scaled-canvas) :global(.mod-library-grid > .mod-card-host.library){height:145px}
-    :global(.scale-viewport.scale-active > main.scaled-canvas) :global(.mod-library-grid .mod-card-face){height:102px}
   }
   @media(max-width:740px){
     :global(.scale-viewport.scale-active > main.scaled-canvas) .mod-library{max-height:264px}
