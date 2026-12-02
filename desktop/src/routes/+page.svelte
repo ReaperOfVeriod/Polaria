@@ -49,6 +49,9 @@
   let weaponPickerSearch = $state('');
   let selectedWeaponSlot = $state<WeaponSlot>('primary');
   let activeScreen = $state('simulation');
+  let interfaceScale = $state(1);
+  const interfaceCanvas = { width: 1920, height: 1012, minScale: 0.6, maxScale: 1.25 };
+  const isWeaponLoadoutScreen = $derived(['primary', 'secondary', 'melee'].includes(activeScreen));
   let railCollapsed = $state(true);
   let loadoutWeapons = $state<Record<WeaponSlot, string>>({ primary: 'Braton', secondary: 'Pyrana', melee: 'Arca Titron' });
   let weaponBuilds = $state<Record<string, Slot[]>>({});
@@ -187,6 +190,17 @@
     { value: 'fireRatePct', label: 'Fire / attack rate · %' },
     { value: 'multishotPct', label: 'Multishot · %' },
   ];
+
+  function updateInterfaceScale() {
+    const fitScale = Math.min(window.innerWidth / interfaceCanvas.width, window.innerHeight / interfaceCanvas.height);
+    interfaceScale = Math.max(interfaceCanvas.minScale, Math.min(interfaceCanvas.maxScale, fitScale));
+  }
+
+  onMount(() => {
+    updateInterfaceScale();
+    window.addEventListener('resize', updateInterfaceScale);
+    return () => window.removeEventListener('resize', updateInterfaceScale);
+  });
 
   onMount(async () => {
     try { data = await invoke<InitialData>('initial_data'); rivenStats = await invoke<RivenStat[]>('riven_stat_options'); weaponArcaneDefinitions = (await Promise.all((['primary', 'secondary', 'melee'] as const).map(slot => invoke<WeaponArcaneDefinition[]>('weapon_arcane_options', { slot })))).flat(); activeAbilities = createAbilitySlots(warframe); await loadMods(weapon); warframeMods = await invoke<ModChoice[]>('mods_for_warframe'); savedLoadouts = await invoke<SavedLoadout[]>('saved_loadouts'); }
@@ -1225,7 +1239,8 @@
 
 <svelte:head><title>Polaria</title><meta name="description" content="Local Warframe weapon build simulator" /></svelte:head>
 
-<main>
+<div class="scale-viewport" class:scale-active={isWeaponLoadoutScreen}>
+<main class:scaled-canvas={isWeaponLoadoutScreen} style={isWeaponLoadoutScreen ? `zoom:${interfaceScale};width:${interfaceCanvas.width}px;min-height:${interfaceCanvas.height}px` : ''}>
   <header class="topbar">
     <div class="brand"><div class="mark">P</div><div><h1>Polaria</h1></div></div>
     {#if ['primary', 'secondary', 'melee'].includes(activeScreen)}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / {selectedWeaponSlot.toUpperCase()}</div><h2>Weapon & mods</h2></div>
@@ -1707,6 +1722,7 @@
     </div>
   {/if}
 </main>
+</div>
 
 <style>
   :global(*){box-sizing:border-box} :global(body){margin:0;background:var(--app-bg);color:var(--app-text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14px;color-scheme:dark} :global(button),:global(input),:global(select){font:inherit;color-scheme:dark}
@@ -1892,5 +1908,58 @@
   :global(.weapon-stats-scroll::-webkit-scrollbar){display:none}
   .weapon-stats-error{margin:0 0 7px;padding:6px;color:#e49b86;background:#271915;border:1px solid #63362b;font-size:9px;overflow-wrap:anywhere}
   @media(max-width:1280px){.weapon-stats-panel{grid-column:1/-1;display:flex;grid-template-columns:none}.weapon-stats-scroll{width:100%}}
+
+  :global(.scale-viewport:not(.scale-active)){display:contents}
+  :global(.scale-viewport.scale-active){position:fixed;z-index:0;inset:0;display:flex;align-items:flex-start;justify-content:center;overflow:auto;overscroll-behavior:contain;background:var(--app-bg)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas){flex:none;margin:0;padding:0 12px;max-width:none}
+  @media(max-width:1280px){
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .weapon-slot-layout{grid-template-columns:minmax(245px,1.15fr) minmax(520px,3fr) minmax(225px,.8fr)}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .weapon-stats-panel{grid-column:auto;display:flex;flex-direction:column;grid-template-columns:none}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .weapon-stats-scroll{width:auto}
+  }
+  @media(max-width:900px){
+    :global(.scale-viewport.scale-active > main.scaled-canvas){padding:0 12px}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .topbar-page-title{display:block}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .topbar{height:68px}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench{grid-template-columns:220px minmax(0,1fr);gap:17px}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench.rail-collapsed{grid-template-columns:60px minmax(0,1fr)}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .loadout-rail{height:auto;position:sticky;top:14px}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .status{font-size:11px}
+  }
+  @media(max-width:740px){
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .weapon-slot-layout{grid-template-columns:minmax(245px,1.15fr) minmax(520px,3fr) minmax(225px,.8fr)}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .weapon-special-slots{grid-template-columns:minmax(0,1fr)}
+  }
+  @media(max-width:700px){
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .weapon-slots-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  }
+  @media(max-width:650px){
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench{grid-template-columns:220px minmax(0,1fr)}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench.rail-collapsed{grid-template-columns:60px minmax(0,1fr)}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .loadout-rail{height:auto;position:sticky;display:grid;grid-template-columns:1fr;justify-content:initial}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-heading{width:auto;grid-column:auto;justify-content:space-between}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-divider{display:block;grid-column:auto}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-simulate{width:auto;height:auto;grid-column:auto;justify-content:flex-start;padding:12px}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-item{width:auto;height:auto;min-height:42px;display:grid;grid-template-columns:38px minmax(0,1fr) 12px;place-items:initial;padding:7px}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-copy,:global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-item i,:global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-sim-label,:global(.scale-viewport.scale-active > main.scaled-canvas) .workbench:not(.rail-collapsed) .rail-simulate i{display:block}
+  }
+  @media(max-height:780px){
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .mod-library-grid{grid-template-rows:repeat(2,132px);height:290px;max-height:290px}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) :global(.mod-library-grid > .mod-card-host.library){height:145px}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) :global(.mod-library-grid .mod-card-face){height:102px}
+  }
+  @media(max-width:740px){
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .mod-library{max-height:264px}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .mod-library-grid{grid-template-rows:repeat(2,132px);grid-auto-columns:190px;height:290px;max-height:290px;gap:13px 12px;padding:13px 3px 0;margin-top:-10px}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) :global(.mod-library-grid > .mod-card-host.library){width:190px;height:145px;margin-top:-13px}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) :global(.mod-library-grid .mod-card-face){top:13px;width:190px;height:102px}
+  }
+  @media(max-width:700px){
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .mod-library{margin:12px -10px -10px;padding:9px 10px 8px}
+  }
+  @media(max-width:480px){
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .topbar{height:68px}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .panel{padding:21px}
+  }
 
 </style>
