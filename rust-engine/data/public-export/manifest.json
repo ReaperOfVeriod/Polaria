@@ -1,5 +1,10 @@
 {
   "files": {
+    "ExportManifest.json": {
+      "url": "https://content.warframe.com/PublicExport/Manifest/ExportManifest.json!00_y10Y6QId+-io-dCB3GMEmg",
+      "bytes": 3838380,
+      "sha256": "55b7a52c2f0709ae6e5b3763250115cafcbbc19e5be667eb84a0dccc22d37d94"
+    },
     "ExportRegions_en.json": {
       "bytes": 49501,
       "sha256": "2c88839a179c2037a48913471639a28c0514bad1d5a4b26c015096d074642941",

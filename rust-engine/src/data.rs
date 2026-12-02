@@ -21,6 +21,7 @@ fn combine_primary_elements(first: &str, second: &str) -> Option<&'static str> {
 
 const INDEX_URL: &str = "https://origin.warframe.com/PublicExport/index_en.txt.lzma";
 const SELECTED: &[&str] = &[
+    "ExportManifest.json",
     "ExportWeapons_en.json",
     "ExportUpgrades_en.json",
     "ExportWarframes_en.json",
@@ -229,7 +230,7 @@ fn normalize_weapon(item: &Value) -> Value {
         "source": "ExportWeapons_en.json"
     })
 }
-fn normalize_mod(item: &Value) -> Value {
+fn normalize_mod(item: &Value, texture_locations: &HashMap<String, String>) -> Value {
     let ranks = item
         .get("levelStats")
         .and_then(Value::as_array)
@@ -239,11 +240,18 @@ fn normalize_mod(item: &Value) -> Value {
         .iter()
         .map(|rank| rank.get("stats").cloned().unwrap_or(json!([])))
         .collect();
+    let unique_name = string_field(item, "uniqueName");
+    let image_url = texture_locations
+        .get(&unique_name)
+        .map(|texture| format!("https://content.warframe.com/PublicExport{texture}"))
+        .unwrap_or_default();
     json!({
         "name": string_field(item, "name"),
         "lookupName": string_field(item, "name").to_lowercase(),
-        "uniqueName": string_field(item, "uniqueName"),
+        "uniqueName": unique_name,
+        "imageUrl": image_url,
         "codexSecret": item.get("codexSecret").and_then(Value::as_bool).unwrap_or(false),
+        "rarity": item.get("rarity"),
         "compatibility": item.get("compatName"),
         "type": item.get("type"),
         "polarity": item.get("polarity"),
@@ -268,6 +276,23 @@ pub fn normalize_public_export(root: &Path) -> Result<Value, String> {
         &fs::read(upstream.join("ExportUpgrades_en.json")).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
+    let texture_manifest: Value = serde_json::from_slice(
+        &fs::read(upstream.join("ExportManifest.json")).map_err(|e| {
+            format!("Public Export image manifest unavailable; run update-data first: {e}")
+        })?,
+    )
+    .map_err(|e| e.to_string())?;
+    let texture_locations: HashMap<String, String> = texture_manifest["Manifest"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            Some((
+                entry["uniqueName"].as_str()?.to_string(),
+                entry["textureLocation"].as_str()?.to_string(),
+            ))
+        })
+        .collect();
     let warframes_raw: Value = serde_json::from_slice(
         &fs::read(upstream.join("ExportWarframes_en.json")).map_err(|e| e.to_string())?,
     )
@@ -323,7 +348,7 @@ pub fn normalize_public_export(root: &Path) -> Result<Value, String> {
             item.get("name").and_then(Value::as_str).is_some()
                 && item.get("uniqueName").and_then(Value::as_str).is_some()
         })
-        .map(normalize_mod)
+        .map(|item| normalize_mod(item, &texture_locations))
         .collect();
     let warframes: Vec<Value> = warframes_raw
         .get("ExportWarframes")

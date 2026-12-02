@@ -69,6 +69,26 @@ fn ordinary_braton_has_no_adversary_bonus_and_builds_from_sqlite() {
 }
 
 #[test]
+fn compatible_mod_records_include_pinned_artwork_and_rank_details() {
+    let mods = data::list_mods_for_weapon_db(indexed_db(), "Braton").unwrap();
+    let serration = mods
+        .iter()
+        .find(|mod_record| mod_record["name"] == "Serration")
+        .expect("canonical Serration is listed for Braton");
+    assert_eq!(serration["rarity"], "UNCOMMON");
+    assert!(serration["imageUrl"].as_str().unwrap().starts_with(
+        "https://content.warframe.com/PublicExport/Lotus/Interface/Cards/Images/Rifle/"
+    ));
+    assert!(
+        serration["imageUrl"]
+            .as_str()
+            .unwrap()
+            .contains("RifleDamageAmountMod.jpg!")
+    );
+    assert_eq!(serration["rankStats"][10][0], "+165% Damage");
+}
+
+#[test]
 fn elemental_mod_pairs_form_the_six_combined_damage_types() {
     let pairs = [
         ("Hellfire", "Heat", "Cryo Rounds", "Cold", "Blast"),

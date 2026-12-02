@@ -24,6 +24,8 @@ struct InitialData {
 #[serde(rename_all = "camelCase")]
 struct ModChoice {
     name: String,
+    image_url: String,
+    rarity: String,
     polarity: String,
     base_drain: i32,
     max_rank: u32,
@@ -151,6 +153,8 @@ fn to_mod_choices(mods: Vec<Value>) -> Vec<ModChoice> {
             let fusion = m["fusionLimit"].as_u64().unwrap_or(0) as u32;
             Some(ModChoice {
                 name: name.into(),
+                image_url: m["imageUrl"].as_str().unwrap_or("").into(),
+                rarity: m["rarity"].as_str().unwrap_or("").into(),
                 polarity: m["polarity"].as_str().unwrap_or("").into(),
                 base_drain: m["baseDrain"].as_i64().unwrap_or(0) as i32,
                 max_rank: fusion,
