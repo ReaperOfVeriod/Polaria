@@ -82,6 +82,12 @@
   const defaultRivenBuild: RivenBuild = { enabled: false, rank: 8, modPolarity: '', slotPolarity: '', traits: [] };
   const currentRiven = $derived(rivenBuilds[weapon] ?? defaultRivenBuild);
   const isRivenMod = (name: string) => /riven mod$/i.test(name);
+  const currentRivenDisplayStats = $derived.by(() => currentRiven.traits.flatMap(trait => {
+    const stat = rivenStats.find(item => item.id === trait.statId);
+    if (!stat || !Number.isFinite(Number(trait.value)) || Number(trait.value) === 0) return [];
+    const value = Number(Math.abs(Number(trait.value)).toFixed(1)).toString();
+    return [`${trait.negative ? '−' : '+'}${value}${stat.valueUnit} ${stat.name}`];
+  }));
   const rivenCardIndex = $derived(slots.findIndex(slot => isRivenMod(slot.mod)));
   const virtualRivenSlot = $derived(currentRiven.enabled && rivenCardIndex < 0);
   let result = $state<Result | null>(null);
@@ -451,8 +457,9 @@
     if (name && (slots.some((slot, slotIndex) => slotIndex !== index && slot.mod === name) || currentWeaponExilus.mod === name)) return;
     const replacedRiven = isRivenMod(slots[index].mod);
     const mod = mods.find(m => m.name === name);
-    slots[index] = { mod: name, rank: mod?.maxRank ?? 0, polarity: slots[index].polarity };
-    if (isRivenMod(name)) updateRiven({ enabled: true, rank: mod?.maxRank ?? 8, slotPolarity: slots[index].polarity });
+    const rank = isRivenMod(name) ? 8 : mod?.maxRank ?? 0;
+    slots[index] = { mod: name, rank, polarity: slots[index].polarity };
+    if (isRivenMod(name)) updateRiven({ enabled: true, rank, slotPolarity: slots[index].polarity });
     else if (replacedRiven) updateRiven({ enabled: false });
     saveCurrentWeaponBuild();
     result = null;
@@ -682,12 +689,14 @@
   }
   function removeMod(index: number) { const wasRiven = isRivenMod(slots[index].mod); slots[index] = { ...slots[index], mod: '', rank: 0 }; if (wasRiven) updateRiven({ enabled: false }); saveCurrentWeaponBuild(); result = null; }
   function setRank(index: number, value: string) {
-    const mod = mods.find(m => m.name === slots[index].mod);
     const parsed = Number(value);
-    slots[index] = { ...slots[index], rank: Math.min(mod?.maxRank ?? 0, Math.max(0, Number.isFinite(parsed) ? Math.trunc(parsed) : 0)) };
+    slots[index] = { ...slots[index], rank: Math.min(maxWeaponModRank(slots[index].mod), Math.max(0, Number.isFinite(parsed) ? Math.trunc(parsed) : 0)) };
     if (isRivenMod(slots[index].mod)) updateRiven({ rank: slots[index].rank });
     saveCurrentWeaponBuild();
     result = null;
+  }
+  function maxWeaponModRank(name: string) {
+    return isRivenMod(name) ? 8 : mods.find(mod => mod.name === name)?.maxRank ?? 0;
   }
   function saveCurrentWeaponBuild() {
     weaponBuilds = { ...weaponBuilds, [weapon]: slots.map(slot => ({ ...slot })) };
@@ -1276,7 +1285,7 @@
               <div class="slot-content">
                 {#if slot.mod}
                   {@const equippedMod = mods.find(mod => mod.name === slot.mod)}
-                  {#if equippedMod}<ModCard mod={equippedMod} rank={slot.rank} variant="equipped" onRemove={() => removeMod(i)} onEdit={isRivenMod(equippedMod.name) ? () => { updateRiven({ enabled: true, rank: slot.rank, slotPolarity: slot.polarity }); rivenEditorOpen = true; } : undefined}/>{/if}
+                  {#if equippedMod}<ModCard mod={equippedMod} rank={slot.rank} variant="equipped" displayStats={isRivenMod(equippedMod.name) ? currentRivenDisplayStats : undefined} maxRankOverride={isRivenMod(equippedMod.name) ? 8 : undefined} drainOverride={isRivenMod(equippedMod.name) ? 10 + slot.rank : undefined} onRemove={() => removeMod(i)} onEdit={isRivenMod(equippedMod.name) ? () => { updateRiven({ enabled: true, rank: slot.rank, slotPolarity: slot.polarity }); rivenEditorOpen = true; } : undefined}/>{/if}
                 {:else}
                   <div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty mod slot</b><small>Drop a mod here</small></div>
                 {/if}
@@ -1285,7 +1294,7 @@
                     {#each polarities as p}<option value={p.key}>{p.label}</option>{/each}
                   </select>
                   {#if slot.mod}
-                    <label class="rank-control">RANK <input aria-label={`Rank for ${slot.mod}`} type="number" min="0" max={mods.find(m => m.name === slot.mod)?.maxRank ?? 0} value={slot.rank} onchange={(e) => setRank(i, e.currentTarget.value)} /></label>
+                    <label class="rank-control">RANK <input aria-label={`Rank for ${slot.mod}`} type="number" min="0" max={maxWeaponModRank(slot.mod)} value={slot.rank} onchange={(e) => setRank(i, e.currentTarget.value)} /></label>
                   {/if}
                 </div>
               </div>
