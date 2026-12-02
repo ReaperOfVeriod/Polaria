@@ -1826,6 +1826,7 @@
   .weapon-slots-grid .slot-options{min-height:22px}
   .weapon-slots-grid .slot-options select{height:22px}
   .weapon-slots-grid .slot-dropzone{min-height:78px;border-radius:4px;background:linear-gradient(145deg,#141b23,#10161d);font-size:10px}
+  .weapon-slots-grid .slot-dropzone{width:min(190px,100%);min-height:0;aspect-ratio:190 / 145;align-self:center}
   .weapon-slots-grid .slot-row.drop-match{border-color:#5bd98c;box-shadow:0 0 0 1px #5bd98c55,inset 0 0 20px #2bcb6d24}
   .weapon-slots-grid .slot-row.drop-mismatch{border-color:#ee5766;box-shadow:0 0 0 1px #ee576655,inset 0 0 20px #d8314b20}
   .weapon-slots-grid .slot-row.drop-neutral{border-color:var(--app-accent);box-shadow:0 0 0 1px color-mix(in srgb,var(--app-accent) 45%,transparent)}
