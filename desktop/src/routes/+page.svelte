@@ -51,7 +51,7 @@
   let activeScreen = $state('simulation');
   let interfaceScale = $state(1);
   const interfaceCanvas = { width: 1920, height: 1012, minScale: 0.6, maxScale: 1.25 };
-  const isWeaponLoadoutScreen = $derived(['primary', 'secondary', 'melee'].includes(activeScreen));
+  const isScaledLoadoutScreen = $derived(['primary', 'secondary', 'melee', 'warframe', 'companion', 'focus', 'parazon', 'loadouts'].includes(activeScreen));
   let railCollapsed = $state(true);
   let loadoutWeapons = $state<Record<WeaponSlot, string>>({ primary: 'Braton', secondary: 'Pyrana', melee: 'Arca Titron' });
   let weaponBuilds = $state<Record<string, Slot[]>>({});
@@ -1239,8 +1239,8 @@
 
 <svelte:head><title>Polaria</title><meta name="description" content="Local Warframe weapon build simulator" /></svelte:head>
 
-<div class="scale-viewport" class:scale-active={isWeaponLoadoutScreen}>
-<main class:scaled-canvas={isWeaponLoadoutScreen} style={isWeaponLoadoutScreen ? `--canvas-height:${interfaceCanvas.height}px;zoom:${interfaceScale};width:${interfaceCanvas.width}px;min-height:${interfaceCanvas.height}px` : ''}>
+<div class="scale-viewport" class:scale-active={isScaledLoadoutScreen}>
+<main class:scaled-canvas={isScaledLoadoutScreen} style={isScaledLoadoutScreen ? `--canvas-height:${interfaceCanvas.height}px;zoom:${interfaceScale};width:${interfaceCanvas.width}px;min-height:${interfaceCanvas.height}px` : ''}>
   <header class="topbar">
     <div class="brand"><div class="mark">P</div><div><h1>Polaria</h1></div></div>
     {#if ['primary', 'secondary', 'melee'].includes(activeScreen)}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / {selectedWeaponSlot.toUpperCase()}</div><h2>Weapon & mods</h2></div>
@@ -1440,7 +1440,7 @@
         <span class="slot-index">A</span>
         {#if auraSlot.mod}
           {@const auraMod = auraMods.find(mod => mod.name === auraSlot.mod)}
-          {#if auraMod}<ModCard mod={auraMod} rank={auraSlot.rank} variant="equipped" equipped onRemove={() => setAuraMod('')}/>{/if}
+          {#if auraMod}<ModCard mod={auraMod} rank={auraSlot.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => setAuraMod('')}/>{/if}
         {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty aura slot</b><small>Drop an Aura mod</small></div>{/if}
         <div class="slot-options"><select use:themedSelect aria-label="Aura polarity" bind:value={auraSlot.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if auraSlot.mod}<label class="rank-control">RANK <input aria-label="Aura mod rank" type="number" min="0" max={auraMods.find(m => m.name === auraSlot.mod)?.maxRank ?? 0} value={auraSlot.rank} onchange={(e) => { auraSlot = { ...auraSlot, rank: Math.max(0, Math.min(auraMods.find(m => m.name === auraSlot.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)) }; saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
       </div>
@@ -1452,7 +1452,7 @@
             <div class="slot-index">{String(i + 1).padStart(2, '0')}</div><div class="slot-content">
               {#if slot.mod}
                 {@const frameMod = normalFrameMods.find(mod => mod.name === slot.mod)}
-                {#if frameMod}<ModCard mod={frameMod} rank={slot.rank} variant="equipped" equipped onRemove={() => setWarframeMod(i, '')}/>{/if}
+                {#if frameMod}<ModCard mod={frameMod} rank={slot.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => setWarframeMod(i, '')}/>{/if}
               {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty Warframe slot</b><small>Drop a mod here</small></div>{/if}
               <div class="slot-options"><select use:themedSelect aria-label={`Warframe polarity ${i + 1}`} bind:value={slot.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if slot.mod}<label class="rank-control">RANK <input aria-label={`Rank for ${slot.mod}`} type="number" min="0" max={normalFrameMods.find(m => m.name === slot.mod)?.maxRank ?? 0} value={slot.rank} onchange={(e) => { slot.rank = Math.max(0, Math.min(normalFrameMods.find(m => m.name === slot.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
             </div>
@@ -1464,7 +1464,7 @@
         <span class="slot-index">E</span>
         {#if warframeExilus.mod}
           {@const frameExilusMod = exilusMods.find(mod => mod.name === warframeExilus.mod)}
-          {#if frameExilusMod}<ModCard mod={frameExilusMod} rank={warframeExilus.rank} variant="equipped" equipped onRemove={() => setExilusMod('')}/>{/if}
+          {#if frameExilusMod}<ModCard mod={frameExilusMod} rank={warframeExilus.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => setExilusMod('')}/>{/if}
         {:else}<div class="slot-dropzone"><img class="exilus-slot-icon" src="/mod-assets/ExilusIcon.png" alt=""/><b>Empty Exilus slot</b><small>Drop an Exilus mod</small></div>{/if}
         <div class="slot-options"><select use:themedSelect aria-label="Exilus polarity" bind:value={warframeExilus.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if warframeExilus.mod}<label class="rank-control">RANK <input aria-label="Warframe Exilus rank" type="number" min="0" max={exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0} value={warframeExilus.rank} onchange={(e) => { warframeExilus.rank = Math.max(0, Math.min(exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
       </div>
@@ -1474,7 +1474,7 @@
         <div class="mod-library-grid" onwheel={scrollModCollection} aria-label="Warframe mod collection; scroll vertically to browse horizontally">
           {#each framePickerMods as mod (mod.name)}
             {@const alreadyEquipped = isFrameModEquipped(mod.name)}
-            <ModCard {mod} rank={mod.maxRank} variant="library" equipped={alreadyEquipped} onDragStart={(event) => startModDrag(event, mod.name)} onDragEnd={endModDrag} onActivate={() => equipFrameMod(mod.name)}/>
+            <ModCard {mod} rank={mod.maxRank} variant="library" previewScale={interfaceScale} equipped={alreadyEquipped} onDragStart={(event) => startModDrag(event, mod.name)} onDragEnd={endModDrag} onActivate={() => equipFrameMod(mod.name)}/>
           {/each}
         </div>
       </section>
