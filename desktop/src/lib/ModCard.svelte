@@ -24,9 +24,10 @@
     displayStats?: string[];
     maxRankOverride?: number;
     drainOverride?: number;
+    previewScale?: number;
   };
 
-  let { mod, rank, variant, equipped = false, onActivate, onRemove, onDragStart, onDragEnd, displayStats, maxRankOverride, drainOverride }: Props = $props();
+  let { mod, rank, variant, equipped = false, onActivate, onRemove, onDragStart, onDragEnd, displayStats, maxRankOverride, drainOverride, previewScale = 1 }: Props = $props();
   let previewOpen = $state(false);
   let previewStyle = $state('');
   let previewElement: HTMLDivElement | undefined = $state();
@@ -92,9 +93,16 @@
     // a regular card.
     const popupWidth = Math.min(isGalvanized ? 230 : 220, window.innerWidth * 0.3, window.innerHeight * 0.72 / canvasRatio);
     const popupHeight = popupWidth * canvasRatio;
-    const left = Math.min(Math.max(8, rect.left + (rect.width - popupWidth) / 2), window.innerWidth - popupWidth - 8);
-    const top = Math.min(Math.max(8, rect.top + (rect.height - popupHeight) / 2), window.innerHeight - popupHeight - 8);
-    previewStyle = `left:${left}px;top:${top}px;--popup-width:${popupWidth}px;--popup-height:${popupHeight}px;--from-scale-x:${rect.width / popupWidth};--from-scale-y:${rect.height / popupHeight}`;
+    // getBoundingClientRect reports the visible, zoomed position. Popovers
+    // still inherit the canvas zoom, so convert the anchor and viewport back
+    // to canvas coordinates before assigning their fixed-position offsets.
+    const scale = Math.max(0.1, previewScale);
+    const edge = 8 / scale;
+    const viewportWidth = window.innerWidth / scale;
+    const viewportHeight = window.innerHeight / scale;
+    const left = Math.min(Math.max(edge, rect.left / scale + (rect.width / scale - popupWidth) / 2), viewportWidth - popupWidth - edge);
+    const top = Math.min(Math.max(edge, rect.top / scale + (rect.height / scale - popupHeight) / 2), viewportHeight - popupHeight - edge);
+    previewStyle = `left:${left}px;top:${top}px;--popup-width:${popupWidth}px;--popup-height:${popupHeight}px;--from-scale-x:${rect.width / (popupWidth * scale)};--from-scale-y:${rect.height / (popupHeight * scale)}`;
     requestAnimationFrame(() => {
       if (previewOpen && previewElement && !previewElement.matches(':popover-open')) previewElement.showPopover();
     });

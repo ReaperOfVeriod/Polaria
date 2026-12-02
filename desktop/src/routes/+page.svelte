@@ -1356,7 +1356,7 @@
                 </div>
                 {#if slot.mod}
                   {@const equippedMod = mods.find(mod => mod.name === slot.mod)}
-                  {#if equippedMod}<ModCard mod={equippedMod} rank={slot.rank} variant="equipped" equipped displayStats={isRivenMod(equippedMod.name) ? currentRivenDisplayStats : undefined} maxRankOverride={isRivenMod(equippedMod.name) ? 8 : undefined} drainOverride={isRivenMod(equippedMod.name) ? 10 + slot.rank : undefined} onRemove={() => removeMod(i)}/>{/if}
+                  {#if equippedMod}<ModCard mod={equippedMod} rank={slot.rank} variant="equipped" equipped previewScale={interfaceScale} displayStats={isRivenMod(equippedMod.name) ? currentRivenDisplayStats : undefined} maxRankOverride={isRivenMod(equippedMod.name) ? 8 : undefined} drainOverride={isRivenMod(equippedMod.name) ? 10 + slot.rank : undefined} onRemove={() => removeMod(i)}/>{/if}
                 {:else}
                   <div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty mod slot</b><small>Drop a mod here</small></div>
                 {/if}
@@ -1399,7 +1399,7 @@
               <div class="slot-options"><select use:themedSelect aria-label="Exilus slot polarity" value={currentWeaponExilus.polarity} disabled={!currentWeaponExilusAdapterInstalled} onchange={(e) => updateWeaponExilus({ polarity: e.currentTarget.value })}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if currentWeaponExilus.mod}<label class="rank-control">RANK <input type="number" min="0" max={weaponExilusMods.find(m => m.name === currentWeaponExilus.mod)?.maxRank ?? 0} value={currentWeaponExilus.rank} onchange={(e) => updateWeaponExilus({ rank: Math.max(0, Math.min(weaponExilusMods.find(m => m.name === currentWeaponExilus.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)) })}/></label>{/if}</div>
               {#if currentWeaponExilus.mod}
                 {@const weaponExilusMod = weaponExilusMods.find(mod => mod.name === currentWeaponExilus.mod)}
-                {#if weaponExilusMod}<ModCard mod={weaponExilusMod} rank={currentWeaponExilus.rank} variant="equipped" equipped onRemove={() => updateWeaponExilusMod('')}/>{/if}
+                {#if weaponExilusMod}<ModCard mod={weaponExilusMod} rank={currentWeaponExilus.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => updateWeaponExilusMod('')}/>{/if}
               {:else}<div class="slot-dropzone"><img class="exilus-slot-icon" src="/mod-assets/ExilusIcon.png" alt=""/><b>Empty Exilus slot</b><small>Drop an Exilus mod here</small></div>{/if}
               {#if currentWeaponExilus.mod && !isWeaponExilusDamageSupported()}<p class="fineprint">This Exilus mod is saved and its effect is not supported by the damage model yet.</p>{/if}
             </div>
@@ -1421,7 +1421,7 @@
         <div class="mod-library-grid" onwheel={scrollModCollection} aria-label="Mod collection; scroll vertically to browse horizontally">
           {#each selectedMods as mod (mod.name)}
             {@const alreadyEquipped = slots.some(slot => slot.mod === mod.name) || currentWeaponExilus.mod === mod.name}
-            <ModCard {mod} rank={mod.maxRank} variant="library" equipped={alreadyEquipped} onDragStart={(event) => startModDrag(event, mod.name)} onDragEnd={endModDrag} onActivate={() => equipFirstOpenSlot(mod.name)}/>
+            <ModCard {mod} rank={mod.maxRank} variant="library" previewScale={interfaceScale} equipped={alreadyEquipped} onDragStart={(event) => startModDrag(event, mod.name)} onDragEnd={endModDrag} onActivate={() => equipFirstOpenSlot(mod.name)}/>
           {/each}
         </div>
       </section>
