@@ -1552,7 +1552,7 @@
     <div class="build-column">
     <section class="panel squad-panel">
       <div class="frame-editor-scroll">
-      <div class="frame-rank-row"><select use:themedSelect class="warframe-select-control" aria-label="Warframe" value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label><button type="button" class="incarnon-edit-button" onclick={() => shardEditorOpen = true}>ARCHON SHARDS</button><button type="button" class="incarnon-edit-button" onclick={() => frameArcaneEditorOpen = true}>WARFRAME ARCANES</button></div>
+      <div class="frame-rank-row"><div class="frame-select-row"><span>WARFRAME</span><select use:themedSelect class="warframe-select-control" aria-label="Warframe" value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select></div><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label><button type="button" class="incarnon-edit-button" onclick={() => shardEditorOpen = true}>ARCHON SHARDS</button><button type="button" class="incarnon-edit-button" onclick={() => frameArcaneEditorOpen = true}>WARFRAME ARCANES</button></div>
       {#snippet auraSlotCard(index: number)}
         {@const slot = index === 0 ? auraSlot : auraSlot2}
         {@const equippedAuraMod = auraMods.find(mod => mod.name === slot.mod)}
@@ -2211,5 +2211,8 @@
     :global(.scale-viewport.scale-active > main.scaled-canvas) .topbar{height:68px}
     :global(.scale-viewport.scale-active > main.scaled-canvas) .panel{padding:21px}
   }
+  .frame-select-row{display:flex;align-items:center;gap:8px;min-width:0}
+  .frame-select-row>span{color:#a8afac;font-size:9px;font-weight:800;letter-spacing:.8px;white-space:nowrap}
+  .frame-select-row select{height:40px;padding:8px 11px;background:var(--app-control);border:1px solid var(--app-line);border-radius:3px;color:var(--app-text);font-size:11px}
 
 </style>
