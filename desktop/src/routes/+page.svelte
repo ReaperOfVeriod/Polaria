@@ -1081,7 +1081,14 @@
       wrapper.style.minWidth = style.minWidth;
       wrapper.style.maxWidth = style.maxWidth;
       trigger.style.height = '100%';
+      trigger.style.width = '100%';
+      trigger.style.boxSizing = 'border-box';
+      trigger.style.flex = '1 1 auto';
       trigger.style.padding = style.padding;
+      // The source select reserves right padding for its native chevron. The
+      // replacement has its own arrow, so copy the left inset but keep that
+      // arrow close to the right edge.
+      trigger.style.paddingRight = '8px';
       trigger.style.font = style.font;
       trigger.style.letterSpacing = style.letterSpacing;
       trigger.style.color = style.color;
@@ -1175,7 +1182,10 @@
         if (!search.hidden) requestAnimationFrame(() => search.focus());
       }
     };
-    trigger.addEventListener('click', open);
+    trigger.addEventListener('click', event => {
+      event.preventDefault();
+      open();
+    });
     search.addEventListener('input', renderOptions);
     search.addEventListener('keydown', event => { if (event.key === 'Escape') { closeMenu(); trigger.focus(); } });
     select.addEventListener('change', sync);
