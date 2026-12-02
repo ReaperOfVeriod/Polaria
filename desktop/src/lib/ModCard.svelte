@@ -19,7 +19,6 @@
     equipped?: boolean;
     onActivate?: () => void;
     onRemove?: () => void;
-    onEdit?: () => void;
     onDragStart?: (event: DragEvent) => void;
     onDragEnd?: () => void;
     displayStats?: string[];
@@ -27,7 +26,7 @@
     drainOverride?: number;
   };
 
-  let { mod, rank, variant, equipped = false, onActivate, onRemove, onEdit, onDragStart, onDragEnd, displayStats, maxRankOverride, drainOverride }: Props = $props();
+  let { mod, rank, variant, equipped = false, onActivate, onRemove, onDragStart, onDragEnd, displayStats, maxRankOverride, drainOverride }: Props = $props();
   let previewOpen = $state(false);
   let previewStyle = $state('');
   let previewElement: HTMLDivElement | undefined = $state();
@@ -196,10 +195,6 @@
     <img class="shelf-frame-bottom" src={`/mod-assets/${familyBottom}`} alt=""/>
   {/if}
 
-  {#if onEdit && variant === 'equipped'}
-    <button class="mod-card-edit" aria-label={`Edit ${mod.name}`} onclick={onEdit}>EDIT</button>
-  {/if}
-
   {#if previewOpen}
     <div class="expanded-mod-preview" bind:this={previewElement} popover="manual" style={previewStyle} aria-hidden="true">
       <ModCardFace {mod} {rank} {displayStats} {maxRankOverride} {drainOverride}/>
@@ -239,7 +234,6 @@
   .installed-corner{position:absolute;z-index:5;bottom:20%;width:26%;height:18%;object-fit:contain;pointer-events:none}.installed-corner.left{left:0;transform:scaleX(-1)}.installed-corner.right{right:0}.installed-complete-line{position:absolute;z-index:5;bottom:14%;left:0;width:100%;height:2%;object-fit:fill}
   .installed-tab{position:absolute;z-index:5;bottom:13%;left:18%;width:64%;height:6%;object-fit:fill}.installed-compat{position:absolute;z-index:6;bottom:14%;left:20%;right:20%;overflow:hidden;color:#fff;font-size:6px;font-weight:800;text-align:center;text-shadow:0 1px 2px #000;white-space:nowrap}
   .installed-pips{position:absolute;z-index:6;bottom:4%;left:20%;right:20%;display:flex;justify-content:center;gap:1px;height:4%}.installed-pips img{width:8%;height:100%;object-fit:contain}.installed-pips img.active{filter:drop-shadow(0 0 2px #41caff)}
-  .mod-card-edit{position:absolute;z-index:8;left:-7px;top:-7px;height:20px;padding:0 6px;border:1px solid #80909b;border-radius:10px;background:#101820;color:#dce7ee;font-size:8px;font-weight:800;letter-spacing:.35px;cursor:pointer}.mod-card-edit:hover{border-color:var(--app-focus);color:var(--app-focus)}
   .expanded-mod-preview{position:fixed;inset:auto;margin:0;z-index:9999;display:block;width:var(--popup-width);height:var(--popup-height);overflow:visible;padding:0;background:transparent;border:0;filter:drop-shadow(0 8px 12px #000b);pointer-events:none;opacity:0;transform:scale(var(--from-scale-x),var(--from-scale-y));transform-origin:center;transition:opacity .16s ease-out,transform .28s cubic-bezier(.18,.78,.26,1);will-change:transform,opacity}
   .expanded-mod-preview:popover-open{opacity:1;transform:scale(1)}
   @starting-style{.expanded-mod-preview:popover-open{opacity:0;transform:scale(var(--from-scale-x),var(--from-scale-y))}}
