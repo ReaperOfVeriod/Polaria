@@ -73,6 +73,7 @@
   let focusSchool = $state('Naramon');
   let parazon = $state('Standard');
   let shards = $state(Array.from({ length: 5 }, () => ({ effect: 'none', tauforged: false, violetHighEnergy: false })));
+  let shardEditorOpen = $state(false);
   let frameArcanes = $state([{ name: 'none', active: false }, { name: 'none', active: false }]);
   let tenaciousBondActive = $state(false);
   let extraBuffs = $state<LoadoutBuff[]>([]);
@@ -1461,7 +1462,7 @@
     <section class="panel squad-panel">
       <div class="frame-editor-scroll">
       <label class="field"><span>WARFRAME</span><select use:themedSelect value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select></label>
-      <div class="frame-rank-row"><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label></div>
+      <div class="frame-rank-row"><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label><button type="button" class="incarnon-edit-button" onclick={() => shardEditorOpen = true}>ARCHON SHARDS</button></div>
       <div class="frame-loadout-layout">
         <aside class="frame-stats-panel">
           <div class="subsection-heading"><b>WARFRAME STATS</b><small>{warframe}</small></div>
@@ -1525,12 +1526,6 @@
       <div class="ability-config">
         {#each weaponAugments as augment}
           <label class="steel-toggle"><input type="checkbox" checked={Boolean(activeWarframeAugments[augment.slot.mod])} onchange={(e) => { activeWarframeAugments = { ...activeWarframeAugments, [augment.slot.mod]: e.currentTarget.checked }; result = null; }}/><span class="switch"></span><span><b>{augment.slot.mod}</b><small>Active {augment.element} weapon infusion · {frameModStat(augment.slot, `${augment.element} Damage`)}% × Ability Strength</small></span><span class="tag">AUGMENT</span></label>
-        {/each}
-      </div>
-      <div class="subsection-heading"><b>ARCHON SHARDS</b><small>Five Warframe slots</small></div>
-      <div class="shard-slots">
-        {#each shards as shard, i}
-          <div class="shard-row"><span class="slot-index">{String(i + 1).padStart(2, '0')}</span><select use:themedSelect aria-label={`Archon shard ${i + 1}`} bind:value={shard.effect} onchange={() => result = null}>{#each shardEffects as option}<option value={option.value}>{option.label}</option>{/each}</select><label class="shard-tau"><input type="checkbox" bind:checked={shard.tauforged} disabled={shard.effect === 'none' || shard.effect === 'other'} onchange={() => result = null}/> Tauforged</label>{#if shard.effect === 'violetMeleeCrit'}<label class="shard-tau"><input type="checkbox" bind:checked={shard.violetHighEnergy} onchange={() => result = null}/> Max energy ≥500</label>{/if}</div>
         {/each}
       </div>
       <div class="subsection-heading"><b>WARFRAME ARCANES</b><small>Turn on only when the buff is active</small></div>
@@ -1697,6 +1692,22 @@
     {/if}
   </div>
   </div>
+  {#if shardEditorOpen}
+    <div class="riven-editor-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) shardEditorOpen = false; }}>
+      <dialog open class="riven-editor shard-editor" aria-modal="true" aria-label="Configure Archon Shards" onkeydown={(event) => { if (event.key === 'Escape') shardEditorOpen = false; }}>
+        <header><div><div class="eyebrow">WARFRAME LOADOUT</div><h2>Archon Shards</h2></div><button class="riven-editor-close" aria-label="Close Archon Shards" onclick={() => shardEditorOpen = false}>×</button></header>
+        <div class="riven-editor-body">
+          <p class="fineprint">Configure the five installed shard slots and their Tauforged status.</p>
+          <div class="shard-slots">
+            {#each shards as shard, i}
+              <div class="shard-row"><span class="slot-index">{String(i + 1).padStart(2, '0')}</span><select use:themedSelect aria-label={`Archon shard ${i + 1}`} bind:value={shard.effect} onchange={() => result = null}>{#each shardEffects as option}<option value={option.value}>{option.label}</option>{/each}</select><label class="shard-tau"><input type="checkbox" bind:checked={shard.tauforged} disabled={shard.effect === 'none' || shard.effect === 'other'} onchange={() => result = null}/> Tauforged</label>{#if shard.effect === 'violetMeleeCrit'}<label class="shard-tau"><input type="checkbox" bind:checked={shard.violetHighEnergy} onchange={() => result = null}/> Max energy ≥500</label>{/if}</div>
+            {/each}
+          </div>
+        </div>
+        <footer><span>Changes apply to this Warframe loadout.</span><button class="riven-editor-done" onclick={() => shardEditorOpen = false}>Done</button></footer>
+      </dialog>
+    </div>
+  {/if}
   {#if abilityEditorSlot !== null}
     {@const editorEffect = activeAbilities[abilityEditorSlot]}
     {@const editorNativeAbility = baseAbilitySlots[abilityEditorSlot]}
@@ -1862,6 +1873,7 @@
   @media(max-width:800px){.topbar{gap:8px}.catalog-search{flex:1;min-width:150px}.catalog-search-row select{width:58px}.status{font-size:0}.status .pulse{font-size:initial}}
   @media(max-width:550px){.brand h1{font-size:12px}.brand{gap:7px}.catalog-search-row select{display:none}}
   .riven-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:end;margin:10px 0}.riven-meta label,.riven-trait label{display:grid;gap:4px;color:#929995;font-size:8px;letter-spacing:.6px}.riven-meta input,.riven-meta select,.riven-trait input,.riven-trait select{min-width:0;width:100%;box-sizing:border-box;padding:7px;background:var(--app-control);border:1px solid var(--app-line);border-radius:var(--app-radius);color:var(--app-text);font-size:10px}.riven-drain{font-size:9px;color:var(--app-muted);white-space:nowrap}.riven-drain b{color:var(--app-accent);margin-left:4px}.riven-trait{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(100px,.7fr) auto 28px;gap:8px;align-items:end;margin:6px 0}.riven-sign{font-size:9px;color:var(--app-muted);white-space:nowrap;padding-bottom:7px}.riven-actions{display:flex;gap:7px;margin:9px 0}.riven-actions button:disabled{opacity:.45;cursor:default}
+  .shard-editor{width:min(620px,92vw);height:min(430px,80vh)}
   .riven-editor-backdrop{position:fixed;z-index:1100;inset:0;display:grid;place-items:center;padding:20px;background:#03070bd9;backdrop-filter:blur(7px)}.riven-editor{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(760px,94vw);height:min(620px,86vh);max-width:none;max-height:none;margin:0;padding:0;color:var(--app-text);border:1px solid var(--app-line);background:#0b1119;box-shadow:0 24px 80px #000d}.riven-editor>header,.riven-editor>footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border-bottom:1px solid var(--app-line-soft)}.riven-editor h2{margin:4px 0 0;font-size:18px}.riven-editor-close{width:34px;height:34px;border:1px solid var(--app-line);background:transparent;color:var(--app-text);font-size:22px;cursor:pointer}.riven-editor-body{overflow:auto;padding:16px 18px}.riven-editor .riven-meta{margin:0 0 15px}.riven-editor .riven-trait{grid-template-columns:minmax(0,1.4fr) minmax(120px,.7fr) auto 28px;padding:8px 0;border-top:1px solid var(--app-line-soft)}.riven-editor .fineprint{font-size:10px}.riven-editor>footer{border-top:1px solid var(--app-line-soft);border-bottom:0;color:var(--app-muted);font-size:10px}.riven-editor-done{height:34px;padding:0 18px;border:1px solid var(--app-focus);background:var(--app-focus);color:#06101a;font-weight:750;cursor:pointer}
   .adversary-config{margin:14px 0;padding:12px;border:1px solid var(--app-line-soft);background:color-mix(in srgb,var(--app-accent) 4%,var(--ed-panel));border-radius:var(--app-radius)}.adversary-fields{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px}.adversary-config .fineprint{margin:6px 0}.adversary-summary{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin-top:8px;padding:10px;border:1px solid var(--app-line-soft);background:var(--app-control);font-size:10px}.adversary-summary b{color:var(--app-text)}.adversary-summary span{color:var(--app-accent);text-align:right}.adversary-summary small{grid-column:1/-1;color:var(--app-muted)}
   @media(max-width:700px){.riven-meta{grid-template-columns:1fr 1fr}.riven-trait{grid-template-columns:1fr 100px 28px}.riven-sign{grid-column:1/3}}
