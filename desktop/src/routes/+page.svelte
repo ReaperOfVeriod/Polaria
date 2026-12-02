@@ -150,6 +150,7 @@
   let auraSlot = $state<Slot>({ mod: '', rank: 0, polarity: '' });
   let aura = $derived(auraSlot.mod === 'Steel Charge' ? 'steelCharge' : auraSlot.mod === 'Ready Steel' ? 'readySteel' : auraSlot.mod === 'Corrosive Projection' ? 'corrosiveProjection' : 'none');
   let activeAbilities = $state<ActiveAbility[]>(Array.from({ length: 4 }, () => ({ kind: 'none', active: false, subsumed: false, stacks: 275 })));
+  let abilityEditorSlot = $state<number | null>(null);
   let activeWarframeAugments = $state<Record<string, boolean>>({});
   let includeFrameMods = $state(true);
   let includeAbilities = $state(true);
@@ -621,6 +622,7 @@
       if (selected !== 'native' && effect.subsumed) return { ...effect, kind: baseKind, active: false, subsumed: false, stacks: 275 };
       return effect;
     });
+    saveCurrentWarframeBuild();
     result = null;
   }
   function compatibleWithWarframe(mod: ModChoice) {
@@ -1459,24 +1461,21 @@
           <div class="weapon-stat-row"><span>Ability strength</span><b>{abilityStrength}%</b></div>
           <div class="weapon-stat-row"><span>Installed mods</span><b>{warframeSlots.filter(slot => slot.mod).length + Number(Boolean(warframeExilus.mod)) + Number(Boolean(auraSlot.mod))} / 10</b></div>
           <div class="weapon-stat-row"><span>Forma applied</span><b>{warframeForma}</b></div>
-          <div class="passive-card"><span>WARFRAME PASSIVE</span><p>{currentPassive}</p>{#if warframe.toLowerCase().replace(/ (prime|umbra)$/i, '') === 'nova'}<small>The orb-drop passive changes mission resources; it does not change this direct-hit damage result.</small>{/if}</div>
-          <div class="subsection-heading frame-abilities-heading"><b>ABILITIES</b><small>Four ability slots</small></div>
+          <div class="subsection-heading frame-abilities-heading"><b>PASSIVE &amp; ABILITIES</b><small>Hover for details · click an ability to configure</small></div>
           <div class="frame-ability-grid">
+            <div class="frame-ability-tile passive-tile" role="img" tabindex="0" aria-label={`Warframe passive: ${currentPassive}`}>
+              <span class="frame-ability-icon passive-ability-icon" aria-hidden="true">✦</span>
+              <span class="frame-ability-tooltip"><b>Warframe Passive</b><span>{currentPassive}</span>{#if warframe.toLowerCase().replace(/ (prime|umbra)$/i, '') === 'nova'}<small>Changes mission resources; not modeled in direct-hit damage.</small>{/if}</span>
+            </div>
             {#each Array.from({ length: 4 }, (_, i) => i) as i}
               {@const effect = activeAbilities[i]}
               {@const nativeAbility = baseAbilitySlots[i]}
               {@const shownAbility = abilityForTile(effect, i)}
-              <article class="frame-ability-tile" title={shownAbility?.description ?? nativeAbility?.description ?? ''}>
-                <div class="frame-ability-icon">{#if abilityIconUrl(shownAbility)}<img src={abilityIconUrl(shownAbility)} alt="" onerror={(event) => event.currentTarget.setAttribute('hidden', '')}/>{/if}<span>{i + 1}</span></div>
-                <b>{shownAbility?.abilityName ?? nativeAbility?.abilityName ?? `Ability ${i + 1}`}</b>
-                <select use:themedSelect aria-label={`Ability replacement slot ${i + 1}`} value={effect.subsumed ? effect.kind : 'native'} onchange={(event) => setAbilityReplacement(i, event.currentTarget.value)}>
-                  <option value="native">Keep native</option>
-                  {#each helminthChoices as choice}<option value={choice.kind} disabled={!canInfuseInSlot(choice.kind, i) || abilityEffectKind(nativeAbility?.abilityName ?? '') === choice.kind}>{choice.name}</option>{/each}
-                </select>
-                {#if effect.kind === 'molecularPrime'}<small class="frame-ability-note">Primed target</small>
-                {:else if effect.kind !== 'none'}<label class="frame-ability-active"><input type="checkbox" bind:checked={effect.active} onchange={() => { saveCurrentWarframeBuild(); result = null; }}/>Buff active</label>{#if effect.kind === 'vexArmor'}<label class="frame-ability-stack">Fury % <input type="number" min="0" max={effect.subsumed ? 137.5 : 275} step="0.1" bind:value={effect.stacks} onchange={() => { saveCurrentWarframeBuild(); result = null; }}/></label>{/if}
-                {:else}<small class="frame-ability-note">No modeled damage effect</small>{/if}
-              </article>
+              <button type="button" class="frame-ability-tile" aria-label={`Configure ${shownAbility?.abilityName ?? nativeAbility?.abilityName ?? `ability ${i + 1}`}`} onclick={() => abilityEditorSlot = i}>
+                <span class="frame-ability-icon">{#if abilityIconUrl(shownAbility)}<img src={abilityIconUrl(shownAbility)} alt="" onerror={(event) => event.currentTarget.setAttribute('hidden', '')}/>{/if}<small>{i + 1}</small></span>
+                <span class="frame-ability-tooltip"><b>{shownAbility?.abilityName ?? nativeAbility?.abilityName ?? `Ability ${i + 1}`}</b><span>{shownAbility?.description ?? nativeAbility?.description ?? 'Ability details are not available.'}</span>{#if effect.subsumed}<small>Helminth replacement · {helminthChoices.find(choice => choice.kind === effect.kind)?.from}</small>{/if}</span>
+                {#if effect.subsumed}<i class="frame-ability-infused">H</i>{/if}
+              </button>
             {/each}
           </div>
         </aside>
@@ -1692,6 +1691,33 @@
     {/if}
   </div>
   </div>
+  {#if abilityEditorSlot !== null}
+    {@const editorEffect = activeAbilities[abilityEditorSlot]}
+    {@const editorNativeAbility = baseAbilitySlots[abilityEditorSlot]}
+    {@const editorAbility = abilityForTile(editorEffect, abilityEditorSlot)}
+    <div class="riven-editor-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) abilityEditorSlot = null; }}>
+      <dialog open class="riven-editor ability-editor" aria-modal="true" aria-label="Configure Warframe ability" onkeydown={(event) => { if (event.key === 'Escape') abilityEditorSlot = null; }}>
+        <header><div><div class="eyebrow">WARFRAME ABILITY {abilityEditorSlot + 1}</div><h2>{editorAbility?.abilityName ?? editorNativeAbility?.abilityName ?? `Ability ${abilityEditorSlot + 1}`}</h2></div><button class="riven-editor-close" aria-label="Close ability settings" onclick={() => abilityEditorSlot = null}>×</button></header>
+        <div class="riven-editor-body">
+          <div class="ability-editor-summary">
+            {#if abilityIconUrl(editorAbility)}<img src={abilityIconUrl(editorAbility)} alt="" onerror={(event) => event.currentTarget.setAttribute('hidden', '')}/>{/if}
+            <p>{editorAbility?.description ?? editorNativeAbility?.description ?? 'Ability details are not available.'}</p>
+          </div>
+          <label class="field"><span>HELMINTH ABILITY</span><select use:themedSelect aria-label="Choose a Helminth ability" value={editorEffect.subsumed ? editorEffect.kind : 'native'} onchange={(event) => setAbilityReplacement(abilityEditorSlot ?? 0, event.currentTarget.value)}>
+            <option value="native">Keep {editorNativeAbility?.abilityName ?? 'native ability'}</option>
+            {#each helminthChoices as choice}<option value={choice.kind} disabled={!canInfuseInSlot(choice.kind, abilityEditorSlot ?? 0) || abilityEffectKind(editorNativeAbility?.abilityName ?? '') === choice.kind}>{choice.name} · {choice.from}</option>{/each}
+          </select></label>
+          {#if editorEffect.subsumed}<p class="fineprint">This slot uses {helminthChoices.find(choice => choice.kind === editorEffect.kind)?.name} from {helminthChoices.find(choice => choice.kind === editorEffect.kind)?.from}. Only one Helminth ability can be equipped at a time.</p>{/if}
+          {#if editorEffect.kind === 'molecularPrime'}<p class="fineprint">Primed target is configured in the damage simulation target settings.</p>
+          {:else if editorEffect.kind !== 'none'}
+            <label class="steel-toggle ability-editor-toggle"><input type="checkbox" bind:checked={editorEffect.active} onchange={() => { saveCurrentWarframeBuild(); result = null; }}/><span class="switch"></span><span><b>Ability buff active</b><small>Include this ability’s modeled effect in damage calculations.</small></span></label>
+            {#if editorEffect.kind === 'vexArmor'}<label class="field compact"><span>FURY STACKS (%)</span><input type="number" min="0" max={editorEffect.subsumed ? 137.5 : 275} step="0.1" bind:value={editorEffect.stacks} onchange={() => { saveCurrentWarframeBuild(); result = null; }}/></label>{/if}
+          {:else}<p class="fineprint">This ability is recorded, but has no modeled weapon damage effect.</p>{/if}
+        </div>
+        <footer><span>Changes are saved with this Warframe loadout.</span><button class="riven-editor-done" onclick={() => abilityEditorSlot = null}>Done</button></footer>
+      </dialog>
+    </div>
+  {/if}
   {#if rivenEditorOpen}
     <div class="riven-editor-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) rivenEditorOpen = false; }}>
       <dialog open class="riven-editor" aria-modal="true" aria-label="Edit Riven stats" onkeydown={(event) => { if (event.key === 'Escape') rivenEditorOpen = false; }}>
@@ -1777,7 +1803,6 @@
   main{width:100%;max-width:none;margin:0;padding:0 12px}.workbench{display:grid;grid-template-columns:220px minmax(0,1fr);gap:17px;align-items:start}.layout{grid-template-columns:1fr;min-width:0}.layout.sim-layout{grid-template-columns:1fr}.right-column{grid-template-columns:1fr 1fr;align-items:start}.loadout-rail{position:sticky;top:14px;display:grid;gap:6px;padding:12px;background:var(--ed-panel);border:1px solid var(--app-line-soft);border-radius:5px}.rail-heading{display:flex;justify-content:space-between;align-items:center;padding:2px 3px 7px}.rail-heading>span{font-size:8px;color:#9da4a0;border:1px solid #363b3d;padding:4px 6px;border-radius:3px}.rail-item{width:100%;display:grid;grid-template-columns:35px minmax(0,1fr) 12px;gap:8px;align-items:center;text-align:left;background:var(--app-control);border:1px solid var(--app-line-soft);border-radius:3px;padding:7px;color:#e5e9e5;cursor:pointer}.rail-item:hover,.rail-item.rail-active{border-color:var(--app-focus);background:color-mix(in srgb, var(--app-accent) 8%, var(--app-bg))}.rail-icon{width:32px;height:32px;display:grid;place-items:center;border:1px solid #2c3949;color:#779de2;font-size:17px}.rail-icon.frame-icon{color:#f06bd4;border-color:#60365e}.rail-item b{display:block;font-size:9px;letter-spacing:.8px}.rail-item small{display:block;margin-top:3px;color:#a9b0ad;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rail-item i{font-style:normal;color:#a6b0ab}.rail-divider{height:1px;background:var(--app-line-soft);margin:5px 0}.rail-simulate{display:flex;align-items:center;gap:8px;width:100%;padding:10px 8px;background:var(--app-accent);border:0;border-radius:3px;color:#171a0d;font-size:9px;font-weight:850;letter-spacing:.6px;text-align:left;cursor:pointer}.rail-simulate span{font-size:16px}.rail-simulate i{margin-left:auto;font-style:normal;font-size:14px}.weapon-select-row{display:flex;gap:8px;align-items:center;min-width:0;margin:6px 0}.weapon-select-row>span{font-size:9px;letter-spacing:.8px;color:#a8afac;font-weight:800}.frame-rank-row label{display:flex;align-items:center;gap:4px;color:#9ea6a2;font-size:8px;letter-spacing:.5px;white-space:nowrap}.frame-rank-row input{width:42px;padding:5px;background:var(--app-control);border:1px solid #414749;color:#f0f2ed;border-radius:3px;font-size:10px}.frame-rank-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:8px 0}.frame-rank-row>b{margin-left:auto;color:#aeb5b1;font-size:9px;letter-spacing:.7px}.frame-rank-row strong,.frame-capacity>b{color:var(--app-accent)}.frame-capacity{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--app-line-soft);border-bottom:1px solid var(--app-line-soft)}.frame-capacity>span{font-size:9px;letter-spacing:.8px;color:#a6abaa;font-weight:800}.frame-capacity>b{margin-left:auto;font-size:12px}.frame-capacity>small{flex:0 0 100%;font-size:9px;color:#949b97}.ability-config{display:grid;gap:8px}.include-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:11px 0 14px}.include-grid label{display:flex;gap:6px;align-items:center;color:#c1c6c3;font-size:10px}.include-grid input{accent-color:var(--app-accent)}.right-column{display:grid;gap:17px;min-width:0}.build-column{display:grid;gap:17px;min-width:0}
   .mechanic-field{margin:-3px 0 15px}.mechanic-field small{color:#a6abaa;font-size:10px;margin-top:-3px}.proc-readout{font-size:11px;color:var(--app-accent);margin-top:5px}.crit-comparison{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--ui-divider);border-bottom:1px solid var(--ui-divider);margin:7px 0 10px}.crit-comparison>div{padding:10px 9px}.crit-comparison>div+div{border-left:1px solid var(--ui-divider)}.crit-comparison span{display:block;color:var(--app-muted);font-size:9px;font-weight:750;letter-spacing:.8px}.crit-comparison b{display:flex;align-items:baseline;gap:6px;color:var(--app-accent);font-size:30px;line-height:1.2}.crit-comparison small{color:var(--app-muted);font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
   .build-column{display:grid;gap:17px;min-width:0}.subsection-heading{display:flex;justify-content:space-between;gap:8px;margin:17px 0 8px;color:#a8afac;font-size:9px;letter-spacing:.8px}.subsection-heading small{font-size:9px;letter-spacing:0;font-weight:500;color:#989f9c}.shard-slots,.arcane-slots{display:grid;gap:6px}.shard-row,.arcane-row{display:flex;gap:7px;align-items:center;min-width:0}.shard-row>select,.arcane-row>select{flex:1;min-width:0;padding:7px;background:var(--app-control);border:1px solid var(--app-line);color:#eff1ed;border-radius:3px;font-size:10px}.shard-tau{display:flex;align-items:center;gap:4px;color:#b8bfbb;font-size:9px;white-space:nowrap}.shard-tau input,.buff-active input{accent-color:var(--app-accent)}.bond-toggle{margin-top:12px}.extra-buffs{display:grid;gap:6px}.extra-buff-row{display:flex;align-items:center;gap:5px;min-width:0}.extra-buff-row input,.extra-buff-row select{min-width:0;padding:7px 6px;background:var(--app-control);border:1px solid var(--app-line);color:#eff1ed;border-radius:3px;font-size:9px}.extra-buff-row input:first-child{flex:1.3}.extra-buff-row select{flex:1}.extra-buff-row input[type=number]{width:60px;flex:0 0 60px}.buff-active{display:flex;align-items:center;gap:3px;color:#adb4b0;font-size:9px;white-space:nowrap}.add-buff{border:1px solid var(--app-line);background:color-mix(in srgb, var(--app-accent) 10%, var(--app-bg));color:var(--app-accent);border-radius:3px;padding:6px 8px;font-size:9px;cursor:pointer}
-  .passive-card{padding:9px 11px;background:var(--app-control);border:1px solid var(--app-line-soft);border-left:2px solid #779de2;border-radius:3px;margin:0 0 10px}.passive-card>span{font-size:8px;font-weight:800;letter-spacing:.8px;color:#aab2b8}.passive-card p{margin:5px 0 0;color:#e0e4e0;font-size:11px;line-height:1.5}.passive-card small{display:block;margin-top:5px;color:#9da5a1;font-size:9px;line-height:1.4}
 
   @media(max-width:850px){main{padding:0 20px}.layout{grid-template-columns:1fr}.status{font-size:0}.status .pulse{font-size:initial}}
   @media(max-width:650px){.shard-row,.arcane-row{flex-wrap:wrap}.extra-buff-row{flex-wrap:wrap}.extra-buff-row input:first-child{min-width:40%}}
@@ -1965,16 +1990,24 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel{align-self:stretch;padding:11px;border:1px solid var(--app-line-soft);background:linear-gradient(180deg,#0d151e,#0a0f15);border-radius:var(--app-radius)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel .subsection-heading{margin:2px 0 12px}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel .frame-abilities-heading{margin:14px 0 7px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile{display:grid;grid-template-rows:54px auto auto;gap:4px;min-width:0;padding:6px;border:1px solid var(--app-line-soft);background:linear-gradient(145deg,#101923,#0a1016);text-align:center}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-icon{position:relative;display:grid;place-items:center;width:54px;height:54px;margin:auto;border:1px solid color-mix(in srgb,var(--app-line) 70%,transparent);background:radial-gradient(circle,color-mix(in srgb,var(--app-accent) 9%,#111923),#080d13 72%)}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-icon img{width:50px;height:50px;object-fit:contain;image-rendering:auto}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-icon>span{position:absolute;top:2px;left:3px;color:var(--app-muted);font-size:8px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile>b{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;align-self:center;min-height:20px;color:var(--app-text);font-size:9px;line-height:1.1}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile>select{width:100%;height:23px;min-width:0;padding:2px 17px 2px 5px;font-size:8px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-active,:global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-note,:global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-stack{display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;color:var(--app-muted);font-size:8px;line-height:1.2}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-stack input{width:42px;padding:3px;background:var(--app-control);border:1px solid var(--app-line);color:var(--app-text);font-size:8px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-active input{accent-color:var(--app-accent)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:8px}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile{position:relative;z-index:1;display:grid;place-items:center;aspect-ratio:1/1;min-width:0;padding:3px;border:1px solid var(--app-line-soft);border-radius:2px;background:linear-gradient(145deg,#101923,#0a1016);color:var(--app-text);cursor:pointer}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:hover,:global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:focus-visible{z-index:20;border-color:var(--app-focus);outline:none;box-shadow:0 0 0 1px color-mix(in srgb,var(--app-focus) 28%,transparent)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-icon{position:relative;display:grid;place-items:center;width:100%;height:100%;overflow:hidden;background:radial-gradient(circle,color-mix(in srgb,var(--app-accent) 9%,#111923),#080d13 72%)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-icon img{width:100%;height:100%;object-fit:contain;image-rendering:auto}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-icon>small{position:absolute;top:1px;left:2px;color:#dce7f1;font-size:7px;text-shadow:0 1px 3px #000}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .passive-ability-icon{color:#d5c7ff;font-size:22px;text-shadow:0 0 10px #8f6dff}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-infused{position:absolute;right:2px;top:2px;padding:1px 3px;background:var(--app-accent);color:#07111a;font-size:7px;font-style:normal;font-weight:800}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tooltip{position:absolute;z-index:30;left:50%;bottom:calc(100% + 7px);display:grid;gap:5px;width:min(220px,70vw);padding:9px 10px;transform:translateX(-50%);visibility:hidden;opacity:0;pointer-events:none;text-align:left;background:#0a1119;border:1px solid var(--app-focus);border-radius:3px;box-shadow:0 10px 28px #000d;transition:opacity .12s ease}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:first-child .frame-ability-tooltip{left:0;transform:none}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:last-child .frame-ability-tooltip{left:auto;right:0;transform:none}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:hover .frame-ability-tooltip,:global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:focus-visible .frame-ability-tooltip{visibility:visible;opacity:1}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tooltip>b{color:var(--app-accent);font-size:10px}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tooltip>span,:global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tooltip>small{color:#c1c9d0;font-size:9px;line-height:1.4}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-summary{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px;padding:12px;background:var(--app-control);border:1px solid var(--app-line-soft)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-summary img{width:54px;height:54px;object-fit:contain;flex:0 0 auto}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-summary p{margin:0;color:#dce4ea;font-size:11px;line-height:1.5}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-toggle{margin:14px 0}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-slots{display:grid;gap:10px;min-width:0}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-card{min-width:0;padding:9px;border:1px solid color-mix(in srgb,var(--app-line) 75%,transparent);background:linear-gradient(145deg,#0e1720,#0a1016)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-mod{display:flex;flex-direction:column;gap:5px;margin:0}
