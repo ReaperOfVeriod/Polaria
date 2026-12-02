@@ -1189,7 +1189,7 @@
       context.font = originalStyle.font;
       const longest = Math.max(0, ...Array.from(select.options)
         .map(option => context.measureText(option.textContent?.trim() ?? '').width));
-      return Math.ceil(longest + (Number.parseFloat(originalStyle.paddingLeft) || 0) + 32);
+      return Math.ceil(longest + (Number.parseFloat(originalStyle.paddingLeft) || 0) + 44);
     })();
     const matchedMenuWidth = () => Math.min(
       warframeSelectControl
