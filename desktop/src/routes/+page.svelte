@@ -143,13 +143,17 @@
   let masteryRank = $state(0);
   let catalyst = $state(true);
   let warframeMods = $state<ModChoice[]>([]);
-  let warframeBuilds = $state<Record<string, { slots: Slot[]; exilus: Slot; aura: Slot; abilities: ActiveAbility[] }>>({});
+  let warframeBuilds = $state<Record<string, { slots: Slot[]; exilus: Slot; aura: Slot; aura2?: Slot; abilities: ActiveAbility[] }>>({});
   let warframeSlots = $state<Slot[]>(Array.from({ length: 8 }, () => ({ mod: '', rank: 0, polarity: '' })));
   let warframeExilus = $state<Slot>({ mod: '', rank: 0, polarity: '' });
   let warframeRank = $state(30);
   let warframeForma = $state(0);
   let auraSlot = $state<Slot>({ mod: '', rank: 0, polarity: '' });
-  let aura = $derived(auraSlot.mod === 'Steel Charge' ? 'steelCharge' : auraSlot.mod === 'Ready Steel' ? 'readySteel' : auraSlot.mod === 'Corrosive Projection' ? 'corrosiveProjection' : 'none');
+  let auraSlot2 = $state<Slot>({ mod: '', rank: 0, polarity: '' });
+  const jadeHasSecondAura = $derived(warframe.toLowerCase().replace(/ (prime|umbra)$/i, '') === 'jade');
+  const equippedAuraSlots = $derived(jadeHasSecondAura ? [auraSlot, auraSlot2] : [auraSlot]);
+  const activeAuraName = $derived(equippedAuraSlots.find(slot => slot.mod)?.mod ?? '');
+  let aura = $derived(activeAuraName === 'Steel Charge' ? 'steelCharge' : activeAuraName === 'Ready Steel' ? 'readySteel' : activeAuraName === 'Corrosive Projection' ? 'corrosiveProjection' : 'none');
   let activeAbilities = $state<ActiveAbility[]>(Array.from({ length: 4 }, () => ({ kind: 'none', active: false, subsumed: false, stacks: 275 })));
   let abilityEditorSlot = $state<number | null>(null);
   let activeWarframeAugments = $state<Record<string, boolean>>({});
@@ -160,7 +164,7 @@
   let includeArcanes = $state(true);
   let includeCompanionEffects = $state(true);
   let growingPowerActive = $state(false);
-  let abilityStrength = $derived(100 + (includeFrameMods ? warframeSlots.reduce((sum, slot) => sum + frameModStat(slot, 'Ability Strength'), 0) + frameModStat(warframeExilus, 'Ability Strength') : 0) + (includeAuras && auraSlot.mod === 'Growing Power' && growingPowerActive ? auraPercent('Ability Strength') : 0));
+  let abilityStrength = $derived(100 + (includeFrameMods ? warframeSlots.reduce((sum, slot) => sum + frameModStat(slot, 'Ability Strength'), 0) + frameModStat(warframeExilus, 'Ability Strength') : 0) + (includeAuras && equippedAuraSlots.some(slot => slot.mod === 'Growing Power') && growingPowerActive ? auraPercent(equippedAuraSlots.find(slot => slot.mod === 'Growing Power')!, 'Ability Strength') : 0));
   const focusSchools = ['Madurai', 'Vazarin', 'Naramon', 'Zenurik', 'Unairu'];
   const damageStatusTypes = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Corrosive', 'Gas', 'Magnetic', 'Radiation', 'Viral', 'Void'];
   const shardColors = [
@@ -273,9 +277,9 @@
   const auraMods = $derived(warframeMods.filter(m => m.kind === 'AURA'));
   const exilusMods = $derived(warframeMods.filter(m => m.kind === 'WARFRAME' && m.isUtility && compatibleWithWarframe(m)));
   const framePickerMods = $derived([...normalFrameMods, ...exilusMods, ...auraMods].filter((mod, index, catalog) => catalog.findIndex(item => item.name === mod.name) === index && (!search || mod.name.toLowerCase().includes(search.toLowerCase()))).sort((a, b) => a.name.localeCompare(b.name)));
-  const availableFrameMods = $derived(framePickerMods.filter(mod => !warframeSlots.some(slot => slot.mod === mod.name) && warframeExilus.mod !== mod.name && auraSlot.mod !== mod.name));
+  const availableFrameMods = $derived(framePickerMods.filter(mod => !warframeSlots.some(slot => slot.mod === mod.name) && warframeExilus.mod !== mod.name && auraSlot.mod !== mod.name && auraSlot2.mod !== mod.name));
   const weaponAugments = $derived([...warframeSlots, warframeExilus].map(slot => ({ slot, element: augmentElement(slot.mod) })).filter(item => item.element));
-  const warframeCapacity = $derived(30 + Number(warframeRank) + auraCapacityBonus(auraSlot, auraMods));
+  const warframeCapacity = $derived(30 + Number(warframeRank) + equippedAuraSlots.reduce((sum, slot) => sum + auraCapacityBonus(slot, auraMods), 0));
   const warframeDrain = $derived(warframeSlots.reduce((sum, slot) => sum + frameSlotDrain(slot, normalFrameMods), 0) + frameSlotDrain(warframeExilus, exilusMods));
   const capacity = $derived((Number(weaponRank) + Number(masteryRank)) * (catalyst ? 2 : 1));
   const weaponExilusDrain = $derived.by(() => {
@@ -298,7 +302,8 @@
   const loadoutBonuses = $derived.by(() => {
     const bonuses: { source: string; kind: string; value: number; element?: string; chance?: number }[] = [];
     const melee = weaponProfile?.isMelee ?? false;
-    if (includeAuras && auraSlot.mod === 'Steel Charge' && melee) bonuses.push({ source: 'Steel Charge', kind: 'damagePct', value: auraPercent('Melee Damage') });
+    const steelChargeAura = equippedAuraSlots.find(slot => slot.mod === 'Steel Charge');
+    if (includeAuras && steelChargeAura && melee) bonuses.push({ source: 'Steel Charge', kind: 'damagePct', value: auraPercent(steelChargeAura, 'Melee Damage') });
     if (includeAbilities && includeFrameMods) for (const slot of [...warframeSlots, warframeExilus]) {
       const element = augmentElement(slot.mod);
       if (element && activeWarframeAugments[slot.mod]) bonuses.push({ source: `${slot.mod} (active augment)`, kind: 'elementalPct', element, value: frameModStat(slot, `${element} Damage`) * abilityStrength / 100 });
@@ -365,13 +370,12 @@
     }
     return bonuses;
   });
-  const initialComboPoints = $derived(
-    includeAuras ? auraComboPoints() : 0,
-  );
+  const initialComboPoints = $derived(includeAuras ? equippedAuraSlots.reduce((sum, slot) => sum + auraComboPoints(slot), 0) : 0);
   const effectiveComboMultiplier = $derived(
     Math.max(Number(heavyComboMultiplier), Math.min(12, Math.floor(initialComboPoints / 20) + 1)),
   );
-  const enemyArmorReductionPct = $derived(includeAuras && auraSlot.mod === 'Corrosive Projection' ? Math.abs(auraPercent('Armor')) : 0);
+  const corrosiveProjectionAura = $derived(equippedAuraSlots.find(slot => slot.mod === 'Corrosive Projection'));
+  const enemyArmorReductionPct = $derived(includeAuras && corrosiveProjectionAura ? Math.abs(auraPercent(corrosiveProjectionAura, 'Armor')) : 0);
   const totalStats = $derived(result?.case?.weaponStats?.[0] ?? null);
   const firstHit = $derived(result?.simulation?.runs?.[0]?.firstHitDamage ?? 0);
   const firstHitStatusDamage = $derived(result?.simulation?.runs?.[0]?.firstHitStatusDamage ?? 0);
@@ -672,17 +676,17 @@
     const equipped = warframe.toLowerCase().replace(/ (prime|umbra)$/i, '');
     return !compatibility || compatibility === 'warframe' || compatibility === equipped;
   }
-  function auraPercent(term: string) {
-    const mod = auraMods.find(item => item.name === auraSlot.mod);
-    const text = mod?.rankStats?.[Math.min(auraSlot.rank, (mod.rankStats?.length ?? 1) - 1)] ?? [];
+  function auraPercent(slot: Slot, term: string) {
+    const mod = auraMods.find(item => item.name === slot.mod);
+    const text = mod?.rankStats?.[Math.min(slot.rank, (mod.rankStats?.length ?? 1) - 1)] ?? [];
     const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const match = text.map(line => line.match(new RegExp(`([+-]?[0-9.]+)%[^\\n]*${escaped}`, 'i'))).find(Boolean);
     return match ? Number(match[1]) : 0;
   }
-  function auraComboPoints() {
-    const mod = auraMods.find(item => item.name === auraSlot.mod);
-    const text = mod?.rankStats?.[Math.min(auraSlot.rank, (mod.rankStats?.length ?? 1) - 1)]?.join(' ') ?? '';
-    if (auraSlot.mod !== 'Ready Steel') return 0;
+  function auraComboPoints(slot: Slot) {
+    const mod = auraMods.find(item => item.name === slot.mod);
+    const text = mod?.rankStats?.[Math.min(slot.rank, (mod.rankStats?.length ?? 1) - 1)]?.join(' ') ?? '';
+    if (slot.mod !== 'Ready Steel') return 0;
     return Number(text.match(/([0-9]+)\s+Initial Combo/i)?.[1] ?? 0);
   }
   function frameSlotDrain(slot: Slot, catalog: ModChoice[]) {
@@ -701,7 +705,7 @@
     return slot.polarity && mod.polarity && slot.polarity === mod.polarity ? value * 2 : value;
   }
   function setWarframeMod(index: number, name: string) {
-    if (name && (warframeSlots.some((slot, slotIndex) => slotIndex !== index && slot.mod === name) || warframeExilus.mod === name || auraSlot.mod === name)) return;
+    if (name && (warframeSlots.some((slot, slotIndex) => slotIndex !== index && slot.mod === name) || warframeExilus.mod === name || auraSlot.mod === name || auraSlot2.mod === name)) return;
     const mod = normalFrameMods.find(item => item.name === name);
     if (name && !mod) return;
     warframeSlots[index] = { ...warframeSlots[index], mod: name, rank: mod?.maxRank ?? 0 };
@@ -709,45 +713,63 @@
     result = null;
   }
   function setExilusMod(name: string) {
-    if (name && (warframeSlots.some(slot => slot.mod === name) || auraSlot.mod === name)) return;
+    if (name && (warframeSlots.some(slot => slot.mod === name) || auraSlot.mod === name || auraSlot2.mod === name)) return;
     const mod = exilusMods.find(item => item.name === name);
     if (name && !mod) return;
     warframeExilus = { ...warframeExilus, mod: name, rank: mod?.maxRank ?? 0 };
     saveCurrentWarframeBuild();
     result = null;
   }
-  function setAuraMod(name: string) {
-    if (name && (warframeSlots.some(slot => slot.mod === name) || warframeExilus.mod === name)) return;
+  function setAuraMod(name: string, index = 0) {
+    if (index === 1 && !jadeHasSecondAura) return;
+    const otherAura = index === 0 ? auraSlot2 : auraSlot;
+    if (name && (warframeSlots.some(slot => slot.mod === name) || warframeExilus.mod === name || otherAura.mod === name)) return;
     const mod = auraMods.find(item => item.name === name);
     if (name && !mod) return;
-    auraSlot = { ...auraSlot, mod: name, rank: mod?.maxRank ?? 0 };
+    const updated = { ...(index === 0 ? auraSlot : auraSlot2), mod: name, rank: mod?.maxRank ?? 0 };
+    if (index === 0) auraSlot = updated; else auraSlot2 = updated;
+    saveCurrentWarframeBuild();
+    result = null;
+  }
+  function setAuraPolarity(index: number, polarity: string) {
+    if (index === 0) auraSlot = { ...auraSlot, polarity };
+    else auraSlot2 = { ...auraSlot2, polarity };
+    saveCurrentWarframeBuild();
+    result = null;
+  }
+  function setAuraRank(index: number, value: number) {
+    const slot = index === 0 ? auraSlot : auraSlot2;
+    const mod = auraMods.find(item => item.name === slot.mod);
+    const updated = { ...slot, rank: Math.max(0, Math.min(mod?.maxRank ?? 0, Number(value) || 0)) };
+    if (index === 0) auraSlot = updated; else auraSlot2 = updated;
     saveCurrentWarframeBuild();
     result = null;
   }
   function isFrameModEquipped(name: string) {
-    return warframeSlots.some(slot => slot.mod === name) || warframeExilus.mod === name || auraSlot.mod === name;
+    return warframeSlots.some(slot => slot.mod === name) || warframeExilus.mod === name || auraSlot.mod === name || auraSlot2.mod === name;
   }
   function equipFrameMod(name: string) {
     if (isFrameModEquipped(name)) return;
     const mod = framePickerMods.find(item => item.name === name);
     if (!mod) return;
-    if (mod.kind === 'AURA') { setAuraMod(name); return; }
+    if (mod.kind === 'AURA') { setAuraMod(name, jadeHasSecondAura && !auraSlot.mod ? 0 : jadeHasSecondAura && !auraSlot2.mod ? 1 : 0); return; }
     if (mod.isUtility) { setExilusMod(name); return; }
     const index = warframeSlots.findIndex(slot => !slot.mod);
     if (index >= 0) setWarframeMod(index, name);
   }
-  function dropFrameMod(event: DragEvent, slot: 'aura' | 'exilus' | number) {
+  function dropFrameMod(event: DragEvent, slot: 'aura' | 'aura2' | 'exilus' | number) {
     allowModDrop(event);
     const name = droppedModName(event);
     if (name === draggedModName || framePickerMods.some(mod => mod.name === name)) {
       if (slot === 'aura') setAuraMod(name);
+      else if (slot === 'aura2') setAuraMod(name, 1);
       else if (slot === 'exilus') setExilusMod(name);
       else setWarframeMod(slot, name);
     }
     draggedModName = '';
   }
   function saveCurrentWarframeBuild() {
-    warframeBuilds = { ...warframeBuilds, [warframe]: { slots: warframeSlots.map(slot => ({ ...slot })), exilus: { ...warframeExilus }, aura: { ...auraSlot }, abilities: activeAbilities.map(effect => ({ ...effect })) } };
+    warframeBuilds = { ...warframeBuilds, [warframe]: { slots: warframeSlots.map(slot => ({ ...slot })), exilus: { ...warframeExilus }, aura: { ...auraSlot }, aura2: { ...auraSlot2 }, abilities: activeAbilities.map(effect => ({ ...effect })) } };
   }
   function changeWarframe(name: string) {
     saveCurrentWarframeBuild();
@@ -757,6 +779,7 @@
     warframeSlots = saved?.slots.map(slot => ({ ...slot })) ?? Array.from({ length: 8 }, () => ({ mod: '', rank: 0, polarity: '' }));
     warframeExilus = saved ? { ...saved.exilus } : { mod: '', rank: 0, polarity: '' };
     auraSlot = saved ? { ...saved.aura } : { mod: '', rank: 0, polarity: '' };
+    auraSlot2 = saved?.aura2 ? { ...saved.aura2 } : { mod: '', rank: 0, polarity: '' };
     activeAbilities = saved?.abilities.map(effect => ({ ...effect })) ?? createAbilitySlots(name);
     result = null;
   }
@@ -958,7 +981,7 @@
       weaponExilusBuilds, weaponExilusAdapters, weaponArcaneConfigs,
       incarnonConfigs, adversaryWeaponConfigs, slamCharges, heavyComboMultiplier,
       warframe, warframeBuilds, warframeSlots, warframeExilus, warframeRank, warframeForma,
-      auraSlot, activeAbilities, activeWarframeAugments, companion, focusSchool, parazon,
+      auraSlot, auraSlot2, activeAbilities, activeWarframeAugments, companion, focusSchool, parazon,
       shards, frameArcanes, enemy, level, steelPath,
       targetPrimed, hitZone, critMode, simulationSeconds, headMultiplier, slots, rivenBuilds,
       weaponRank, masteryRank, catalyst, includeFrameMods, includeAbilities, includeAuras,
@@ -991,7 +1014,7 @@
       slamCharges = build.slamCharges; heavyComboMultiplier = build.heavyComboMultiplier;
       warframe = build.warframe; warframeBuilds = build.warframeBuilds; warframeSlots = build.warframeSlots;
       warframeExilus = build.warframeExilus; warframeRank = build.warframeRank; warframeForma = build.warframeForma;
-      auraSlot = build.auraSlot; activeAbilities = build.activeAbilities; activeWarframeAugments = build.activeWarframeAugments;
+      auraSlot = build.auraSlot; auraSlot2 = build.auraSlot2 ?? build.warframeBuilds?.[build.warframe]?.aura2 ?? { mod: '', rank: 0, polarity: '' }; activeAbilities = build.activeAbilities; activeWarframeAugments = build.activeWarframeAugments;
       companion = build.companion; focusSchool = build.focusSchool; parazon = build.parazon;
       shards = normalizeShards(build.shards); frameArcanes = build.frameArcanes;
       enemy = build.enemy; level = build.level; steelPath = build.steelPath;
@@ -1028,7 +1051,7 @@
           enemyArmorReductionPct: Number(enemyArmorReductionPct),
           loadoutContext: {
       warframe, warframeRank, warframeForma, warframeCapacity, warframeDrain,
-      warframeMods: [...warframeSlots, warframeExilus, auraSlot], abilityStrength, activeAbilities, activeWarframeAugments, targetPrimed, incarnonConfig: currentIncarnonConfig,
+      warframeMods: [...warframeSlots, warframeExilus, ...equippedAuraSlots], abilityStrength, activeAbilities, activeWarframeAugments, targetPrimed, incarnonConfig: currentIncarnonConfig,
       weapons: loadoutWeapons, selectedWeaponSlot, companion, focusSchool, parazon, adversaryWeapon: currentAdversaryWeaponConfig,
             aura, shards, frameArcanes, riven: currentRiven,
             includeFrameMods, includeAbilities, includeAuras, includeShards, includeArcanes, includeCompanionEffects,
@@ -1518,11 +1541,34 @@
       <div class="frame-editor-scroll">
       <label class="field"><span>WARFRAME</span><select use:themedSelect value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select></label>
       <div class="frame-rank-row"><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label><button type="button" class="incarnon-edit-button" onclick={() => shardEditorOpen = true}>ARCHON SHARDS</button><button type="button" class="incarnon-edit-button" onclick={() => frameArcaneEditorOpen = true}>WARFRAME ARCANES</button></div>
-      <div class="frame-loadout-layout">
+      {#snippet auraSlotCard(index: number)}
+        {@const slot = index === 0 ? auraSlot : auraSlot2}
+        {@const equippedAuraMod = auraMods.find(mod => mod.name === slot.mod)}
+        <div class="frame-special-card">
+          <div class="subsection-heading"><b>AURA</b><small>One slot</small></div>
+          <div class="frame-special-mod" role="group" aria-label={`${jadeHasSecondAura ? `Aura ${index + 1}` : 'Aura'} mod slot; drop an Aura mod here`} ondragover={allowModDrop} ondrop={(event) => dropFrameMod(event, index === 0 ? 'aura' : 'aura2')}>
+            {#if equippedAuraMod}<ModCard mod={equippedAuraMod} rank={slot.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => setAuraMod('', index)}/>
+            {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty Aura slot</b><small>Drop an Aura mod here</small></div>{/if}
+            <div class="slot-options"><select use:themedSelect aria-label={`${jadeHasSecondAura ? `Aura ${index + 1}` : 'Aura'} polarity`} value={slot.polarity} onchange={(event) => setAuraPolarity(index, event.currentTarget.value)}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if equippedAuraMod}<label class="rank-control">RANK <input aria-label="Aura mod rank" type="number" min="0" max={equippedAuraMod.maxRank} value={slot.rank} onchange={(event) => setAuraRank(index, Number(event.currentTarget.value))}/></label>{/if}</div>
+          </div>
+          {#if slot.mod === 'Growing Power'}<label class="steel-toggle"><input type="checkbox" bind:checked={growingPowerActive} onchange={() => result = null}/><span class="switch"></span><span><b>Growing Power active</b><small>Enable after a weapon status effect.</small></span><span class="tag">CONDITIONAL</span></label>{/if}
+        </div>
+      {/snippet}
+      {#snippet exilusSlotCard()}
+        <div class="frame-special-card">
+          <div class="subsection-heading"><b>EXILUS</b><small>Utility mods</small></div>
+          <div class="frame-special-mod" role="group" aria-label="Warframe Exilus mod slot; drop an Exilus mod here" ondragover={allowModDrop} ondrop={(event) => dropFrameMod(event, 'exilus')}>
+            {#if warframeExilus.mod}{@const frameExilusMod = exilusMods.find(mod => mod.name === warframeExilus.mod)}{#if frameExilusMod}<ModCard mod={frameExilusMod} rank={warframeExilus.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => setExilusMod('')}/>{/if}
+            {:else}<div class="slot-dropzone"><img class="exilus-slot-icon" src="/mod-assets/ExilusIcon.png" alt=""/><b>Empty Exilus slot</b><small>Drop an Exilus mod here</small></div>{/if}
+            <div class="slot-options"><select use:themedSelect aria-label="Exilus polarity" bind:value={warframeExilus.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if warframeExilus.mod}<label class="rank-control">RANK <input aria-label="Warframe Exilus rank" type="number" min="0" max={exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0} value={warframeExilus.rank} onchange={(event) => { warframeExilus.rank = Math.max(0, Math.min(exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0, Number(event.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
+          </div>
+        </div>
+      {/snippet}
+      <div class="frame-loadout-layout" class:jade-frame-layout={jadeHasSecondAura}>
         <aside class="frame-stats-panel">
           <div class="subsection-heading"><b>WARFRAME STATS</b><small>{warframe}</small></div>
           <div class="weapon-stat-row"><span>Ability strength</span><b>{abilityStrength}%</b></div>
-          <div class="weapon-stat-row"><span>Installed mods</span><b>{warframeSlots.filter(slot => slot.mod).length + Number(Boolean(warframeExilus.mod)) + Number(Boolean(auraSlot.mod))} / 10</b></div>
+          <div class="weapon-stat-row"><span>Installed mods</span><b>{warframeSlots.filter(slot => slot.mod).length + Number(Boolean(warframeExilus.mod)) + Number(Boolean(auraSlot.mod)) + Number(jadeHasSecondAura && Boolean(auraSlot2.mod))} / {jadeHasSecondAura ? 11 : 10}</b></div>
           <div class="weapon-stat-row"><span>Forma applied</span><b>{warframeForma}</b></div>
           <div class="frame-ability-grid">
             <div class="frame-ability-tile passive-tile" role="img" tabindex="0" aria-label={`Warframe passive: ${currentPassive}`}>
@@ -1542,6 +1588,13 @@
           </div>
         </aside>
         <div class="frame-main-mods">
+          {#if jadeHasSecondAura}
+            <div class="jade-special-slots" aria-label="Jade special mod slots">
+              {@render auraSlotCard(0)}
+              {@render exilusSlotCard()}
+              {@render auraSlotCard(1)}
+            </div>
+          {/if}
           <div class="slots weapon-slots-grid frame-slots-grid">
             {#each warframeSlots as slot, i}
               <div class="slot-row" role="group" aria-label={`Warframe mod slot ${i + 1}; drop a mod here`} ondragover={allowModDrop} ondrop={(event) => dropFrameMod(event, i)}>
@@ -1556,25 +1609,7 @@
             {/each}
           </div>
         </div>
-        <aside class="frame-special-slots">
-          <div class="frame-special-card">
-            <div class="subsection-heading"><b>AURA</b><small>One slot</small></div>
-            <div class="frame-special-mod" role="group" aria-label="Aura mod slot; drop an Aura mod here" ondragover={allowModDrop} ondrop={(event) => dropFrameMod(event, 'aura')}>
-              {#if auraSlot.mod}{@const auraMod = auraMods.find(mod => mod.name === auraSlot.mod)}{#if auraMod}<ModCard mod={auraMod} rank={auraSlot.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => setAuraMod('')}/>{/if}
-              {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty Aura slot</b><small>Drop an Aura mod here</small></div>{/if}
-              <div class="slot-options"><select use:themedSelect aria-label="Aura polarity" bind:value={auraSlot.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if auraSlot.mod}<label class="rank-control">RANK <input aria-label="Aura mod rank" type="number" min="0" max={auraMods.find(m => m.name === auraSlot.mod)?.maxRank ?? 0} value={auraSlot.rank} onchange={(e) => { auraSlot = { ...auraSlot, rank: Math.max(0, Math.min(auraMods.find(m => m.name === auraSlot.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)) }; saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
-            </div>
-            {#if auraSlot.mod === 'Growing Power'}<label class="steel-toggle"><input type="checkbox" bind:checked={growingPowerActive} onchange={() => result = null}/><span class="switch"></span><span><b>Growing Power active</b><small>Enable after a weapon status effect.</small></span><span class="tag">CONDITIONAL</span></label>{/if}
-          </div>
-          <div class="frame-special-card">
-            <div class="subsection-heading"><b>EXILUS</b><small>Utility mods</small></div>
-            <div class="frame-special-mod" role="group" aria-label="Warframe Exilus mod slot; drop an Exilus mod here" ondragover={allowModDrop} ondrop={(event) => dropFrameMod(event, 'exilus')}>
-              {#if warframeExilus.mod}{@const frameExilusMod = exilusMods.find(mod => mod.name === warframeExilus.mod)}{#if frameExilusMod}<ModCard mod={frameExilusMod} rank={warframeExilus.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => setExilusMod('')}/>{/if}
-              {:else}<div class="slot-dropzone"><img class="exilus-slot-icon" src="/mod-assets/ExilusIcon.png" alt=""/><b>Empty Exilus slot</b><small>Drop an Exilus mod here</small></div>{/if}
-              <div class="slot-options"><select use:themedSelect aria-label="Exilus polarity" bind:value={warframeExilus.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if warframeExilus.mod}<label class="rank-control">RANK <input aria-label="Warframe Exilus rank" type="number" min="0" max={exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0} value={warframeExilus.rank} onchange={(e) => { warframeExilus.rank = Math.max(0, Math.min(exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
-            </div>
-          </div>
-        </aside>
+        {#if !jadeHasSecondAura}<aside class="frame-special-slots">{@render auraSlotCard(0)}{@render exilusSlotCard()}</aside>{/if}
       </div>
       <div class="ability-config">
         {#each weaponAugments as augment}
@@ -2079,6 +2114,8 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas) .squad-panel{display:flex;height:100%;min-height:0;flex-direction:column;overflow:hidden}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-editor-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-color:var(--app-line) transparent;scrollbar-width:thin}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-loadout-layout{display:grid;grid-template-columns:minmax(245px,1.15fr) minmax(520px,3fr) minmax(225px,.8fr);gap:12px;align-items:start}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-loadout-layout.jade-frame-layout{grid-template-columns:minmax(245px,1.15fr) minmax(0,3.8fr)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .jade-special-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px;min-width:0}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel{align-self:stretch;display:flex;height:100%;min-height:100%;flex-direction:column;box-sizing:border-box;padding:11px;border:1px solid var(--app-line-soft);background:linear-gradient(180deg,#0d151e,#0a0f15);border-radius:var(--app-radius)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel .subsection-heading{margin:2px 0 12px}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:auto;padding-top:14px}
@@ -2100,6 +2137,7 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-summary p{margin:0;color:#dce4ea;font-size:11px;line-height:1.5}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-toggle{margin:14px 0}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-slots{display:grid;gap:10px;min-width:0}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .jade-special-slots .frame-special-card{min-width:0;padding:9px;border:1px solid color-mix(in srgb,var(--app-line) 75%,transparent);background:linear-gradient(145deg,#0e1720,#0a1016)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-card{min-width:0;padding:9px;border:1px solid color-mix(in srgb,var(--app-line) 75%,transparent);background:linear-gradient(145deg,#0e1720,#0a1016)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-mod{display:flex;flex-direction:column;gap:5px;margin:0}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-mod > :global(.mod-card-host.equipped){width:100%}
@@ -2113,6 +2151,7 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas) :global(.mod-library-grid .mod-card-face){top:13px;width:190px;height:102px}
   @media(max-width:1280px){
     :global(.scale-viewport.scale-active > main.scaled-canvas) .weapon-slot-layout{grid-template-columns:minmax(245px,1.15fr) minmax(520px,3fr) minmax(225px,.8fr)}
+    :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-loadout-layout.jade-frame-layout{grid-template-columns:minmax(225px,1fr) minmax(0,3fr)}
     :global(.scale-viewport.scale-active > main.scaled-canvas) .weapon-stats-panel{grid-column:auto;display:flex;flex-direction:column;grid-template-columns:none}
     :global(.scale-viewport.scale-active > main.scaled-canvas) .weapon-stats-scroll{width:auto}
   }
