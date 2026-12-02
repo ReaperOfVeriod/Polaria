@@ -1181,7 +1181,7 @@
     const hasPolarityIcons = Array.from(select.options).some(option => Boolean(polarityIcon(option.value)));
     const longestOptionLength = Math.max(0, ...Array.from(select.options, option => option.textContent?.trim().length ?? 0));
     const matchedMenuWidth = () => Math.min(
-      Math.max(originalWidth, Math.min(360, longestOptionLength * 6.2 + 28)),
+      Math.max(originalWidth, shardColorControl ? 150 : 0, Math.min(360, longestOptionLength * 6.2 + 28)),
       window.innerWidth - 16,
     );
     const addPolarityIcon = (target: HTMLElement, value: string) => {
