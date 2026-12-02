@@ -92,41 +92,41 @@ fn valence_for_case(element: Option<&str>, bonus_pct: f64) -> (Option<&str>, f64
 #[tauri::command]
 fn initial_data(state: State<'_, AppState>) -> Result<InitialData, String> {
     let db = &state.database_path;
-    let weapons = native_warframe_sim::data::list_weapon_names_db(db)?;
-    let enemies = native_warframe_sim::data::list_enemy_names_db(db)?;
+    let weapons = polaria_engine::data::list_weapon_names_db(db)?;
+    let enemies = polaria_engine::data::list_enemy_names_db(db)?;
     Ok(InitialData {
         weapons,
-        primary_weapons: native_warframe_sim::data::list_weapon_names_for_slot_db(db, 1)?,
-        secondary_weapons: native_warframe_sim::data::list_weapon_names_for_slot_db(db, 0)?,
-        melee_weapons: native_warframe_sim::data::list_weapon_names_for_slot_db(db, 5)?,
+        primary_weapons: polaria_engine::data::list_weapon_names_for_slot_db(db, 1)?,
+        secondary_weapons: polaria_engine::data::list_weapon_names_for_slot_db(db, 0)?,
+        melee_weapons: polaria_engine::data::list_weapon_names_for_slot_db(db, 5)?,
         enemies,
-        warframes: native_warframe_sim::data::list_warframe_names_db(db)?,
-        warframe_abilities: native_warframe_sim::data::list_warframe_abilities_db(db)?,
-        companions: native_warframe_sim::data::list_companion_names_db(db)?,
-        indexed_records: native_warframe_sim::database::status(&state.database_path)?.entity_count,
+        warframes: polaria_engine::data::list_warframe_names_db(db)?,
+        warframe_abilities: polaria_engine::data::list_warframe_abilities_db(db)?,
+        companions: polaria_engine::data::list_companion_names_db(db)?,
+        indexed_records: polaria_engine::database::status(&state.database_path)?.entity_count,
     })
 }
 
 #[tauri::command]
 fn saved_loadouts(
     state: State<'_, AppState>,
-) -> Result<Vec<native_warframe_sim::database::SavedBuildSummary>, String> {
-    native_warframe_sim::database::list_saved_builds(&state.database_path)
+) -> Result<Vec<polaria_engine::database::SavedBuildSummary>, String> {
+    polaria_engine::database::list_saved_builds(&state.database_path)
 }
 
 #[tauri::command]
 fn save_loadout(state: State<'_, AppState>, name: String, loadout: Value) -> Result<(), String> {
-    native_warframe_sim::database::save_build(&state.database_path, &name, &loadout)
+    polaria_engine::database::save_build(&state.database_path, &name, &loadout)
 }
 
 #[tauri::command]
 fn load_loadout(state: State<'_, AppState>, name: String) -> Result<Value, String> {
-    native_warframe_sim::database::load_build(&state.database_path, &name)
+    polaria_engine::database::load_build(&state.database_path, &name)
 }
 
 #[tauri::command]
 fn delete_loadout(state: State<'_, AppState>, name: String) -> Result<bool, String> {
-    native_warframe_sim::database::delete_build(&state.database_path, &name)
+    polaria_engine::database::delete_build(&state.database_path, &name)
 }
 
 #[tauri::command]
@@ -134,13 +134,13 @@ fn search_game_data(
     query: String,
     category: Option<String>,
     state: State<'_, AppState>,
-) -> Result<Vec<native_warframe_sim::database::SearchHit>, String> {
-    native_warframe_sim::database::search(&state.database_path, &query, category.as_deref(), 30)
+) -> Result<Vec<polaria_engine::database::SearchHit>, String> {
+    polaria_engine::database::search(&state.database_path, &query, category.as_deref(), 30)
 }
 
 #[tauri::command]
 fn riven_stat_options(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
-    native_warframe_sim::database::riven_stats(&state.database_path)
+    polaria_engine::database::riven_stats(&state.database_path)
 }
 
 fn to_mod_choices(mods: Vec<Value>) -> Vec<ModChoice> {
@@ -177,24 +177,24 @@ fn to_mod_choices(mods: Vec<Value>) -> Vec<ModChoice> {
 
 #[tauri::command]
 fn mods_for_weapon(weapon: String, state: State<'_, AppState>) -> Result<Vec<ModChoice>, String> {
-    let mods = native_warframe_sim::data::list_mods_for_weapon_db(&state.database_path, &weapon)?;
+    let mods = polaria_engine::data::list_mods_for_weapon_db(&state.database_path, &weapon)?;
     Ok(to_mod_choices(mods))
 }
 
 #[tauri::command]
 fn weapon_arcane_options(slot: String, state: State<'_, AppState>) -> Result<Vec<Value>, String> {
-    native_warframe_sim::database::weapon_arcane_options(&state.database_path, &slot)
+    polaria_engine::database::weapon_arcane_options(&state.database_path, &slot)
 }
 
 #[tauri::command]
 fn mods_for_warframe(state: State<'_, AppState>) -> Result<Vec<ModChoice>, String> {
-    let mods = native_warframe_sim::data::list_mods_for_warframe_db(&state.database_path)?;
+    let mods = polaria_engine::data::list_mods_for_warframe_db(&state.database_path)?;
     Ok(to_mod_choices(mods))
 }
 
 #[tauri::command]
 fn weapon_profile(weapon: String, state: State<'_, AppState>) -> Result<Value, String> {
-    native_warframe_sim::data::weapon_attack_profile_db(&state.database_path, &weapon)
+    polaria_engine::data::weapon_attack_profile_db(&state.database_path, &weapon)
 }
 
 #[tauri::command]
@@ -203,7 +203,7 @@ fn build_result(request: BuildRequest, state: State<'_, AppState>) -> Result<Val
         return Err("Enemy level must be between 1 and 999".into());
     }
     let profile =
-        native_warframe_sim::data::weapon_attack_profile_db(&state.database_path, &request.weapon)?;
+        polaria_engine::data::weapon_attack_profile_db(&state.database_path, &request.weapon)?;
     let selected_incarnon_mode =
         profile["attackModes"]
             .as_array()
@@ -231,7 +231,7 @@ fn build_result(request: BuildRequest, state: State<'_, AppState>) -> Result<Val
         request.valence_element.as_deref(),
         request.valence_bonus_pct,
     );
-    let mut case = native_warframe_sim::data::make_weapon_case_for_attack_with_valence_db(
+    let mut case = polaria_engine::data::make_weapon_case_for_attack_with_valence_db(
         &state.database_path,
         &request.weapon,
         &request.enemy,
@@ -289,7 +289,7 @@ fn build_result(request: BuildRequest, state: State<'_, AppState>) -> Result<Val
     case["generateDebugLog"] = json!(true);
     case["simulationParams"]["maxTime"] = json!(request.simulation_seconds.clamp(0.1, 60.0));
     let simulation =
-        native_warframe_sim::simulate_batch(&case, request.samples.clamp(1, 100), 20261130)?;
+        polaria_engine::simulate_batch(&case, request.samples.clamp(1, 100), 20261130)?;
     Ok(json!({ "case": case, "simulation": simulation }))
 }
 
@@ -596,8 +596,12 @@ pub fn run() {
             };
             let app_data = app.path().app_data_dir()?;
             std::fs::create_dir_all(&app_data)?;
-            let database_path = app_data.join("warframe-damage-lab.sqlite3");
-            native_warframe_sim::database::sync_index(&data_root, &database_path)
+            let database_path = app_data.join("polaria.sqlite3");
+            let legacy_database_path = app_data.join("warframe-damage-lab.sqlite3");
+            if !database_path.exists() && legacy_database_path.exists() {
+                std::fs::rename(&legacy_database_path, &database_path)?;
+            }
+            polaria_engine::database::sync_index(&data_root, &database_path)
                 .map_err(std::io::Error::other)?;
             app.manage(AppState { database_path });
             Ok(())

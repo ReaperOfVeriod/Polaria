@@ -8,8 +8,10 @@ The global search covers normalized weapons, mods, Warframes and abilities, comp
 
 ## Where it lives
 
-- Desktop app: Tauri's OS-specific application data directory, as `warframe-damage-lab.sqlite3`.
+- Desktop app: Tauri's OS-specific application data directory, as `polaria.sqlite3` (migrated from the former `warframe-damage-lab.sqlite3` filename on first launch after the rename).
 - CLI index: `rust-engine/data/local-index.sqlite3` by default. This generated file is ignored by Git and can be rebuilt from the checked-in snapshots.
+
+The Tauri application identifier remains `com.reaper.warframedamagelab` so existing OS-specific user data stays in the same directory. New desktop installs use the Polaria product name and database filename.
 
 On app startup the indexer compares the source-manifest hashes and its own indexer version. It rebuilds the searchable tables only when either changes. The Arcane classification fix increments that version so an existing local database is refreshed on next startup. User-specific app data is kept outside the repository; the CLI database is a reproducible local convenience.
 

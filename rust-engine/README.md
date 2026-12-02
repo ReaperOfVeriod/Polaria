@@ -1,4 +1,4 @@
-# Native Warframe simulation engine (MVP)
+# Polaria simulation engine
 
 Independent Rust implementation. It consumes normalized Public Export data, prepares weapon cases with a supported subset of ranked mods, and runs a deliberately incomplete event simulation. It has no dependency on a website calculator runtime.
 

@@ -873,11 +873,11 @@
   }
 </script>
 
-<svelte:head><title>Warframe Damage Lab</title><meta name="description" content="Local Warframe weapon build simulator" /></svelte:head>
+<svelte:head><title>Polaria</title><meta name="description" content="Local Warframe weapon build simulator" /></svelte:head>
 
 <main>
   <header class="topbar">
-    <div class="brand"><div class="mark">W</div><div><h1>Warframe Damage Lab</h1></div></div>
+    <div class="brand"><div class="mark">P</div><div><h1>Polaria</h1></div></div>
     <div class="catalog-search">
       <div class="catalog-search-row"><input aria-label="Search all game data" type="search" value={catalogQuery} oninput={(event) => updateCatalogSearch(event.currentTarget.value)} placeholder="Search weapons, mods, frames, abilities…"/><select aria-label="Filter catalog category" value={catalogCategory} onchange={(event) => setCatalogCategory(event.currentTarget.value)}><option value="">All</option>{#each [['weapon','Weapons'],['mod','Mods'],['warframe','Warframes'],['ability','Abilities'],['enemy','Enemies'],['companion','Companions'],['companion_item','Companion items'],['arcane','Arcanes'],['focus_upgrade','Focus'],['incarnon','Incarnons'],['incarnon_perk','Evolution perks']] as [value,label]}<option {value}>{label}</option>{/each}</select></div>
       {#if catalogQuery.trim().length >= 2}<div class="catalog-results" role="listbox" aria-label="Catalog search results">

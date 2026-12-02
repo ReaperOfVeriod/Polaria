@@ -73,7 +73,7 @@ fn sha256(data: &[u8]) -> String {
 
 fn read_http(url: &str) -> Result<Vec<u8>, String> {
     let mut response = ureq::get(url)
-        .header("User-Agent", "native-warframe-sim/0.1")
+        .header("User-Agent", "polaria/0.1")
         .call()
         .map_err(|error| format!("GET {url}: {error}"))?;
     response

@@ -1,5 +1,5 @@
 [package]
-name = "native-warframe-sim"
+name = "polaria-engine"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
@@ -15,5 +15,5 @@ roxmltree = "0.21"
 rusqlite = { version = "0.43", features = ["bundled"] }
 
 [[bin]]
-name = "native-warframe-sim"
+name = "polaria"
 path = "src/main.rs"

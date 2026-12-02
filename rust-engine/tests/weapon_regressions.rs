@@ -1,4 +1,4 @@
-use native_warframe_sim::{data, database, simulate_batch};
+use polaria_engine::{data, database, simulate_batch};
 use serde_json::Value;
 use std::{path::Path, path::PathBuf, sync::OnceLock};
 
@@ -7,7 +7,7 @@ fn indexed_db() -> &'static Path {
     DB.get_or_init(|| {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let path = std::env::temp_dir().join(format!(
-            "warframe-damage-lab-regressions-{}.sqlite3",
+            "polaria-regressions-{}.sqlite3",
             std::process::id()
         ));
         database::sync_index(&root, &path).expect("index the pinned local game-data snapshot");

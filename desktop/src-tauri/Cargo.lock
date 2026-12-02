@@ -2139,19 +2139,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "native-warframe-sim"
-version = "0.1.0"
-dependencies = [
- "lzma-rs",
- "roxmltree",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "ureq",
-]
-
-[[package]]
 name = "ndk"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2611,6 +2598,31 @@ dependencies = [
  "fdeflate",
  "flate2",
  "miniz_oxide 0.8.9",
+]
+
+[[package]]
+name = "polaria-desktop"
+version = "0.1.0"
+dependencies = [
+ "polaria-engine",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-opener",
+]
+
+[[package]]
+name = "polaria-engine"
+version = "0.1.0"
+dependencies = [
+ "lzma-rs",
+ "roxmltree",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "ureq",
 ]
 
 [[package]]
@@ -4201,18 +4213,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec4cdd0dd910afe868b7ef477227d8d538b46b3075031afee8a9f2acb0a2ed0b"
 dependencies = [
  "try-lock",
-]
-
-[[package]]
-name = "warframe-damage-lab"
-version = "0.1.0"
-dependencies = [
- "native-warframe-sim",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-opener",
 ]
 
 [[package]]

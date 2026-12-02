@@ -1,4 +1,4 @@
-# Warframe Damage Lab desktop app
+# Polaria desktop app
 
 ## Run in development
 

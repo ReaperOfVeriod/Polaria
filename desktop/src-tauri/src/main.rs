@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    warframe_damage_lab_lib::run()
+    polaria_lib::run()
 }

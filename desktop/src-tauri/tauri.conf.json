@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Warframe Damage Lab",
+  "productName": "Polaria",
   "version": "0.1.0",
   "identifier": "com.reaper.warframedamagelab",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Warframe Damage Lab",
+        "title": "Polaria",
         "width": 1180,
         "height": 900,
         "minWidth": 720,

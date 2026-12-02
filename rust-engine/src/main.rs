@@ -884,7 +884,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         } else {
             None
         },
-        model: "native-warframe-sim-mvp-0.1",
+        model: "polaria-mvp-0.1",
         limitations: vec![
             "models weapon damage quantization, current base armor reduction, per-type armored-health minimum damage, Toxin shield bypass, and the faction modifiers listed in docs/DAMAGE_MODEL.md; enemy-specific exceptions and hit-zone profiles are not modeled",
             "models Arca Titron's guaranteed Electricity proc and its direct-target ticks; proc chaining to nearby enemies, multi-target radial falloff/coverage, other forced procs, stacking interactions, armor stripping, and buff/conditional semantics remain unsupported",
@@ -909,7 +909,7 @@ pub fn simulate_batch(input: &Value, count: usize, base_seed: u64) -> Result<Val
         0.0
     };
     serde_json::to_value(Batch {
-        model: "native-warframe-sim-mvp-0.1",
+        model: "polaria-mvp-0.1",
         runs,
         mean_dps: mean,
         sample_std_dev_dps: variance.sqrt(),
@@ -977,7 +977,7 @@ fn main() {
         },
         "list-mods" => {
             if args.len() < 3 {
-                eprintln!("Usage: native-warframe-sim list-mods <weapon-name>");
+                eprintln!("Usage: polaria list-mods <weapon-name>");
                 process::exit(2)
             }
             match data::list_mods_for_weapon(&root, &args[2]) {
@@ -994,7 +994,7 @@ fn main() {
         }
         "list-attacks" => {
             if args.len() < 3 {
-                eprintln!("Usage: native-warframe-sim list-attacks <weapon-name>");
+                eprintln!("Usage: polaria list-attacks <weapon-name>");
                 process::exit(2)
             }
             match data::weapon_attack_profile(&root, &args[2]) {
@@ -1032,7 +1032,7 @@ fn main() {
         "make-case" => {
             if args.len() < 3 {
                 eprintln!(
-                    "Usage: native-warframe-sim make-case <weapon-name> --enemy NAME --level N [--attack MODE] [--valence-type TYPE --valence-bonus 25-60] [--slam-charges 0-5] [--combo-multiplier 1-12] [--mod NAME=RANK ...] [--steel-path] [--seconds N] [--output FILE]"
+                    "Usage: polaria make-case <weapon-name> --enemy NAME --level N [--attack MODE] [--valence-type TYPE --valence-bonus 25-60] [--slam-charges 0-5] [--combo-multiplier 1-12] [--mod NAME=RANK ...] [--steel-path] [--seconds N] [--output FILE]"
                 );
                 process::exit(2)
             }
@@ -1132,7 +1132,7 @@ fn parse_arg<T: std::str::FromStr>(value: &str, key: &str) -> T {
 }
 fn usage() {
     eprintln!(
-        "Usage:\n  native-warframe-sim update-data\n  native-warframe-sim normalize-cached\n  native-warframe-sim list-weapons\n  native-warframe-sim list-mods <weapon-name>\n  native-warframe-sim list-attacks <weapon-name>\n  native-warframe-sim db-index [output-path]\n  native-warframe-sim db-search <terms...>\n  native-warframe-sim make-case <weapon-name> [--attack MODE] [options]\n  native-warframe-sim <case-or-input.json> [sample-count] [base-seed] [output.json]"
+        "Usage:\n  polaria update-data\n  polaria normalize-cached\n  polaria list-weapons\n  polaria list-mods <weapon-name>\n  polaria list-attacks <weapon-name>\n  polaria db-index [output-path]\n  polaria db-search <terms...>\n  polaria make-case <weapon-name> [--attack MODE] [options]\n  polaria <case-or-input.json> [sample-count] [base-seed] [output.json]"
     );
 }
 fn run_simulation(args: &[String]) {
@@ -1177,7 +1177,7 @@ fn run_simulation(args: &[String]) {
         0.0
     };
     let batch = Batch {
-        model: "native-warframe-sim-mvp-0.1",
+        model: "polaria-mvp-0.1",
         runs,
         mean_dps: mean,
         sample_std_dev_dps: variance.sqrt(),
