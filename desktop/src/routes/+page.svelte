@@ -53,6 +53,7 @@
   let activeScreen = $state('simulation');
   let interfaceScale = $state(1);
   const interfaceCanvas = { width: 1920, height: 1012, minScale: 0.6, maxScale: 1.25 };
+  let interfaceCanvasHeight = $state(interfaceCanvas.height);
   const isScaledAppScreen = $derived(['simulation', 'primary', 'secondary', 'melee', 'warframe', 'companion', 'focus', 'parazon', 'loadouts'].includes(activeScreen));
   let railCollapsed = $state(true);
   let loadoutWeapons = $state<Record<WeaponSlot, string>>({ primary: 'Braton', secondary: 'Pyrana', melee: 'Arca Titron' });
@@ -197,6 +198,7 @@
   function updateInterfaceScale() {
     const fitScale = Math.min(window.innerWidth / interfaceCanvas.width, window.innerHeight / interfaceCanvas.height);
     interfaceScale = Math.max(interfaceCanvas.minScale, Math.min(interfaceCanvas.maxScale, fitScale));
+    interfaceCanvasHeight = Math.max(interfaceCanvas.height, window.innerHeight / interfaceScale);
   }
 
   onMount(() => {
@@ -1263,7 +1265,7 @@
 <svelte:head><title>Polaria</title><meta name="description" content="Local Warframe weapon build simulator" /></svelte:head>
 
 <div class="scale-viewport" class:scale-active={isScaledAppScreen}>
-<main class:scaled-canvas={isScaledAppScreen} style={isScaledAppScreen ? `--canvas-height:${interfaceCanvas.height}px;zoom:${interfaceScale};width:${interfaceCanvas.width}px;min-height:${interfaceCanvas.height}px` : ''}>
+<main class:scaled-canvas={isScaledAppScreen} style={isScaledAppScreen ? `--canvas-height:${interfaceCanvasHeight}px;zoom:${interfaceScale};width:${interfaceCanvas.width}px;min-height:${interfaceCanvasHeight}px` : ''}>
   <header class="topbar">
     <div class="brand"><div class="mark">P</div><div><h1>Polaria</h1></div></div>
     {#if ['primary', 'secondary', 'melee'].includes(activeScreen)}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / {selectedWeaponSlot.toUpperCase()}</div><h2>Weapon & mods</h2></div>
