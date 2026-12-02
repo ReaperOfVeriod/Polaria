@@ -1453,8 +1453,7 @@
     <section class="panel squad-panel">
       <div class="frame-editor-scroll">
       <label class="field"><span>WARFRAME</span><select use:themedSelect value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select></label>
-      <div class="frame-rank-row"><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label><b>ABILITY STRENGTH <strong>{abilityStrength}%</strong></b></div>
-      <div class="frame-capacity"><span>MOD CAPACITY</span><b>{warframeDrain} / {warframeCapacity}</b><small>Aura mod polarity changes available capacity. Slot polarity cost is shown as a preview.</small></div>
+      <div class="frame-rank-row"><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label></div>
       <div class="frame-loadout-layout">
         <aside class="frame-stats-panel">
           <div class="subsection-heading"><b>WARFRAME STATS</b><small>{warframe}</small></div>
