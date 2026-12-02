@@ -174,45 +174,45 @@
     { value: 'topaz', label: 'Topaz' },
     { value: 'emerald', label: 'Emerald' },
   ];
-  const shardPowerups: Record<string, { value: string; label: string }[]> = {
+  const shardPowerups: Record<string, { value: string; label: string; normalBonus: string; tauforgedBonus: string }[]> = {
     crimson: [
-      { value: 'crimsonMeleeCrit', label: 'Melee Critical Damage' },
-      { value: 'crimsonPrimaryStatus', label: 'Primary Status Chance' },
-      { value: 'crimsonSecondaryCrit', label: 'Secondary Critical Chance' },
-      { value: 'crimsonStrength', label: 'Ability Strength' },
-      { value: 'crimsonDuration', label: 'Ability Duration' },
+      { value: 'crimsonMeleeCrit', label: 'Melee Critical Damage', normalBonus: '+25%', tauforgedBonus: '+37.5%' },
+      { value: 'crimsonPrimaryStatus', label: 'Primary Status Chance', normalBonus: '+25%', tauforgedBonus: '+37.5%' },
+      { value: 'crimsonSecondaryCrit', label: 'Secondary Critical Chance', normalBonus: '+25%', tauforgedBonus: '+37.5%' },
+      { value: 'crimsonStrength', label: 'Ability Strength', normalBonus: '+10%', tauforgedBonus: '+15%' },
+      { value: 'crimsonDuration', label: 'Ability Duration', normalBonus: '+10%', tauforgedBonus: '+15%' },
     ],
     amber: [
-      { value: 'amberStartingEnergy', label: 'Starting Energy' },
-      { value: 'amberHealthOrb', label: 'Health Orb Effectiveness' },
-      { value: 'amberEnergyOrb', label: 'Energy Orb Effectiveness' },
-      { value: 'amberCastingSpeed', label: 'Casting Speed' },
-      { value: 'amberParkour', label: 'Parkour Velocity' },
+      { value: 'amberStartingEnergy', label: 'Starting Energy', normalBonus: '+30% of max Energy', tauforgedBonus: '+45% of max Energy' },
+      { value: 'amberHealthOrb', label: 'Health Orb Effectiveness', normalBonus: '+100%', tauforgedBonus: '+150%' },
+      { value: 'amberEnergyOrb', label: 'Energy Orb Effectiveness', normalBonus: '+50%', tauforgedBonus: '+75%' },
+      { value: 'amberCastingSpeed', label: 'Casting Speed', normalBonus: '+25%', tauforgedBonus: '+37.5%' },
+      { value: 'amberParkour', label: 'Parkour Velocity', normalBonus: '+15%', tauforgedBonus: '+22.5%' },
     ],
     azure: [
-      { value: 'azureHealth', label: 'Maximum Health' },
-      { value: 'azureShields', label: 'Shield Capacity' },
-      { value: 'azureEnergy', label: 'Maximum Energy' },
-      { value: 'azureArmor', label: 'Armor' },
-      { value: 'azureHealthRegen', label: 'Health Regeneration' },
+      { value: 'azureHealth', label: 'Maximum Health', normalBonus: '+150', tauforgedBonus: '+225' },
+      { value: 'azureShields', label: 'Shield Capacity', normalBonus: '+150', tauforgedBonus: '+225' },
+      { value: 'azureEnergy', label: 'Maximum Energy', normalBonus: '+50', tauforgedBonus: '+75' },
+      { value: 'azureArmor', label: 'Armor', normalBonus: '+150', tauforgedBonus: '+225' },
+      { value: 'azureHealthRegen', label: 'Health Regeneration', normalBonus: '+5/s', tauforgedBonus: '+7.5/s' },
     ],
     violet: [
-      { value: 'violetElectricAbility', label: 'Ability Damage vs. Electricity-affected enemies' },
-      { value: 'violetPrimaryElectric', label: 'Primary Electricity Damage' },
-      { value: 'violetMeleeCrit', label: 'Melee Critical Damage' },
-      { value: 'violetOrbConversion', label: 'Health/Energy Orb conversion' },
+      { value: 'violetElectricAbility', label: 'Ability Damage vs. Electricity-affected enemies', normalBonus: '+10%', tauforgedBonus: '+15%' },
+      { value: 'violetPrimaryElectric', label: 'Primary Electricity Damage', normalBonus: '+30% (+10% per matching shard)', tauforgedBonus: '+45% (+15% per matching shard)' },
+      { value: 'violetMeleeCrit', label: 'Melee Critical Damage', normalBonus: '+25% (+25% over 500 max Energy)', tauforgedBonus: '+37.5% (+37.5% over 500 max Energy)' },
+      { value: 'violetOrbConversion', label: 'Health/Energy Orb conversion', normalBonus: '+20%', tauforgedBonus: '+30%' },
     ],
     topaz: [
-      { value: 'topazBlastHealth', label: 'Maximum Health on Blast kills' },
-      { value: 'topazBlastShields', label: 'Shields on Blast kills' },
-      { value: 'topazHeatCrit', label: 'Secondary Critical Chance on Heat kills' },
-      { value: 'topazRadiationAbility', label: 'Ability Damage vs. Radiation-affected enemies' },
+      { value: 'topazBlastHealth', label: 'Health per Blast kill', normalBonus: '+1 (max +300)', tauforgedBonus: '+2 (max +450)' },
+      { value: 'topazBlastShields', label: 'Shields on Blast Status', normalBonus: '+5', tauforgedBonus: '+7.5' },
+      { value: 'topazHeatCrit', label: 'Secondary Critical Chance per Heat kill', normalBonus: '+1% (max +50%)', tauforgedBonus: '+1.5% (max +75%)' },
+      { value: 'topazRadiationAbility', label: 'Ability Damage vs. Radiation-affected enemies', normalBonus: '+10%', tauforgedBonus: '+15%' },
     ],
     emerald: [
-      { value: 'emeraldToxinDamage', label: 'Toxin Status Effect Damage' },
-      { value: 'emeraldToxinHealing', label: 'Heal when Toxin damages enemies' },
-      { value: 'emeraldCorrosiveAbility', label: 'Ability Damage vs. Corrosion-affected enemies' },
-      { value: 'emeraldCorrosiveStacks', label: 'Maximum Corrosive stacks' },
+      { value: 'emeraldToxinDamage', label: 'Toxin Status Effect Damage', normalBonus: '+30%', tauforgedBonus: '+45%' },
+      { value: 'emeraldToxinHealing', label: 'Health per Toxin Status tick', normalBonus: '+2', tauforgedBonus: '+3' },
+      { value: 'emeraldCorrosiveAbility', label: 'Ability Damage vs. Corrosion-affected enemies', normalBonus: '+10%', tauforgedBonus: '+15%' },
+      { value: 'emeraldCorrosiveStacks', label: 'Maximum Corrosive stacks', normalBonus: '+2', tauforgedBonus: '+3' },
     ],
   };
   function setShardColor(shard: typeof shards[number], color: string) {
@@ -1129,6 +1129,7 @@
       height: originalStyle.height,
       flex: originalStyle.flex,
       minWidth: originalStyle.minWidth,
+      maxWidth: originalStyle.maxWidth,
       padding: originalStyle.padding,
       font: originalStyle.font,
       letterSpacing: originalStyle.letterSpacing,
@@ -1781,12 +1782,12 @@
                   <option value="">Choose color…</option>
                   {#each shardColors as color}<option value={color.value}>{color.label}</option>{/each}
                 </select>
-                <select use:themedSelect aria-label={`Archon shard ${i + 1} upgrade`} bind:value={shard.effect} disabled={!shard.color} onchange={() => result = null}>
+                <select use:themedSelect class="shard-upgrade-control" aria-label={`Archon shard ${i + 1} upgrade`} bind:value={shard.effect} disabled={!shard.color} onchange={() => result = null}>
                   <option value="none">Choose upgrade…</option>
-                  {#each (shardPowerups[shard.color] ?? []) as option}<option value={option.value}>{option.label}</option>{/each}
+                  {#each (shardPowerups[shard.color] ?? []) as option}<option value={option.value}>{option.label} · {shard.tauforged ? option.tauforgedBonus : option.normalBonus}</option>{/each}
                 </select>
                 <label class="shard-tau steel-toggle">
-                  <input type="checkbox" bind:checked={shard.tauforged} disabled={shard.effect === 'none'} onchange={() => result = null}/>
+                  <input type="checkbox" bind:checked={shard.tauforged} disabled={shard.effect === 'none'} onchange={(event) => { result = null; const row = event.currentTarget.closest('.shard-row'); requestAnimationFrame(() => row?.querySelector<HTMLSelectElement>('.shard-upgrade-control')?.dispatchEvent(new Event('change', { bubbles: true }))); }}/>
                   <span class="switch" aria-hidden="true"></span><span><b>Tauforged</b></span>
                 </label>
                 {#if shard.effect === 'violetMeleeCrit'}<label class="shard-energy"><input type="checkbox" bind:checked={shard.violetHighEnergy} onchange={() => result = null}/> Max Energy &gt; 500</label>{/if}
