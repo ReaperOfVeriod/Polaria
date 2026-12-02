@@ -84,7 +84,7 @@
   const isRivenMod = (name: string) => /riven mod$/i.test(name);
   const currentRivenDisplayStats = $derived.by(() => currentRiven.traits.flatMap(trait => {
     const stat = rivenStats.find(item => item.id === trait.statId);
-    if (!stat || !Number.isFinite(Number(trait.value)) || Number(trait.value) === 0) return [];
+    if (!stat || !Number.isFinite(Number(trait.value))) return [];
     const value = Number(Math.abs(Number(trait.value)).toFixed(1)).toString();
     return [`${trait.negative ? '−' : '+'}${value}${stat.valueUnit} ${stat.name}`];
   }));

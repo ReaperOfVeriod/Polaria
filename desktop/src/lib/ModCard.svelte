@@ -152,7 +152,10 @@
   >
     <span class="shelf-art"><img src={mod.imageUrl} alt="" loading="lazy" onerror={(event) => (event.currentTarget as HTMLImageElement).hidden = true}/></span>
     <img class="shelf-tab" src={`/mod-assets/${familyTab}`} alt=""/>
-    <span class="shelf-copy"><span class="shelf-title">{mod.name}</span></span>
+    <span class="shelf-copy">
+      <span class="shelf-title">{mod.name}</span>
+      {#if variant === 'equipped' && isRivenMod && stats.length}<span class="shelf-riven-stats">{#each stats as stat}<span>{stat}</span>{/each}</span>{/if}
+    </span>
     <img class="shelf-backer" src={`/mod-assets/${familyBacker}`} alt=""/>
     <span class="shelf-drain">{drainText}</span>
     {#if polarityFile}<img class="shelf-polarity" src={`/mod-assets/polarities/${polarityFile}.png`} alt=""/>{/if}
@@ -201,6 +204,10 @@
   .equipped .mod-card-face{position:absolute;top:9%;left:0;width:100%;height:auto;aspect-ratio:190 / 102;border-radius:4px;background:#111720;box-shadow:0 2px 6px #0009}
   .library .shelf-copy,.equipped .shelf-copy{z-index:4;top:auto;right:5%;bottom:14%;left:5%;display:block;text-align:center}
   .library .shelf-title,.equipped .shelf-title{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;color:#fff;font-size:10px;line-height:1.05;white-space:normal}
+  .shelf-riven-stats{display:none}
+  .family-riven.equipped .shelf-copy{top:39%;bottom:13%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px}
+  .family-riven.equipped .shelf-title{flex:0 0 auto;font-size:8px;line-height:1}
+  .family-riven.equipped .shelf-riven-stats{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:4;line-clamp:4;color:#fff;font-size:6px;line-height:1.08;text-shadow:0 1px 2px #000;overflow-wrap:anywhere}
   .library .shelf-backer,.equipped .shelf-backer{top:3%;right:2%;width:18%;height:auto}
   .library .shelf-drain,.equipped .shelf-drain{top:6%;right:13%;width:7%;font-size:8px}
   .library .shelf-polarity,.equipped .shelf-polarity{top:5%;right:3%;width:7%;height:auto}
