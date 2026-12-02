@@ -1545,22 +1545,22 @@
         {@const slot = index === 0 ? auraSlot : auraSlot2}
         {@const equippedAuraMod = auraMods.find(mod => mod.name === slot.mod)}
         <div class="frame-special-card">
-          <div class="subsection-heading"><b>AURA</b><small>One slot</small></div>
+          {#if !jadeHasSecondAura}<div class="subsection-heading"><b>AURA</b><small>One slot</small></div>{/if}
           <div class="frame-special-mod" role="group" aria-label={`${jadeHasSecondAura ? `Aura ${index + 1}` : 'Aura'} mod slot; drop an Aura mod here`} ondragover={allowModDrop} ondrop={(event) => dropFrameMod(event, index === 0 ? 'aura' : 'aura2')}>
             {#if equippedAuraMod}<ModCard mod={equippedAuraMod} rank={slot.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => setAuraMod('', index)}/>
             {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty Aura slot</b><small>Drop an Aura mod here</small></div>{/if}
-            <div class="slot-options"><select use:themedSelect aria-label={`${jadeHasSecondAura ? `Aura ${index + 1}` : 'Aura'} polarity`} value={slot.polarity} onchange={(event) => setAuraPolarity(index, event.currentTarget.value)}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if equippedAuraMod}<label class="rank-control">RANK <input aria-label="Aura mod rank" type="number" min="0" max={equippedAuraMod.maxRank} value={slot.rank} onchange={(event) => setAuraRank(index, Number(event.currentTarget.value))}/></label>{/if}</div>
+            <div class="slot-options" class:jade-special-options={jadeHasSecondAura}>{#if jadeHasSecondAura}<b class="jade-special-label">AURA</b>{/if}<select use:themedSelect aria-label={`${jadeHasSecondAura ? `Aura ${index + 1}` : 'Aura'} polarity`} value={slot.polarity} onchange={(event) => setAuraPolarity(index, event.currentTarget.value)}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if equippedAuraMod}<label class="rank-control">RANK <input aria-label="Aura mod rank" type="number" min="0" max={equippedAuraMod.maxRank} value={slot.rank} onchange={(event) => setAuraRank(index, Number(event.currentTarget.value))}/></label>{/if}</div>
           </div>
           {#if slot.mod === 'Growing Power'}<label class="steel-toggle"><input type="checkbox" bind:checked={growingPowerActive} onchange={() => result = null}/><span class="switch"></span><span><b>Growing Power active</b><small>Enable after a weapon status effect.</small></span><span class="tag">CONDITIONAL</span></label>{/if}
         </div>
       {/snippet}
       {#snippet exilusSlotCard()}
         <div class="frame-special-card">
-          <div class="subsection-heading"><b>EXILUS</b><small>Utility mods</small></div>
+          {#if !jadeHasSecondAura}<div class="subsection-heading"><b>EXILUS</b><small>Utility mods</small></div>{/if}
           <div class="frame-special-mod" role="group" aria-label="Warframe Exilus mod slot; drop an Exilus mod here" ondragover={allowModDrop} ondrop={(event) => dropFrameMod(event, 'exilus')}>
             {#if warframeExilus.mod}{@const frameExilusMod = exilusMods.find(mod => mod.name === warframeExilus.mod)}{#if frameExilusMod}<ModCard mod={frameExilusMod} rank={warframeExilus.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => setExilusMod('')}/>{/if}
             {:else}<div class="slot-dropzone"><img class="exilus-slot-icon" src="/mod-assets/ExilusIcon.png" alt=""/><b>Empty Exilus slot</b><small>Drop an Exilus mod here</small></div>{/if}
-            <div class="slot-options"><select use:themedSelect aria-label="Exilus polarity" bind:value={warframeExilus.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if warframeExilus.mod}<label class="rank-control">RANK <input aria-label="Warframe Exilus rank" type="number" min="0" max={exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0} value={warframeExilus.rank} onchange={(event) => { warframeExilus.rank = Math.max(0, Math.min(exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0, Number(event.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
+            <div class="slot-options" class:jade-special-options={jadeHasSecondAura}>{#if jadeHasSecondAura}<b class="jade-special-label">EXILUS</b>{/if}<select use:themedSelect aria-label="Exilus polarity" bind:value={warframeExilus.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if warframeExilus.mod}<label class="rank-control">RANK <input aria-label="Warframe Exilus rank" type="number" min="0" max={exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0} value={warframeExilus.rank} onchange={(event) => { warframeExilus.rank = Math.max(0, Math.min(exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0, Number(event.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
           </div>
         </div>
       {/snippet}
@@ -2022,6 +2022,8 @@
   .frame-slots-grid{width:100%;max-width:958px}
   .jade-special-slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;min-width:0;margin-bottom:10px}
   .jade-special-slots .frame-special-card{min-width:0;padding:5px;background:linear-gradient(145deg,#0e1720,#0a1016);border:1px solid color-mix(in srgb,var(--app-line) 75%,transparent)}
+  .jade-special-options{justify-content:flex-start!important}
+  .jade-special-label{color:var(--app-muted);font-size:8px;letter-spacing:.6px}
   .mod-library{position:relative;inset:auto;width:100%;min-width:0;max-width:100%;margin:18px 0 0;padding:10px;border:1px solid var(--app-line);border-radius:var(--app-radius);overflow:visible}
   .mod-library-grid{display:grid;width:100%;min-width:0;max-width:100%;grid-auto-flow:column;grid-auto-columns:88px;grid-template-rows:repeat(2,164px);height:346px;max-height:346px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x;padding:3px 3px 8px}
   @media(max-width:1280px){.weapon-slot-layout{grid-template-columns:minmax(0,1fr) minmax(220px,.65fr)}.weapon-stats-panel{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:18px}.weapon-stats-panel .subsection-heading,.weapon-stats-damage,.weapon-stats-divider{grid-column:1/-1}.weapon-stats-panel .subsection-heading{margin-bottom:6px}}
