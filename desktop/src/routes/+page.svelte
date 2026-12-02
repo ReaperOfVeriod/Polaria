@@ -2020,6 +2020,8 @@
   .weapon-slots-grid{width:100%;max-width:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;row-gap:12px}
   .weapon-special-slots{grid-template-columns:minmax(0,1fr)}
   .frame-slots-grid{width:100%;max-width:958px}
+  .jade-special-slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;min-width:0;margin-bottom:10px}
+  .jade-special-slots .frame-special-card{min-width:0;padding:5px;background:linear-gradient(145deg,#0e1720,#0a1016);border:1px solid color-mix(in srgb,var(--app-line) 75%,transparent)}
   .mod-library{position:relative;inset:auto;width:100%;min-width:0;max-width:100%;margin:18px 0 0;padding:10px;border:1px solid var(--app-line);border-radius:var(--app-radius);overflow:visible}
   .mod-library-grid{display:grid;width:100%;min-width:0;max-width:100%;grid-auto-flow:column;grid-auto-columns:88px;grid-template-rows:repeat(2,164px);height:346px;max-height:346px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x;padding:3px 3px 8px}
   @media(max-width:1280px){.weapon-slot-layout{grid-template-columns:minmax(0,1fr) minmax(220px,.65fr)}.weapon-stats-panel{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:18px}.weapon-stats-panel .subsection-heading,.weapon-stats-damage,.weapon-stats-divider{grid-column:1/-1}.weapon-stats-panel .subsection-heading{margin-bottom:6px}}
@@ -2115,7 +2117,7 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-editor-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-color:var(--app-line) transparent;scrollbar-width:thin}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-loadout-layout{display:grid;grid-template-columns:minmax(245px,1.15fr) minmax(520px,3fr) minmax(225px,.8fr);gap:12px;align-items:start}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-loadout-layout.jade-frame-layout{grid-template-columns:minmax(245px,1.15fr) minmax(0,3.8fr)}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .jade-special-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px;min-width:0}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .jade-special-slots{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel{align-self:stretch;display:flex;height:100%;min-height:100%;flex-direction:column;box-sizing:border-box;padding:11px;border:1px solid var(--app-line-soft);background:linear-gradient(180deg,#0d151e,#0a0f15);border-radius:var(--app-radius)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel .subsection-heading{margin:2px 0 12px}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:auto;padding-top:14px}
@@ -2137,7 +2139,7 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-summary p{margin:0;color:#dce4ea;font-size:11px;line-height:1.5}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-toggle{margin:14px 0}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-slots{display:grid;gap:10px;min-width:0}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .jade-special-slots .frame-special-card{min-width:0;padding:9px;border:1px solid color-mix(in srgb,var(--app-line) 75%,transparent);background:linear-gradient(145deg,#0e1720,#0a1016)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .jade-special-slots .frame-special-card{min-width:0;padding:5px}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-card{min-width:0;padding:9px;border:1px solid color-mix(in srgb,var(--app-line) 75%,transparent);background:linear-gradient(145deg,#0e1720,#0a1016)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-mod{display:flex;flex-direction:column;gap:5px;margin:0}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-mod > :global(.mod-card-host.equipped){width:100%}
