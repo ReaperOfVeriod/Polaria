@@ -17,12 +17,18 @@
     equipped?: boolean;
     onActivate?: () => void;
     onRemove?: () => void;
+    onEdit?: () => void;
     onDragStart?: (event: DragEvent) => void;
+    onDragEnd?: () => void;
   };
 
-  let { mod, rank, variant, equipped = false, onActivate, onRemove, onDragStart }: Props = $props();
+  let { mod, rank, variant, equipped = false, onActivate, onRemove, onEdit, onDragStart, onDragEnd }: Props = $props();
   let previewOpen = $state(false);
   let previewStyle = $state('');
+  let previewElement: HTMLDivElement | undefined = $state();
+  let closePreviewTimer: ReturnType<typeof setTimeout> | undefined;
+  let suppressActivateUntil = 0;
+  let dragClickTimer: ReturnType<typeof setTimeout> | undefined;
 
   const rarityTier = $derived(({
     COMMON: 'Bronze',
@@ -37,10 +43,10 @@
   const familyTop = $derived(specialFamily ? `${specialFamily}FrameTop.png` : `${rarityTier}FrameTop.png`);
   const familyBottom = $derived(specialFamily ? `${specialFamily}FrameBottom.png` : `${rarityTier}FrameBottom.png`);
   const familySide = $derived(specialFamily ? `${specialFamily}SideLight.png` : `${rarityTier}SideLight.png`);
-  const cornerTier = $derived(specialFamily === 'Amalgam' ? 'Amalgam' : specialFamily === 'Galvanized' ? 'Gold' : rarityTier);
-  const familyCorners = $derived(`${cornerTier}CornerLights.png`);
-  const familyBacker = $derived(`${specialFamily === 'Amalgam' ? 'Silver' : specialFamily === 'Galvanized' ? 'Gold' : rarityTier}TopRightBacker.png`);
-  const familyTab = $derived(`${specialFamily === 'Galvanized' ? 'Gold' : specialFamily === 'Amalgam' ? 'Silver' : rarityTier}LowerTab.png`);
+  const cornerTier = $derived(specialFamily === 'Amalgam' ? 'Amalgam' : rarityTier);
+  const familyCorners = $derived(specialFamily === 'Galvanized' ? 'GalvanizedBottomLight.png' : `${cornerTier}CornerLights.png`);
+  const familyBacker = $derived(`${specialFamily === 'Amalgam' || specialFamily === 'Galvanized' ? 'Silver' : rarityTier}TopRightBacker.png`);
+  const familyTab = $derived(`${specialFamily === 'Galvanized' || specialFamily === 'Amalgam' ? 'Silver' : rarityTier}LowerTab.png`);
   const polarityFile = $derived(({
     AP_ATTACK: 'madurai',
     AP_DEFENSE: 'vazarin',
@@ -57,27 +63,69 @@
   const pips = $derived(Array.from({ length: Math.min(10, Math.max(0, mod.maxRank)) }, (_, index) => index));
 
   function formatStat(value: string) {
-    return value.replace(/<DT_[A-Z0-9_]+_COLOR>/g, '').replace(/\\n/g, ' ').trim();
+    return value.replace(/<DT_[A-Z0-9_]+_COLOR>/g, '').replace(/\\n/g, '\n').replace(/\r\n?/g, '\n').replace(/\. Stacks up to 5x\./g, '.\nStacks up to 5x.').trim();
   }
 
   function focusout(event: FocusEvent) {
     const host = event.currentTarget as HTMLElement | null;
-    if (!host || !event.relatedTarget || !host.contains(event.relatedTarget as Node)) previewOpen = false;
+    if (!host || !event.relatedTarget || !host.contains(event.relatedTarget as Node)) closePreview();
+  }
+
+  function closePreview() {
+    if (closePreviewTimer) clearTimeout(closePreviewTimer);
+    if (previewElement?.matches(':popover-open')) previewElement.hidePopover();
+    closePreviewTimer = setTimeout(() => previewOpen = false, 150);
   }
 
   function showPreview(event: Event) {
+    if (closePreviewTimer) clearTimeout(closePreviewTimer);
     previewOpen = true;
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const panelWidth = 470;
-    const panelHeight = 530;
-    const left = variant === 'library' ? Math.min(Math.max(8, rect.left), window.innerWidth - panelWidth - 8) : Math.min(rect.right + 8, window.innerWidth - panelWidth - 8);
-    const requestedTop = variant === 'library' ? rect.top - panelHeight - 8 : rect.top - 32;
-    const top = Math.min(Math.max(8, requestedTop), window.innerHeight - Math.min(panelHeight, window.innerHeight - 16) - 8);
-    previewStyle = `left:${Math.max(8, left)}px;top:${top}px`;
+    const isGalvanized = specialFamily === 'Galvanized';
+    // Galvanized cards use a wider portrait proportion. Keep their visible
+    // height steady while giving the card canvas more horizontal room.
+    const canvasRatio = isGalvanized ? 2.32 : 2.3;
+    const visibleHeightRatio = canvasRatio * 0.668;
+    // Keep family previews close in apparent size at the same hover position.
+    // Galvanized retains its wider shape, but should not grow much larger than
+    // a regular card.
+    const popupWidth = Math.min(isGalvanized ? 230 : 220, window.innerWidth * 0.3, window.innerHeight * 0.72 / visibleHeightRatio);
+    // Keep the current width and make the portrait canvas taller to match the
+    // in-game preview frame at this UI scale.
+    // The exported background has transparent top/bottom margins; crop those
+    // so the visible frame keeps its in-game 0.71 width-to-height proportion.
+    const cardCanvasHeight = popupWidth * canvasRatio;
+    const popupHeight = cardCanvasHeight * 0.668;
+    const backgroundCanvasHeight = popupWidth * (isGalvanized ? 1.75 : 2);
+    const left = Math.min(Math.max(8, rect.left + (rect.width - popupWidth) / 2), window.innerWidth - popupWidth - 8);
+    const top = Math.min(Math.max(8, rect.top + (rect.height - popupHeight) / 2), window.innerHeight - popupHeight - 8);
+    previewStyle = `left:${left}px;top:${top}px;--popup-width:${popupWidth}px;--popup-height:${popupHeight}px;--card-canvas-height:${cardCanvasHeight}px;--background-canvas-height:${backgroundCanvasHeight}px;--from-scale-x:${rect.width / popupWidth};--from-scale-y:${rect.height / popupHeight}`;
+    requestAnimationFrame(() => {
+      if (previewOpen && previewElement && !previewElement.matches(':popover-open')) previewElement.showPopover();
+    });
   }
 
-  function activate() {
+  function activate(event?: MouseEvent) {
+    if (Date.now() < suppressActivateUntil) {
+      event?.preventDefault();
+      event?.stopPropagation();
+      suppressActivateUntil = 0;
+      if (dragClickTimer) clearTimeout(dragClickTimer);
+      return;
+    }
     if (!equipped) onActivate?.();
+  }
+
+  function startDrag(event: DragEvent) {
+    suppressActivateUntil = Date.now() + 1000;
+    onDragStart?.(event);
+  }
+
+  function finishDrag() {
+    onDragEnd?.();
+    suppressActivateUntil = Date.now() + 250;
+    if (dragClickTimer) clearTimeout(dragClickTimer);
+    dragClickTimer = setTimeout(() => suppressActivateUntil = 0, 275);
   }
 </script>
 
@@ -86,7 +134,7 @@
   role="group"
   aria-label={`${mod.name} mod card`}
   onmouseenter={showPreview}
-  onmouseleave={() => previewOpen = false}
+  onmouseleave={closePreview}
   onfocusin={showPreview}
   onfocusout={focusout}
 >
@@ -96,8 +144,9 @@
     aria-label={`${mod.name}, ${mod.rarity.toLowerCase()}, rank ${rank} of ${mod.maxRank}, ${stats.join(', ')}`}
     aria-disabled={equipped}
     draggable={variant === 'library' && !equipped}
-    ondragstart={(event) => onDragStart?.(event)}
-    onclick={activate}
+    ondragstart={startDrag}
+    ondragend={finishDrag}
+    onclick={(event) => activate(event)}
   >
     {#if variant === 'library'}
       <img class="shelf-background" src={`/mod-assets/${familyBackground}`} alt=""/>
@@ -140,12 +189,16 @@
   {#if onRemove && variant === 'equipped'}
     <button class="mod-card-remove" aria-label={`Remove ${mod.name}`} onclick={onRemove}>×</button>
   {/if}
+  {#if onEdit && variant === 'equipped'}
+    <button class="mod-card-edit" aria-label={`Edit ${mod.name}`} onclick={onEdit}>EDIT</button>
+  {/if}
 
   {#if previewOpen}
-    <div class="expanded-mod-preview" style={previewStyle} aria-hidden="true">
+    <div class="expanded-mod-preview" bind:this={previewElement} popover="manual" style={previewStyle} aria-hidden="true">
       <div class="expanded-card-face">
         <img class="expanded-background" src={`/mod-assets/${familyBackground}`} alt=""/>
         <img class="expanded-art" src={mod.imageUrl} alt="" loading="lazy" onerror={(event) => (event.currentTarget as HTMLImageElement).hidden = true}/>
+        <img class="expanded-shader" src={`/mod-assets/${familyBackground}`} alt=""/>
         <span class="expanded-title">{mod.name}</span>
         <span class="expanded-stats">{#each stats as stat}<span>{stat}</span>{/each}</span>
         <img class="expanded-back" src={`/mod-assets/${familyBacker}`} alt=""/>
@@ -162,7 +215,6 @@
         <span class="expanded-compat">{mod.compatibility}</span>
         <span class="expanded-pips">{#each pips as pip}<img class:active={pip < rank} src={`/mod-assets/RankSlot${pip < rank ? 'Active' : 'Empty'}.png`} alt=""/>{/each}</span>
       </div>
-      <div class="expanded-rank-note"><b>RANK {rank}/{mod.maxRank}</b><span>{stats.join(' · ') || 'No listed stat'}</span></div>
     </div>
   {/if}
 </div>
@@ -171,6 +223,7 @@
   .mod-card-host{--tier:#dfdfdf;--card-w:128px;--card-h:256px;position:relative;display:block;width:100%;min-width:0;overflow:visible}
   .mod-card-host.rarity-common{--tier:#ca9a87}.mod-card-host.rarity-uncommon{--tier:#dfdfdf}.mod-card-host.rarity-rare{--tier:#feebc1}.mod-card-host.rarity-legendary{--tier:#dfdfdf}.mod-card-host.rarity-riven{--tier:#ac83d5}
   .mod-card-host.family-galvanized{--tier:#dfdfdf}.mod-card-host.family-amalgam{--tier:#dfdfdf}
+  .mod-card-host img{-webkit-user-drag:none;user-select:none;pointer-events:none}
   .mod-card-face{position:relative;display:block;width:100%;height:100%;overflow:hidden;padding:0;border:0;background:transparent;color:#fff;text-align:left;cursor:grab}
   .mod-card-face:active{cursor:grabbing}.mod-card-face[aria-disabled="true"]{cursor:default}
   .library{width:88px;height:164px;overflow:visible}
@@ -196,19 +249,68 @@
   .installed-tab{position:absolute;z-index:5;bottom:13%;left:18%;width:64%;height:6%;object-fit:fill}.installed-compat{position:absolute;z-index:6;bottom:14%;left:20%;right:20%;overflow:hidden;color:#fff;font-size:6px;font-weight:800;text-align:center;text-shadow:0 1px 2px #000;white-space:nowrap}
   .installed-pips{position:absolute;z-index:6;bottom:4%;left:20%;right:20%;display:flex;justify-content:center;gap:1px;height:4%}.installed-pips img{width:8%;height:100%;object-fit:contain}.installed-pips img.active{filter:drop-shadow(0 0 2px #41caff)}
   .mod-card-remove{position:absolute;z-index:8;right:-7px;top:-7px;width:20px;height:20px;padding:0;border:1px solid #80909b;border-radius:50%;background:#101820;color:#fff;font-size:14px;line-height:17px;cursor:pointer}.mod-card-remove:hover{background:#8c2734}
-  .expanded-mod-preview{position:fixed;z-index:9999;display:grid;grid-template-columns:256px minmax(170px,1fr);gap:10px;width:max-content;max-width:min(500px,80vw);padding:8px;background:linear-gradient(130deg,#171e26,#090d12);border:1px solid color-mix(in srgb,var(--tier) 70%,#66717a);box-shadow:0 18px 38px #000e;pointer-events:none}
-  .expanded-card-face{position:relative;width:256px;height:512px;overflow:hidden;background:#111720;isolation:isolate;color:#fff}
-  .expanded-background{position:absolute;z-index:0;inset:0;width:100%;height:100%;object-fit:fill}
-  .expanded-art{position:absolute;z-index:1;top:17%;left:3%;width:94%;height:43%;object-fit:cover;filter:brightness(.82) saturate(.82);mask-image:linear-gradient(#000 72%,transparent)}
-  .expanded-title{position:absolute;z-index:1;top:58%;left:9%;right:9%;overflow:hidden;color:var(--tier);font-size:18px;font-weight:650;line-height:1.15;text-align:center;text-shadow:0 2px 4px #000;white-space:nowrap;text-overflow:ellipsis}
-  .expanded-stats{position:absolute;z-index:2;top:63%;left:11%;right:11%;display:grid;gap:3px;max-height:9%;overflow:hidden;color:#f4f3ef;font-size:12px;line-height:1.1;text-align:center;text-shadow:0 2px 4px #000}.expanded-stats span{display:block}
-  .expanded-back{position:absolute;z-index:4;top:13%;right:3%;width:18%;height:5%;object-fit:fill}.expanded-drain{position:absolute;z-index:5;top:13.6%;right:9%;width:6%;color:#fff;font-size:12px;font-weight:800;text-align:center;text-shadow:0 1px 3px #000}.expanded-polarity{position:absolute;z-index:5;top:13.5%;right:3.5%;width:5%;height:4%;object-fit:contain;filter:brightness(0) invert(1)}
-  .expanded-side{position:absolute;z-index:3;top:21%;height:44%;width:6%;object-fit:fill;opacity:.8}.expanded-side.left{left:0}.expanded-side.right{right:0;transform:scaleX(-1)}
-  .expanded-top{position:absolute;z-index:4;top:14%;left:0;width:100%;height:13%;object-fit:fill;pointer-events:none}.expanded-bottom{position:absolute;z-index:4;top:65%;left:0;width:100%;height:25%;object-fit:fill;pointer-events:none}
-  .expanded-corner{position:absolute;z-index:5;top:70%;width:25%;height:10%;object-fit:contain;pointer-events:none}.expanded-corner.left{left:0;transform:scaleX(-1)}.expanded-corner.right{right:0}.expanded-complete-line{position:absolute;z-index:5;top:83%;left:0;width:100%;height:1.5%;object-fit:fill}
-  .expanded-tab{position:absolute;z-index:5;top:72%;left:8%;width:84%;height:6%;object-fit:fill}.expanded-compat{position:absolute;z-index:6;top:73%;left:10%;right:10%;color:#fff;font-size:11px;font-weight:800;text-align:center;text-shadow:0 1px 2px #000;text-transform:uppercase}
-  .expanded-pips{position:absolute;z-index:6;top:82%;left:20%;right:20%;display:flex;justify-content:center;gap:2px;height:2.5%}.expanded-pips img{width:8%;height:100%;object-fit:contain}.expanded-pips img.active{filter:drop-shadow(0 0 2px #41caff)}
-  .expanded-rank-note{display:grid;align-content:start;gap:8px;max-width:210px;padding:12px 8px;color:#e4e9ef}.expanded-rank-note b{font-size:11px;color:var(--tier);letter-spacing:.7px}.expanded-rank-note span{font-size:12px;line-height:1.45}
-  .expanded-mod-preview{max-height:min(540px,80vh);overflow:auto}
-  @media(max-width:900px){.expanded-mod-preview{grid-template-columns:200px minmax(120px,1fr);max-width:75vw}.expanded-card-face{transform:scale(.78);transform-origin:top left;margin-right:-56px;margin-bottom:-112px}}
+  .mod-card-edit{position:absolute;z-index:8;left:-7px;top:-7px;height:20px;padding:0 6px;border:1px solid #80909b;border-radius:10px;background:#101820;color:#dce7ee;font-size:8px;font-weight:800;letter-spacing:.35px;cursor:pointer}.mod-card-edit:hover{border-color:var(--app-focus);color:var(--app-focus)}
+  .expanded-mod-preview{position:fixed;inset:auto;margin:0;z-index:9999;display:block;width:var(--popup-width);height:var(--popup-height);overflow:hidden;padding:0;background:transparent;border:0;filter:drop-shadow(0 8px 12px #000b);pointer-events:none;opacity:0;transform:scale(var(--from-scale-x),var(--from-scale-y));transform-origin:center;transition:opacity .16s ease-out,transform .28s cubic-bezier(.18,.78,.26,1);will-change:transform,opacity}
+  .expanded-mod-preview:popover-open{opacity:1;transform:scale(1)}
+  @starting-style{.expanded-mod-preview:popover-open{opacity:0;transform:scale(var(--from-scale-x),var(--from-scale-y))}}
+  /* Convert the source canvas's 16.6% transparent top margin into the preview
+     box's coordinate space. The face is 2.3× taller than the visible preview. */
+  .expanded-card-face{position:absolute;top:-24.85%;left:0;width:100%;height:var(--card-canvas-height);overflow:hidden;background:transparent;isolation:isolate;color:#fff;container-type:inline-size}
+  .expanded-background{position:absolute;z-index:0;top:2.17%;left:0;width:100%;height:var(--background-canvas-height);object-fit:fill}
+  /* Art aligns to the visible frame aperture, not the transparent card canvas. */
+  .expanded-art{position:absolute;z-index:1;top:calc(16.6% + 5px);left:3%;width:94%;height:44.7%;object-fit:cover;filter:brightness(1) saturate(1);mask-image:linear-gradient(#000 94%,transparent)}
+  /* Repeat the checker Background as the game's light art shader layer. */
+  .expanded-shader{position:absolute;z-index:2;top:2.17%;left:0;width:100%;height:var(--background-canvas-height);object-fit:fill;opacity:.08;mix-blend-mode:multiply;pointer-events:none}
+  .expanded-title{position:absolute;z-index:5;top:61%;left:9%;right:9%;overflow:hidden;color:var(--tier);font-size:clamp(9px,7cqw,18px);font-weight:650;line-height:1.15;text-align:center;text-shadow:0 2px 4px #000;white-space:nowrap;text-overflow:ellipsis}
+  .expanded-stats{position:absolute;z-index:5;top:66%;left:9%;right:9%;display:grid;gap:1px;max-height:12%;overflow:hidden;color:#f4f3ef;font-size:clamp(5px,4cqw,11px);line-height:1.02;text-align:center;text-shadow:0 2px 4px #000}.expanded-stats span{display:block;white-space:pre-line;overflow-wrap:anywhere}
+  /* Galvanized Scope's portrait layout is wider and gives its long effects
+     their own text block between the short art window and footer. */
+  .family-galvanized .expanded-art{top:19%;left:10%;width:80%;height:20%;object-fit:cover}
+  .family-galvanized .expanded-background,.family-galvanized .expanded-shader{filter:brightness(.58) saturate(.55)}
+  .family-galvanized .expanded-title{top:40.5%}
+  .family-galvanized .expanded-stats{top:45.2%;left:8%;right:8%;max-height:22%;font-size:clamp(10px,5.7cqw,16px);line-height:1.1;gap:0}
+  .expanded-back{position:absolute;z-index:4;top:20%;right:3%;width:18%;height:5%;object-fit:fill}.expanded-drain{position:absolute;z-index:5;top:20.6%;right:9%;width:6%;color:#fff;font-size:12px;font-weight:800;text-align:center;text-shadow:0 1px 3px #000}.expanded-polarity{position:absolute;z-index:5;top:20.4%;right:3.5%;width:5%;height:4%;object-fit:contain;filter:brightness(0) invert(1)}
+  .expanded-side{position:absolute;z-index:3;top:31%;height:34%;width:6%;object-fit:fill;opacity:.8}.expanded-side.left{left:0}.expanded-side.right{right:0;transform:scaleX(-1)}
+  .expanded-top{position:absolute;z-index:4;top:14.5%;left:0;width:100%;height:12.5%;object-fit:fill;pointer-events:none}.expanded-bottom{position:absolute;z-index:4;top:62%;left:0;width:100%;height:25%;object-fit:fill;pointer-events:none}
+  /* Galvanized's taller crest and shallow U-border are sized independently. */
+  .family-galvanized .expanded-top{top:17.5%;left:-39%;width:178%;height:auto;object-fit:contain}
+  .family-galvanized .expanded-bottom{top:51.5%;left:-39%;width:178%;height:34.5%;object-fit:fill}
+  .family-galvanized .expanded-side{top:18%;height:49%;width:6%}
+  .expanded-corner{position:absolute;z-index:5;top:70%;width:25%;height:10%;object-fit:contain;pointer-events:none}.expanded-corner.left{left:0;transform:scaleX(-1)}.expanded-corner.right{right:0}.expanded-complete-line{position:absolute;z-index:5;top:77%;left:0;width:100%;height:1.5%;object-fit:fill}
+  .family-galvanized .expanded-corner{top:76%;width:3%;height:1.3%}.family-galvanized .expanded-corner.left{left:4%;transform:none}.family-galvanized .expanded-corner.right{right:4%}
+  .expanded-tab{position:absolute;z-index:5;top:72%;left:8%;width:84%;height:5%;object-fit:fill}.expanded-compat{position:absolute;z-index:6;top:73.2%;left:10%;right:10%;color:#fff;font-size:clamp(5px,6cqw,14px);font-weight:800;text-align:center;text-shadow:0 1px 2px #000;text-transform:uppercase}
+  .expanded-pips{position:absolute;z-index:6;top:79%;left:20%;right:20%;display:flex;justify-content:center;gap:2px;height:2.5%}.expanded-pips img{width:8%;height:100%;object-fit:contain}.expanded-pips img.active{filter:drop-shadow(0 0 2px #41caff)}
+  .family-galvanized .expanded-tab{top:68%;left:8%;width:84%;height:5%}
+  .family-galvanized .expanded-compat{top:69.5%;font-size:clamp(7px,5cqw,13px)}
+  .family-galvanized .expanded-pips{top:76%;left:20%;right:20%;height:2.5%}
+  .expanded-rank-note{display:none}
+  .expanded-mod-preview{overflow:hidden}
+  /* The inventory and installed cards follow the game's wide mod-card shape. */
+  .library{width:190px;height:102px;overflow:visible}
+  .library .mod-card-face{height:102px;border-radius:4px;background:#111720;box-shadow:0 2px 6px #0009}
+  .library .shelf-background{opacity:.9}
+  .library .shelf-art{inset:0;height:auto;background:#111720}
+  .library .shelf-art img{opacity:.56;filter:saturate(.8) brightness(.78)}
+  .library .shelf-copy{top:auto;right:5%;bottom:18%;left:5%;display:block;text-align:center}
+  .library .shelf-title{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;color:#fff;font-size:10px;line-height:1.05;white-space:normal}
+  .library .shelf-stat,.library .shelf-rarity{display:none}
+  .library .shelf-backer{top:3px;right:4px;width:33px;height:18px}
+  .library .shelf-drain{top:6px;right:25px;width:12px;font-size:8px}
+  .library .shelf-polarity{top:5px;right:6px;width:12px;height:12px}
+  .library .shelf-pips{right:18%;bottom:4%;left:18%;height:10%;gap:2px}
+  .equipped{width:100%;height:88px;overflow:visible}
+  .equipped .mod-card-face{height:88px;border-radius:4px;background:#111720}
+  .equipped .installed-background{opacity:.88}
+  .equipped .installed-art{inset:0;background:#111720}
+  .equipped .installed-art img{opacity:.58;filter:brightness(.72) saturate(.8)}
+  .equipped .installed-title{top:29%;left:7%;right:7%;font-size:12px;white-space:normal;line-height:1.08}
+  .equipped .installed-stats{top:53%;left:7%;right:7%;font-size:9px;white-space:normal;line-height:1.05}
+  .equipped .installed-back{top:4%;right:3%;width:21%;height:18%}
+  .equipped .installed-drain{top:6%;right:10%;width:8%;font-size:10px}
+  .equipped .installed-polarity{top:5%;right:3%;width:7%;height:16%}
+  .equipped .installed-side{display:none}
+  .equipped .installed-top{top:0;height:18%}
+  .equipped .installed-bottom{bottom:0;height:18%}
+  .equipped .installed-corner,.equipped .installed-tab,.equipped .installed-compat,.equipped .installed-pips{display:none}
+  @media(prefers-reduced-motion:reduce){.expanded-mod-preview{transition:none}}
 </style>

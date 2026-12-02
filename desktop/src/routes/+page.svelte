@@ -23,17 +23,19 @@
   type InitialData = { weapons: string[]; primaryWeapons: string[]; secondaryWeapons: string[]; meleeWeapons: string[]; enemies: string[]; warframes: string[]; warframeAbilities: Record<string, WarframeAbility[]>; companions: string[]; indexedRecords: number };
   type CatalogHit = { id: string; category: string; name: string; summary: string; source: string; payload: Record<string, any>; score: number };
   type AttackMode = { id: string; label: string; baseDamage: number; radius: number; windUp: number; isSlam: boolean; isHeavyAttack: boolean; isIncarnon?: boolean; isContinuousBeam?: boolean; forcedProcs?: string[]; shotType?: string; isArea?: boolean };
-  type WeaponProfile = { name: string; isMelee: boolean; weaponCategory?: string; weaponClass?: string; weaponUniqueName?: string; attackModes: AttackMode[]; baseDamageTotal?: number; baseDamageByType?: Record<string, number>; adversary?: AdversaryWeaponProfile | null; incarnon?: { adapterName: string; requiresAdapter: boolean; naturalIncarnon: boolean; evolutions: Record<string, string[]>; evolutionOptions: Record<string, EvolutionOption[]>; notes: string[]; sourceUrls: string[]; hasFormModes?: boolean } | null; slamCapacitor?: { maxCharges: number; damageBonusPerCharge: number; rangeBonusPerCharge: number; forcedStatus: string } | null; range?: number; followThrough?: number; comboDuration?: number };
+  type WeaponProfile = { name: string; isMelee: boolean; weaponCategory?: string; weaponClass?: string; weaponUniqueName?: string; attackModes: AttackMode[]; baseDamageTotal?: number; baseDamageByType?: Record<string, number>; criticalChance?: number; criticalMultiplier?: number; statusChance?: number; fireRate?: number; magazineSize?: number; reloadTime?: number; multishot?: number; accuracy?: number; adversary?: AdversaryWeaponProfile | null; incarnon?: { adapterName: string; requiresAdapter: boolean; naturalIncarnon: boolean; evolutions: Record<string, string[]>; evolutionOptions: Record<string, EvolutionOption[]>; notes: string[]; sourceUrls: string[]; hasFormModes?: boolean } | null; slamCapacitor?: { maxCharges: number; damageBonusPerCharge: number; rangeBonusPerCharge: number; forcedStatus: string } | null; range?: number; followThrough?: number; comboDuration?: number };
   type Result = { case: any; simulation: any; critComparison?: { nonCrit: number; critical: number } };
   const polarities = [
-    { key: '', label: 'No polarity' }, { key: 'AP_ATTACK', label: 'Madurai (V)' },
-    { key: 'AP_DEFENSE', label: 'Vazarin (D)' }, { key: 'AP_TACTIC', label: 'Naramon (-)' },
-    { key: 'AP_POWER', label: 'Zenurik (••)' }, { key: 'AP_UNIVERSAL', label: 'Universal' },
+    { key: '', label: 'No polarity' }, { key: 'AP_ATTACK', label: 'Madurai' },
+    { key: 'AP_DEFENSE', label: 'Vazarin' }, { key: 'AP_TACTIC', label: 'Naramon' },
+    { key: 'AP_POWER', label: 'Zenurik' }, { key: 'AP_UNIVERSAL', label: 'Universal' },
   ];
   let data = $state<InitialData | null>(null);
   let mods = $state<ModChoice[]>([]);
   let rivenStats = $state<RivenStat[]>([]);
   let rivenBuilds = $state<Record<string, RivenBuild>>({});
+  let rivenEditorOpen = $state(false);
+  let incarnonEditorOpen = $state(false);
   let weaponProfile = $state<WeaponProfile | null>(null);
   let attackMode = $state('default');
   let weaponModes = $state<Record<string, string>>({});
@@ -42,6 +44,8 @@
   let slamCharges = $state(0);
   let heavyComboMultiplier = $state(1);
   let weapon = $state('Braton');
+  let weaponPickerOpen = $state(false);
+  let weaponPickerSearch = $state('');
   let selectedWeaponSlot = $state<WeaponSlot>('primary');
   let activeScreen = $state('simulation');
   let railCollapsed = $state(true);
@@ -51,8 +55,11 @@
   let weaponExilusAdapters = $state<Record<string, boolean>>({});
   let weaponArcaneConfigs = $state<Record<string, WeaponArcaneConfig>>({});
   let weaponArcaneDefinitions = $state<WeaponArcaneDefinition[]>([]);
-  const defaultWeaponArcane: WeaponArcaneConfig = { adapterInstalled: false, name: 'none', rank: 5, stacks: 0, conditionActive: false };
+  let arcanePickerOpen = $state(false);
+  let arcanePreviewName = $state('');
+  const defaultWeaponArcane: WeaponArcaneConfig = { adapterInstalled: true, name: 'none', rank: 5, stacks: 0, conditionActive: false };
   const currentWeaponExilus = $derived(weaponExilusBuilds[weapon] ?? { mod: '', rank: 0, polarity: '' });
+  const currentWeaponExilusAdapterInstalled = $derived(weaponExilusAdapters[weapon] ?? true);
   const currentWeaponArcane = $derived(weaponArcaneConfigs[weapon] ?? defaultWeaponArcane);
   let warframe = $state('Nova Prime');
   let companion = $state('');
@@ -74,6 +81,9 @@
   let slots = $state<Slot[]>(Array.from({ length: 8 }, () => ({ mod: '', rank: 0, polarity: '' })));
   const defaultRivenBuild: RivenBuild = { enabled: false, rank: 8, modPolarity: '', slotPolarity: '', traits: [] };
   const currentRiven = $derived(rivenBuilds[weapon] ?? defaultRivenBuild);
+  const isRivenMod = (name: string) => /riven mod$/i.test(name);
+  const rivenCardIndex = $derived(slots.findIndex(slot => isRivenMod(slot.mod)));
+  const virtualRivenSlot = $derived(currentRiven.enabled && rivenCardIndex < 0);
   let result = $state<Result | null>(null);
   let savedLoadouts = $state<SavedLoadout[]>([]);
   let selectedSavedLoadout = $state('');
@@ -106,6 +116,8 @@
   let loading = $state(false);
   let error = $state('');
   let search = $state('');
+  let modPolarityFilter = $state('');
+  let modSort = $state<'drain' | 'name'>('drain');
   let draggedModName = $state('');
   let catalogQuery = $state('');
   let catalogCategory = $state('');
@@ -150,6 +162,7 @@
   ];
   const compatibleWeaponArcanes = $derived(weaponArcaneDefinitions.filter(arcane => arcane.weaponSlot === selectedWeaponSlot && weaponArcaneFitsWeapon(arcane, weaponProfile?.weaponClass, weaponProfile?.weaponUniqueName)));
   const currentWeaponArcaneDefinition = $derived(weaponArcaneDefinitions.find(arcane => arcane.name === currentWeaponArcane.name));
+  const previewWeaponArcane = $derived(compatibleWeaponArcanes.find(arcane => arcane.name === arcanePreviewName));
   const buffKinds = [
     { value: 'damagePct', label: 'Weapon damage · additive %' },
     { value: 'factionDamagePct', label: 'Faction damage · %' },
@@ -169,10 +182,9 @@
     try { data = await invoke<InitialData>('initial_data'); rivenStats = await invoke<RivenStat[]>('riven_stat_options'); weaponArcaneDefinitions = (await Promise.all((['primary', 'secondary', 'melee'] as const).map(slot => invoke<WeaponArcaneDefinition[]>('weapon_arcane_options', { slot })))).flat(); activeAbilities = createAbilitySlots(warframe); await loadMods(weapon); warframeMods = await invoke<ModChoice[]>('mods_for_warframe'); savedLoadouts = await invoke<SavedLoadout[]>('saved_loadouts'); }
     catch (e) { error = String(e); }
   });
-  const selectedMods = $derived(mods.filter(m => !search || m.name.toLowerCase().includes(search.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name)));
+  const selectedMods = $derived(mods.filter(m => (!search || m.name.toLowerCase().includes(search.toLowerCase())) && (!modPolarityFilter || (modPolarityFilter === 'none' ? !m.polarity : m.polarity === modPolarityFilter))).sort((a, b) => modSort === 'drain' ? (Math.abs(a.baseDrain) - Math.abs(b.baseDrain)) || a.name.localeCompare(b.name) : a.name.localeCompare(b.name)));
   const availableMods = $derived(selectedMods.filter(mod => !slots.some(slot => slot.mod === mod.name) && currentWeaponExilus.mod !== mod.name));
   const weaponExilusMods = $derived(mods.filter(m => m.isUtility).sort((a, b) => a.name.localeCompare(b.name)));
-  const filteredWeaponExilusMods = $derived(weaponExilusMods.filter(m => m.name === currentWeaponExilus.mod || !search || m.name.toLowerCase().includes(search.toLowerCase())));
   const normalFrameMods = $derived(warframeMods.filter(m => m.kind === 'WARFRAME' && compatibleWithWarframe(m)));
   const baseAbilitySlots = $derived(data?.warframeAbilities?.[warframe] ?? []);
   const canPrimeSelectedTarget = $derived(
@@ -201,15 +213,16 @@
     if (!currentWeaponExilus.polarity || !mod.polarity) return Math.max(0, raw);
     return Math.max(0, currentWeaponExilus.polarity === mod.polarity ? Math.ceil(raw / 2) : Math.ceil(raw * 1.25));
   });
-  const totalDrain = $derived(slots.slice(0, currentRiven.enabled ? 7 : 8).reduce((sum, slot) => {
+  const totalDrain = $derived(slots.slice(0, virtualRivenSlot ? 7 : 8).reduce((sum, slot, index) => {
+    if (index === rivenCardIndex) return sum;
     if (!slot.mod) return sum;
     const mod = mods.find(m => m.name === slot.mod);
     if (!mod) return sum;
     const raw = mod.baseDrain < 0 ? mod.baseDrain : mod.baseDrain + slot.rank;
     if (!slot.polarity || !mod.polarity) return sum + raw;
     return sum + (slot.polarity === mod.polarity ? Math.ceil(raw / 2) : Math.ceil(raw * 1.25));
-  }, 0) + (currentRiven.enabled ? rivenDrain(currentRiven) : 0) + (weaponExilusAdapters[weapon] ? weaponExilusDrain : 0));
-  const equippedModCount = $derived(slots.slice(0, currentRiven.enabled ? 7 : 8).filter(slot => slot.mod).length + (currentRiven.enabled ? 1 : 0));
+  }, 0) + (currentRiven.enabled ? rivenDrain(currentRiven) : 0) + (currentWeaponExilusAdapterInstalled ? weaponExilusDrain : 0));
+  const equippedModCount = $derived(slots.slice(0, virtualRivenSlot ? 7 : 8).filter(slot => slot.mod && !isRivenMod(slot.mod)).length + (currentRiven.enabled ? 1 : 0));
   const loadoutBonuses = $derived.by(() => {
     const bonuses: { source: string; kind: string; value: number; element?: string; chance?: number }[] = [];
     const melee = weaponProfile?.isMelee ?? false;
@@ -436,33 +449,53 @@
 
   function chooseMod(index: number, name: string) {
     if (name && (slots.some((slot, slotIndex) => slotIndex !== index && slot.mod === name) || currentWeaponExilus.mod === name)) return;
+    const replacedRiven = isRivenMod(slots[index].mod);
     const mod = mods.find(m => m.name === name);
     slots[index] = { mod: name, rank: mod?.maxRank ?? 0, polarity: slots[index].polarity };
+    if (isRivenMod(name)) updateRiven({ enabled: true, rank: mod?.maxRank ?? 8, slotPolarity: slots[index].polarity });
+    else if (replacedRiven) updateRiven({ enabled: false });
     saveCurrentWeaponBuild();
     result = null;
   }
   function equipFirstOpenSlot(name: string) {
     if (slots.some(slot => slot.mod === name) || currentWeaponExilus.mod === name) return;
     const mod = mods.find(item => item.name === name);
-    if (mod?.isUtility && weaponExilusAdapters[weapon] && !currentWeaponExilus.mod) { updateWeaponExilusMod(name); return; }
-    const index = slots.slice(0, currentRiven.enabled ? 7 : 8).findIndex(slot => !slot.mod);
+    if (mod?.isUtility && currentWeaponExilusAdapterInstalled && !currentWeaponExilus.mod) { updateWeaponExilusMod(name); return; }
+    const index = slots.slice(0, virtualRivenSlot ? 7 : 8).findIndex(slot => !slot.mod);
     if (index >= 0) chooseMod(index, name);
   }
   function startModDrag(event: DragEvent, name: string) {
     draggedModName = name;
-    event.dataTransfer?.setData('text/plain', name);
-    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy';
+    if (event.dataTransfer) {
+      event.dataTransfer.clearData();
+      event.dataTransfer.setData('application/x-polaria-mod', name);
+      event.dataTransfer.setData('text/plain', name);
+      event.dataTransfer.effectAllowed = 'copy';
+    }
   }
-  function dropMod(event: DragEvent, index: number) {
+  function allowModDrop(event: DragEvent) {
     event.preventDefault();
-    const name = event.dataTransfer?.getData('text/plain') || draggedModName;
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  }
+  function droppedModName(event: DragEvent) {
+    return event.dataTransfer?.getData('application/x-polaria-mod') || event.dataTransfer?.getData('text/plain') || draggedModName;
+  }
+  function endModDrag() { draggedModName = ''; }
+  function dropMod(event: DragEvent, index: number) {
+    allowModDrop(event);
+    const name = droppedModName(event);
     if (name) chooseMod(index, name);
     draggedModName = '';
   }
+  function slotDropFeedback(slot: Slot) {
+    const mod = mods.find(item => item.name === draggedModName);
+    if (!mod || !slot.polarity || !mod.polarity) return 'neutral';
+    return slot.polarity === mod.polarity ? 'match' : 'mismatch';
+  }
   function dropWeaponExilusMod(event: DragEvent) {
-    event.preventDefault();
-    const name = event.dataTransfer?.getData('text/plain') || draggedModName;
-    if (weaponExilusAdapters[weapon] && weaponExilusMods.some(mod => mod.name === name)) updateWeaponExilusMod(name);
+    allowModDrop(event);
+    const name = droppedModName(event);
+    if (currentWeaponExilusAdapterInstalled && weaponExilusMods.some(mod => mod.name === name)) updateWeaponExilusMod(name);
     draggedModName = '';
   }
   function updateRiven(patch: Partial<RivenBuild>) {
@@ -617,8 +650,8 @@
     if (index >= 0) setWarframeMod(index, name);
   }
   function dropFrameMod(event: DragEvent, slot: 'aura' | 'exilus' | number) {
-    event.preventDefault();
-    const name = event.dataTransfer?.getData('text/plain') || draggedModName;
+    allowModDrop(event);
+    const name = droppedModName(event);
     if (name === draggedModName || framePickerMods.some(mod => mod.name === name)) {
       if (slot === 'aura') setAuraMod(name);
       else if (slot === 'exilus') setExilusMod(name);
@@ -647,11 +680,12 @@
     try { await loadMods(weapon); activeScreen = 'simulation'; }
     catch (e) { error = String(e); mods = []; }
   }
-  function removeMod(index: number) { slots[index] = { ...slots[index], mod: '', rank: 0 }; saveCurrentWeaponBuild(); result = null; }
+  function removeMod(index: number) { const wasRiven = isRivenMod(slots[index].mod); slots[index] = { ...slots[index], mod: '', rank: 0 }; if (wasRiven) updateRiven({ enabled: false }); saveCurrentWeaponBuild(); result = null; }
   function setRank(index: number, value: string) {
     const mod = mods.find(m => m.name === slots[index].mod);
     const parsed = Number(value);
     slots[index] = { ...slots[index], rank: Math.min(mod?.maxRank ?? 0, Math.max(0, Number.isFinite(parsed) ? Math.trunc(parsed) : 0)) };
+    if (isRivenMod(slots[index].mod)) updateRiven({ rank: slots[index].rank });
     saveCurrentWeaponBuild();
     result = null;
   }
@@ -683,6 +717,10 @@
     if (definition) next.stacks = Math.min(weaponArcaneStackLimit(definition, next.rank), Math.max(0, Math.trunc(Number(next.stacks) || 0)));
     weaponArcaneConfigs = { ...weaponArcaneConfigs, [weapon]: next };
     result = null;
+  }
+  function openWeaponArcanePicker() {
+    arcanePreviewName = compatibleWeaponArcanes.some(item => item.name === currentWeaponArcane.name) ? currentWeaponArcane.name : (compatibleWeaponArcanes[0]?.name ?? '');
+    arcanePickerOpen = true;
   }
   function weaponArcaneStackLimit(arcane: typeof weaponArcaneDefinitions[number], rankValue: number) {
     return weaponArcaneEffects(arcane, rankValue)[0]?.maxStacks ?? 0;
@@ -808,6 +846,11 @@
     try { await loadMods(weapon); }
     catch (e) { error = String(e); mods = []; }
   }
+  async function chooseWeaponFromPicker(value: string) {
+    weaponPickerOpen = false;
+    weaponPickerSearch = '';
+    await setLoadoutWeapon(selectedWeaponSlot, value);
+  }
   async function setLoadoutWeapon(slot: WeaponSlot, value: string) {
     error = '';
     if (selectedWeaponSlot === slot) saveCurrentWeaponBuild();
@@ -903,7 +946,7 @@
           valenceElement: currentAdversaryWeaponConfig.element || null,
           valenceBonusPct: weaponProfile?.adversary ? Number(currentAdversaryWeaponConfig.bonusPct) : 0,
           slamCapacitorCharges: Number(slamCharges), heavyAttackComboMultiplier: Number(effectiveComboMultiplier),
-          mods: [...slots.slice(0, currentRiven.enabled ? 7 : 8).filter(s => s.mod).map(s => ({ name: s.mod, rank: s.rank })), ...(weaponExilusAdapters[weapon] && isWeaponExilusDamageSupported() ? [{ name: currentWeaponExilus.mod, rank: currentWeaponExilus.rank }] : [])],
+          mods: [...slots.slice(0, virtualRivenSlot ? 7 : 8).filter(s => s.mod && !isRivenMod(s.mod)).map(s => ({ name: s.mod, rank: s.rank })), ...(currentWeaponExilusAdapterInstalled && isWeaponExilusDamageSupported() ? [{ name: currentWeaponExilus.mod, rank: currentWeaponExilus.rank }] : [])],
           loadoutBonuses,
           enemyArmorReductionPct: Number(enemyArmorReductionPct),
           loadoutContext: {
@@ -935,6 +978,197 @@
     event.preventDefault();
     (event.currentTarget as HTMLDivElement).scrollLeft += event.deltaY;
   }
+
+  function themedSelect(select: HTMLSelectElement) {
+    const parent = select.parentElement;
+    if (!parent) return;
+    const originalRect = select.getBoundingClientRect();
+    const originalStyle = getComputedStyle(select);
+    const parentStyle = getComputedStyle(parent);
+    const rowFlex = parentStyle.display === 'flex' && parentStyle.flexDirection === 'row';
+    const growsInRow = rowFlex && Number.parseFloat(originalStyle.flexGrow) > 0;
+    const originalWidth = Math.max(0, originalRect.width);
+    const originalHeight = Math.max(0, originalRect.height);
+    const wrapper = document.createElement('div');
+    wrapper.className = 'polaria-select';
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'polaria-select-trigger';
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    const menu = document.createElement('div');
+    menu.className = 'polaria-select-menu';
+    menu.hidden = true;
+    const search = document.createElement('input');
+    search.className = 'polaria-select-search';
+    search.type = 'search';
+    search.placeholder = 'Filter options…';
+    search.setAttribute('aria-label', 'Filter options');
+    const list = document.createElement('div');
+    list.className = 'polaria-select-options';
+    list.setAttribute('role', 'listbox');
+    menu.append(search, list);
+    parent.insertBefore(wrapper, select);
+    wrapper.append(trigger, select);
+    document.body.append(menu);
+    const previousStyle = select.getAttribute('style');
+    const previousTabIndex = select.getAttribute('tabindex');
+    const previousAriaHidden = select.getAttribute('aria-hidden');
+    select.style.position = 'absolute';
+    select.style.opacity = '0';
+    select.style.pointerEvents = 'none';
+    select.style.inset = '0 auto auto 0';
+    select.tabIndex = -1;
+    select.setAttribute('aria-hidden', 'true');
+
+    const labelText = () => select.getAttribute('aria-label') || select.closest('label')?.querySelector('span')?.textContent?.trim() || 'Choose an option';
+    const polarityIcon = (value: string) => ({
+      AP_ATTACK: '/mod-assets/polarities/madurai.png',
+      AP_DEFENSE: '/mod-assets/polarities/vazarin.png',
+      AP_TACTIC: '/mod-assets/polarities/naramon.png',
+      AP_POWER: '/mod-assets/polarities/zenurik.png',
+      AP_UNIVERSAL: '/mod-assets/polarities/universal.png'
+    } as Record<string, string>)[value];
+    const addPolarityIcon = (target: HTMLElement, value: string) => {
+      const src = polarityIcon(value);
+      if (!src) return;
+      const image = document.createElement('img');
+      image.className = 'polaria-polarity-icon';
+      image.src = src;
+      image.alt = '';
+      image.setAttribute('aria-hidden', 'true');
+      target.append(image);
+    };
+    const copyDimensions = () => {
+      const style = getComputedStyle(select);
+      wrapper.style.width = rowFlex ? (growsInRow ? '0px' : `${originalWidth}px`) : '100%';
+      wrapper.style.height = `${originalHeight || Number.parseFloat(style.height) || 30}px`;
+      wrapper.style.flex = style.flex;
+      wrapper.style.minWidth = style.minWidth;
+      wrapper.style.maxWidth = style.maxWidth;
+      trigger.style.height = '100%';
+      trigger.style.padding = style.padding;
+      trigger.style.font = style.font;
+      trigger.style.letterSpacing = style.letterSpacing;
+      trigger.style.color = style.color;
+      trigger.style.backgroundColor = style.backgroundColor;
+      trigger.style.border = style.border;
+      trigger.style.borderRadius = style.borderRadius;
+    };
+    const sync = () => {
+      const selected = select.selectedOptions[0];
+      trigger.replaceChildren();
+      if (selected) addPolarityIcon(trigger, selected.value);
+      const value = document.createElement('span');
+      value.className = 'polaria-select-value';
+      value.textContent = selected?.textContent?.trim() || 'Choose an option';
+      trigger.append(value);
+      const arrow = document.createElement('i');
+      arrow.textContent = menu.hidden ? '⌄' : '⌃';
+      trigger.append(arrow);
+      trigger.setAttribute('aria-label', labelText());
+      trigger.setAttribute('aria-expanded', String(!menu.hidden));
+      trigger.disabled = select.disabled;
+      trigger.title = selected?.textContent?.trim() || '';
+    };
+    const renderOptions = () => {
+      list.replaceChildren();
+      search.hidden = select.options.length < 20;
+      const query = search.hidden ? '' : search.value.trim().toLocaleLowerCase();
+      for (const option of Array.from(select.options)) {
+        if (option.hidden || (query && !option.textContent?.toLocaleLowerCase().includes(query))) continue;
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'polaria-select-option';
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', String(option.selected));
+        addPolarityIcon(item, option.value);
+        const optionLabel = document.createElement('span');
+        optionLabel.textContent = option.textContent?.trim() || option.value;
+        item.append(optionLabel);
+        item.disabled = option.disabled;
+        if (option.selected) item.classList.add('selected');
+        item.addEventListener('click', () => {
+          if (option.disabled) return;
+          select.value = option.value;
+          select.dispatchEvent(new Event('input', { bubbles: true }));
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          menu.hidden = true;
+          search.value = '';
+          sync();
+        });
+        list.append(item);
+      }
+      if (!list.childElementCount) {
+        const empty = document.createElement('div');
+        empty.className = 'polaria-select-empty';
+        empty.textContent = 'No matching options';
+        list.append(empty);
+      }
+    };
+    const closeMenu = () => {
+      menu.hidden = true;
+      sync();
+    };
+    const closeOnOutside = (event: PointerEvent) => {
+      if (!wrapper.contains(event.target as Node) && !menu.contains(event.target as Node)) closeMenu();
+    };
+    const placeMenu = () => {
+      const rect = trigger.getBoundingClientRect();
+      const longestOption = Math.max(0, ...Array.from(select.options, option => option.textContent?.trim().length ?? 0));
+      const menuWidth = Math.min(Math.max(rect.width, Math.min(360, longestOption * 6.2 + 28)), window.innerWidth - 16);
+      menu.style.position = 'fixed';
+      menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8))}px`;
+      menu.style.width = `${menuWidth}px`;
+      menu.style.maxWidth = `${Math.min(440, window.innerWidth - 16)}px`;
+      menu.style.maxHeight = `${Math.min(420, window.innerHeight * 0.52)}px`;
+      const menuHeight = Math.min(menu.scrollHeight, 420, window.innerHeight * 0.52);
+      const below = rect.bottom + 3;
+      const top = below + menuHeight <= window.innerHeight - 8 || rect.top < menuHeight + 8
+        ? Math.min(below, window.innerHeight - menuHeight - 8)
+        : rect.top - menuHeight - 3;
+      menu.style.top = `${Math.max(8, top)}px`;
+    };
+    const open = () => {
+      if (select.disabled) return;
+      sync();
+      menu.hidden = !menu.hidden;
+      search.value = '';
+      renderOptions();
+      sync();
+      if (!menu.hidden) {
+        placeMenu();
+        if (!search.hidden) requestAnimationFrame(() => search.focus());
+      }
+    };
+    trigger.addEventListener('click', open);
+    search.addEventListener('input', renderOptions);
+    search.addEventListener('keydown', event => { if (event.key === 'Escape') { closeMenu(); trigger.focus(); } });
+    select.addEventListener('change', sync);
+    const observer = new MutationObserver(() => { renderOptions(); sync(); copyDimensions(); });
+    observer.observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'label', 'value', 'selected', 'hidden'] });
+    document.addEventListener('pointerdown', closeOnOutside);
+    window.addEventListener('resize', copyDimensions);
+    window.addEventListener('scroll', closeMenu, true);
+    copyDimensions();
+    sync();
+
+    return {
+      destroy() {
+        observer.disconnect();
+        document.removeEventListener('pointerdown', closeOnOutside);
+        window.removeEventListener('resize', copyDimensions);
+        window.removeEventListener('scroll', closeMenu, true);
+        select.removeEventListener('change', sync);
+        if (previousStyle === null) select.removeAttribute('style'); else select.setAttribute('style', previousStyle);
+        if (previousTabIndex === null) select.removeAttribute('tabindex'); else select.setAttribute('tabindex', previousTabIndex);
+        if (previousAriaHidden === null) select.removeAttribute('aria-hidden'); else select.setAttribute('aria-hidden', previousAriaHidden);
+        parent.insertBefore(select, wrapper);
+        wrapper.remove();
+        menu.remove();
+      }
+    };
+  }
+
 </script>
 
 <svelte:head><title>Polaria</title><meta name="description" content="Local Warframe weapon build simulator" /></svelte:head>
@@ -942,8 +1176,15 @@
 <main>
   <header class="topbar">
     <div class="brand"><div class="mark">P</div><div><h1>Polaria</h1></div></div>
+    {#if ['primary', 'secondary', 'melee'].includes(activeScreen)}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / {selectedWeaponSlot.toUpperCase()}</div><h2>Weapon & mods</h2></div>
+    {:else if activeScreen === 'warframe'}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / WARFRAME</div><h2>Warframe configuration</h2></div>
+    {:else if activeScreen === 'companion'}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / COMPANION</div><h2>Companion configuration</h2></div>
+    {:else if activeScreen === 'focus'}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / FOCUS</div><h2>Focus school</h2></div>
+    {:else if activeScreen === 'parazon'}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / PARAZON</div><h2>Parazon configuration</h2></div>
+    {:else if activeScreen === 'loadouts'}<div class="topbar-page-title"><div class="eyebrow">CONFIGURATIONS / LOADOUTS</div><h2>Saved loadouts</h2></div>
+    {:else if activeScreen === 'simulation'}<div class="topbar-page-title"><div class="eyebrow">DAMAGE SIMULATION</div><h2>Enemy setup</h2></div>{/if}
     <div class="catalog-search">
-      <div class="catalog-search-row"><input aria-label="Search all game data" type="search" value={catalogQuery} oninput={(event) => updateCatalogSearch(event.currentTarget.value)} placeholder="Search weapons, mods, frames, abilities…"/><select aria-label="Filter catalog category" value={catalogCategory} onchange={(event) => setCatalogCategory(event.currentTarget.value)}><option value="">All</option>{#each [['weapon','Weapons'],['mod','Mods'],['warframe','Warframes'],['ability','Abilities'],['enemy','Enemies'],['companion','Companions'],['companion_item','Companion items'],['arcane','Arcanes'],['focus_upgrade','Focus'],['incarnon','Incarnons'],['incarnon_perk','Evolution perks']] as [value,label]}<option {value}>{label}</option>{/each}</select></div>
+      <div class="catalog-search-row"><input aria-label="Search all game data" type="search" value={catalogQuery} oninput={(event) => updateCatalogSearch(event.currentTarget.value)} placeholder="Search weapons, mods, frames, abilities…"/><select use:themedSelect aria-label="Filter catalog category" value={catalogCategory} onchange={(event) => setCatalogCategory(event.currentTarget.value)}><option value="">All</option>{#each [['weapon','Weapons'],['mod','Mods'],['warframe','Warframes'],['ability','Abilities'],['enemy','Enemies'],['companion','Companions'],['companion_item','Companion items'],['arcane','Arcanes'],['focus_upgrade','Focus'],['incarnon','Incarnons'],['incarnon_perk','Evolution perks']] as [value,label]}<option {value}>{label}</option>{/each}</select></div>
       {#if catalogQuery.trim().length >= 2}<div class="catalog-results" role="listbox" aria-label="Catalog search results">
         {#if catalogHits.length === 0}<p class="catalog-empty">No matching records yet…</p>{/if}
         {#each catalogHits as hit}<button class="catalog-result" class:catalog-result-active={selectedCatalogHit?.id === hit.id} onclick={() => selectedCatalogHit = selectedCatalogHit?.id === hit.id ? null : hit}><span class="catalog-kind">{hit.category.replaceAll('_',' ')}</span><b>{hit.name}</b><small>{hit.summary || 'Open record for indexed source data.'}</small></button>{/each}
@@ -974,32 +1215,26 @@
     {#if ['primary', 'secondary', 'melee'].includes(activeScreen)}
     <div class="build-column">
     <section class="panel build-panel">
-      <div class="panel-heading"><div><div class="eyebrow">LOADOUT / {selectedWeaponSlot.toUpperCase()}</div><h3>Weapon & mods</h3></div><span class="counter">{equippedModCount} / 8</span></div>
-      <div class="weapon-select-row"><span>{selectedWeaponSlot.toUpperCase()}</span><select value={weapon} onchange={(e) => setLoadoutWeapon(selectedWeaponSlot, e.currentTarget.value)}>{#each (selectedWeaponSlot === 'primary' ? data?.primaryWeapons : selectedWeaponSlot === 'secondary' ? data?.secondaryWeapons : data?.meleeWeapons) ?? [] as item}<option value={item}>{item}</option>{/each}</select></div>
-      {#if weaponProfile?.incarnon}
-        {#if weaponProfile.incarnon.requiresAdapter}
-          <label class="steel-toggle"><input type="checkbox" checked={currentIncarnonConfig.adapterInstalled} onchange={(event) => updateIncarnonConfig({ adapterInstalled: event.currentTarget.checked })}/><span class="switch"></span><span><b>{weaponProfile.incarnon.adapterName} installed</b><small>Unlock this weapon’s Incarnon form and evolution selections</small></span><span class="tag">GENESIS</span></label>
-        {:else}
-          <div class="steel-toggle"><span class="switch" aria-hidden="true"></span><span><b>Native Incarnon weapon</b><small>Incarnon evolution selections are available without a Genesis adapter</small></span><span class="tag">INCARNON</span></div>
+      <div class="weapon-select-row"><span>{selectedWeaponSlot.toUpperCase()}</span><div class="weapon-picker-control">
+        <button class="weapon-picker-trigger" aria-haspopup="listbox" aria-expanded={weaponPickerOpen} onclick={() => { weaponPickerOpen = !weaponPickerOpen; weaponPickerSearch = ''; }}>{weapon}<i>{weaponPickerOpen ? '⌃' : '⌄'}</i></button>
+        {#if weaponPickerOpen}
+          {@const weaponChoices = (selectedWeaponSlot === 'primary' ? data?.primaryWeapons : selectedWeaponSlot === 'secondary' ? data?.secondaryWeapons : data?.meleeWeapons) ?? []}
+          <div class="weapon-picker-menu">
+            <label class="weapon-picker-search"><span>⌕</span><input aria-label="Search weapons" placeholder="Search {selectedWeaponSlot} weapons…" bind:value={weaponPickerSearch} onkeydown={(event) => { if (event.key === 'Escape') weaponPickerOpen = false; }}/></label>
+            <div class="weapon-picker-options" role="listbox" aria-label={`${selectedWeaponSlot} weapons`}>
+              {#each weaponChoices.filter(item => !weaponPickerSearch || item.toLowerCase().includes(weaponPickerSearch.toLowerCase())) as item}
+                <button role="option" aria-selected={item === weapon} class:chosen={item === weapon} onclick={() => chooseWeaponFromPicker(item)}>{item}{#if item === weapon}<span>✓</span>{/if}</button>
+              {:else}<p class="weapon-picker-empty">No matching weapons.</p>{/each}
+            </div>
+          </div>
         {/if}
-        {#if !weaponProfile.incarnon.requiresAdapter || currentIncarnonConfig.adapterInstalled}
-          <div class="subsection-heading"><b>INCARNON EVOLUTIONS</b><small>Choose one installed perk in each unlocked tier</small></div>
-          {#each ['2', '3', '4', '5'] as tier}
-            {#if (weaponProfile.incarnon.evolutions[tier] ?? []).length > 0}
-              <label class="field compact"><span>EVOLUTION {['', 'I', 'II', 'III', 'IV', 'V'][Number(tier)]}</span><select value={evolutionSelection(tier)} onchange={(event) => setEvolutionSelection(tier, event.currentTarget.value)}><option value="">No perk selected</option>{#each weaponProfile.incarnon.evolutions[tier] as perk}<option value={perk}>{perk}</option>{/each}</select></label>
-            {/if}
-          {/each}
-          {#if !weaponProfile.incarnon.hasFormModes}<p class="fineprint">The current Wiki weapon module has no transformed attack profile for this melee weapon. Evolution options are listed, but Incarnon-form damage cannot be calculated from this snapshot.</p>{/if}
-          {#if selectedEvolutionOptions.length > 0}<details class="calculation-breakdown"><summary>Selected evolution effects</summary>{#each selectedEvolutionOptions as option}<p class="fineprint"><b>{option.name}</b> · {option.description}</p>{#each option.effects as effect}<p class="fineprint">{#if supportedIncarnonEffectKinds.has(effect.kind)}Applied by simulator: {effect.sourceText}{:else}Cataloged only: {effect.sourceText}{/if}</p>{/each}{/each}</details>{/if}
-          {#each weaponProfile.incarnon.notes as note}<p class="fineprint">{note}</p>{/each}
-        {/if}
-      {/if}
+      </div></div>
       {#if weaponProfile?.adversary}
         {@const innateTypes = Object.keys(weaponProfile.baseDamageByType ?? {}).join(' · ')}
         <section class="adversary-config" aria-label={`${weaponProfile.adversary.family} weapon bonus`}>
           <div class="subsection-heading"><b>{weaponProfile.adversary.family.toUpperCase()} WEAPON BONUS</b><small>Variant-specific damage and rank cap</small></div>
           <div class="adversary-fields">
-            <label class="field compact"><span>VALENCE BONUS ELEMENT</span><select value={currentAdversaryWeaponConfig.element} onchange={(event) => updateAdversaryWeaponConfig({ element: event.currentTarget.value })}><option value="">Choose element</option>{#each weaponProfile.adversary.bonusTypes as element}<option value={element}>{element}</option>{/each}</select></label>
+            <label class="field compact"><span>VALENCE BONUS ELEMENT</span><select use:themedSelect value={currentAdversaryWeaponConfig.element} onchange={(event) => updateAdversaryWeaponConfig({ element: event.currentTarget.value })}><option value="">Choose element</option>{#each weaponProfile.adversary.bonusTypes as element}<option value={element}>{element}</option>{/each}</select></label>
             <label class="field compact"><span>BONUS DAMAGE <small>25–60%</small></span><input type="number" min={weaponProfile.adversary.minimumBonusPct} max={weaponProfile.adversary.maximumBonusPct} step="0.1" value={currentAdversaryWeaponConfig.bonusPct} onchange={(event) => updateAdversaryWeaponConfig({ bonusPct: Math.max(weaponProfile!.adversary!.minimumBonusPct, Math.min(weaponProfile!.adversary!.maximumBonusPct, Number(event.currentTarget.value))) })}/></label>
           </div>
           <p class="fineprint">Enter the bonus shown on your weapon. {weaponProfile.adversary.family === 'Coda' ? 'Coda rolls this bonus from the shop rotation.' : 'Kuva and Tenet bonuses come from the progenitor, except shop-offered Tenet weapons.'} The bonus is added to base damage before weapon elemental mods. This weapon can reach rank {weaponProfile.adversary.maximumRank} after five Forma.</p>
@@ -1007,33 +1242,46 @@
         </section>
       {/if}
       {#if weaponProfile && weaponProfile.isMelee}
-        <label class="field melee-mode"><span>MELEE ATTACK</span><select value={attackMode} onchange={(event) => setAttackMode(event.currentTarget.value)}>{#each weaponProfile.attackModes.filter(mode => !mode.isIncarnon || !weaponProfile?.incarnon?.requiresAdapter || currentIncarnonConfig.adapterInstalled) as mode}<option value={mode.id}>{mode.label}</option>{/each}</select></label>
+        {#if !weaponProfile.incarnon}<label class="field melee-mode"><span>MELEE ATTACK</span><select use:themedSelect value={attackMode} onchange={(event) => setAttackMode(event.currentTarget.value)}>{#each weaponProfile.attackModes as mode}<option value={mode.id}>{mode.label}</option>{/each}</select></label>{/if}
         {#if selectedAttack}<div class="attack-meta">{#if selectedAttack.radius > 0}<span>RADIAL RANGE <b>{(selectedAttack.radius + ((weaponProfile.slamCapacitor && selectedAttack.isSlam) ? slamCharges * weaponProfile.slamCapacitor.rangeBonusPerCharge : 0)).toFixed(1)} m</b></span>{/if}{#if selectedAttack.windUp > 0}<span>WIND-UP <b>{selectedAttack.windUp.toFixed(2)} s</b></span>{/if}{#if weaponProfile.range}<span>WEAPON RANGE <b>{weaponProfile.range.toFixed(1)} m</b></span>{/if}{#if selectedAttack.forcedProcs?.length}<span>FORCED EFFECTS <b>{selectedAttack.forcedProcs.join(', ')}</b></span>{/if}</div>{/if}
         {#if weaponProfile.slamCapacitor && selectedAttack?.isSlam}
-          <label class="field mechanic-field"><span>SLAM CAPACITOR CHARGES</span><select value={slamCharges} onchange={(e) => { slamCharges = Number(e.currentTarget.value); result = null; }}>{#each Array.from({length: weaponProfile.slamCapacitor.maxCharges + 1}, (_, i) => i) as count}<option value={count}>{count} {count === 1 ? 'charge' : 'charges'} · +{count * weaponProfile.slamCapacitor.damageBonusPerCharge}% damage</option>{/each}</select><small>Consumed by this slam · +{slamCharges * weaponProfile.slamCapacitor.rangeBonusPerCharge} m radial range</small></label>
+          <label class="field mechanic-field"><span>SLAM CAPACITOR CHARGES</span><select use:themedSelect value={slamCharges} onchange={(e) => { slamCharges = Number(e.currentTarget.value); result = null; }}>{#each Array.from({length: weaponProfile.slamCapacitor.maxCharges + 1}, (_, i) => i) as count}<option value={count}>{count} {count === 1 ? 'charge' : 'charges'} · +{count * weaponProfile.slamCapacitor.damageBonusPerCharge}% damage</option>{/each}</select><small>Consumed by this slam · +{slamCharges * weaponProfile.slamCapacitor.rangeBonusPerCharge} m radial range</small></label>
         {/if}
         {#if selectedAttack?.isHeavyAttack}
-          <label class="field mechanic-field"><span>HEAVY ATTACK COMBO MULTIPLIER</span><select value={heavyComboMultiplier} onchange={(e) => { heavyComboMultiplier = Number(e.currentTarget.value); result = null; }}>{#each Array.from({length: 12}, (_, i) => i + 1) as tier}<option value={tier}>{tier}× damage</option>{/each}</select><small>At 0 combo the multiplier is 1×. Ready Steel’s +24 initial combo starts at 2×.</small></label>
+          <label class="field mechanic-field"><span>HEAVY ATTACK COMBO MULTIPLIER</span><select use:themedSelect value={heavyComboMultiplier} onchange={(e) => { heavyComboMultiplier = Number(e.currentTarget.value); result = null; }}>{#each Array.from({length: 12}, (_, i) => i + 1) as tier}<option value={tier}>{tier}× damage</option>{/each}</select><small>At 0 combo the multiplier is 1×. Ready Steel’s +24 initial combo starts at 2×.</small></label>
         {/if}
-      {:else if weaponProfile?.incarnon && (!weaponProfile.incarnon.requiresAdapter || currentIncarnonConfig.adapterInstalled)}
-        <label class="field melee-mode"><span>FIRE MODE</span><select value={attackMode} onchange={(event) => setAttackMode(event.currentTarget.value)}>{#each weaponProfile.attackModes.filter(mode => !mode.isIncarnon || !weaponProfile?.incarnon?.requiresAdapter || currentIncarnonConfig.adapterInstalled) as mode}<option value={mode.id}>{mode.label}</option>{/each}</select></label>
       {/if}
-      <div class="capacity-row"><div><div class="field-label">MOD CAPACITY</div><small>Weapon rank + mastery rank{catalyst ? ' · catalyst installed' : ''}</small></div><div class="capacity-input"><b>{totalDrain} <i>/ {capacity}</i></b></div></div>
-      <div class="catalyst-toggle"><label>WEAPON RANK <input type="number" min="0" max={weaponProfile?.adversary?.maximumRank ?? 30} bind:value={weaponRank}/></label><label>MASTERY RANK <input type="number" min="0" max="30" bind:value={masteryRank}/></label><label class="catalyst-check"><input type="checkbox" bind:checked={catalyst}/> Orokin Catalyst</label><span class="tag">CAPACITY</span></div>
+      <div class="catalyst-toggle"><label>WEAPON RANK <input type="number" min="0" max={weaponProfile?.adversary?.maximumRank ?? 30} bind:value={weaponRank}/></label><label>MASTERY RANK <input type="number" min="0" max="30" bind:value={masteryRank}/></label><label class="catalyst-check"><input type="checkbox" bind:checked={catalyst}/><span class="switch" aria-hidden="true"></span><span>Orokin Catalyst</span></label><label class="catalyst-check arcane-adapter-check"><input type="checkbox" checked={currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ adapterInstalled: e.currentTarget.checked })}/><span class="switch" aria-hidden="true"></span><span>Arcane Adapter</span></label><label class="catalyst-check exilus-adapter-check"><input type="checkbox" checked={currentWeaponExilusAdapterInstalled} onchange={(e) => { weaponExilusAdapters = { ...weaponExilusAdapters, [weapon]: e.currentTarget.checked }; result = null; }}/><span class="switch" aria-hidden="true"></span><span>Exilus Adapter</span></label>{#if weaponProfile?.incarnon}{#if weaponProfile.incarnon.requiresAdapter}<label class="catalyst-check incarnon-genesis-check"><input type="checkbox" checked={currentIncarnonConfig.adapterInstalled} onchange={(e) => { updateIncarnonConfig({ adapterInstalled: e.currentTarget.checked }); if (!e.currentTarget.checked) incarnonEditorOpen = false; }}/><span class="switch" aria-hidden="true"></span><span>Incarnon Genesis</span></label>{:else}<span class="incarnon-native-label">Native Incarnon</span>{/if}{#if !weaponProfile?.incarnon?.requiresAdapter || currentIncarnonConfig.adapterInstalled}<label class="incarnon-mode-control"><span>{weaponProfile?.isMelee ? 'ATTACK' : 'MODE'}</span><select use:themedSelect class="incarnon-mode-dropdown" aria-label={weaponProfile?.isMelee ? 'Melee attack mode' : 'Fire mode'} value={attackMode} onchange={(event) => setAttackMode(event.currentTarget.value)}>{#each weaponProfile.attackModes.filter(mode => !mode.isIncarnon || !weaponProfile?.incarnon?.requiresAdapter || currentIncarnonConfig.adapterInstalled) as mode}<option value={mode.id}>{mode.label}</option>{/each}</select></label><button class="incarnon-edit-button" onclick={() => incarnonEditorOpen = true}>EDIT</button>{/if}{/if}<div class="capacity-input"><b>{totalDrain} <i>/ {capacity}</i></b><span class="tag">CAPACITY</span></div></div>
       <div class="weapon-slot-layout">
+        <aside class="weapon-stats-panel">
+          <div class="subsection-heading"><b>WEAPON STATS</b><small>Base · {weaponProfile?.name ?? weapon}</small></div>
+          {#if weaponProfile}
+            <div class="weapon-stats-damage"><span>BASE DAMAGE</span><b>{(weaponProfile.baseDamageTotal ?? 0).toFixed(1)}</b></div>
+            {#each Object.entries(weaponProfile.baseDamageByType ?? {}).filter(([, amount]) => amount > 0) as [kind, amount]}
+              <div class="weapon-stat-row"><span>{kind}</span><b>{amount.toFixed(1)}</b></div>
+            {/each}
+            <div class="weapon-stats-divider"></div>
+            <div class="weapon-stat-row"><span>Critical chance</span><b>{((weaponProfile.criticalChance ?? 0) * 100).toFixed(1)}%</b></div>
+            <div class="weapon-stat-row"><span>Critical multiplier</span><b>{(weaponProfile.criticalMultiplier ?? 1).toFixed(2)}×</b></div>
+            <div class="weapon-stat-row"><span>Status chance</span><b>{((weaponProfile.statusChance ?? 0) * 100).toFixed(1)}%</b></div>
+            <div class="weapon-stat-row"><span>{weaponProfile.isMelee ? 'Attack speed' : 'Fire rate'}</span><b>{(weaponProfile.fireRate ?? 0).toFixed(2)}/s</b></div>
+            {#if !weaponProfile.isMelee}<div class="weapon-stat-row"><span>Multishot</span><b>{(weaponProfile.multishot ?? 1).toFixed(2)}×</b></div><div class="weapon-stat-row"><span>Magazine</span><b>{weaponProfile.magazineSize ?? '—'}</b></div><div class="weapon-stat-row"><span>Reload</span><b>{(weaponProfile.reloadTime ?? 0).toFixed(2)} s</b></div>{/if}
+            {#if weaponProfile.isMelee}<div class="weapon-stats-divider"></div><div class="weapon-stat-row"><span>Range</span><b>{weaponProfile.range ? `${weaponProfile.range.toFixed(1)} m` : '—'}</b></div><div class="weapon-stat-row"><span>Follow-through</span><b>{weaponProfile.followThrough?.toFixed(2) ?? '—'}</b></div>{/if}
+          {/if}
+        </aside>
         <div class="slots weapon-slots-grid">
-          {#each slots.slice(0, currentRiven.enabled ? 7 : 8) as slot, i}
-            <div class="slot-row" class:slot-filled={Boolean(slot.mod)} role="group" aria-label={`Mod slot ${i + 1}; drop a mod here`} ondragover={(event) => event.preventDefault()} ondrop={(event) => dropMod(event, i)}>
+          {#each slots.slice(0, virtualRivenSlot ? 7 : 8) as slot, i}
+            <div class="slot-row" class:slot-filled={Boolean(slot.mod)} class:drop-match={draggedModName && slotDropFeedback(slot) === 'match'} class:drop-mismatch={draggedModName && slotDropFeedback(slot) === 'mismatch'} class:drop-neutral={draggedModName && slotDropFeedback(slot) === 'neutral'} role="group" aria-label={`Mod slot ${i + 1}; drop a mod here`} ondragover={allowModDrop} ondrop={(event) => dropMod(event, i)}>
               <div class="slot-index">{String(i + 1).padStart(2, '0')}</div>
               <div class="slot-content">
                 {#if slot.mod}
                   {@const equippedMod = mods.find(mod => mod.name === slot.mod)}
-                  {#if equippedMod}<ModCard mod={equippedMod} rank={slot.rank} variant="equipped" onRemove={() => removeMod(i)}/>{/if}
+                  {#if equippedMod}<ModCard mod={equippedMod} rank={slot.rank} variant="equipped" onRemove={() => removeMod(i)} onEdit={isRivenMod(equippedMod.name) ? () => { updateRiven({ enabled: true, rank: slot.rank, slotPolarity: slot.polarity }); rivenEditorOpen = true; } : undefined}/>{/if}
                 {:else}
                   <div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty mod slot</b><small>Drop a mod here</small></div>
                 {/if}
                 <div class="slot-options">
-                  <select aria-label={`Polarity in slot ${i + 1}`} bind:value={slot.polarity} onchange={() => { saveCurrentWeaponBuild(); result = null; }}>
+                  <select use:themedSelect aria-label={`Polarity in slot ${i + 1}`} bind:value={slot.polarity} onchange={() => { if (isRivenMod(slot.mod)) updateRiven({ slotPolarity: slot.polarity }); saveCurrentWeaponBuild(); result = null; }}>
                     {#each polarities as p}<option value={p.key}>{p.label}</option>{/each}
                   </select>
                   {#if slot.mod}
@@ -1045,62 +1293,65 @@
           {/each}
         </div>
         <aside class="weapon-special-slots">
-          <section class="weapon-addon">
-            <div class="subsection-heading"><b>WEAPON ARCANE</b><small>One slot</small></div>
-            <label class="steel-toggle"><input type="checkbox" checked={currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ adapterInstalled: e.currentTarget.checked })}/><span class="switch"></span><span><b>Arcane Adapter installed</b><small>Unlock this weapon’s Arcane slot</small></span><span class="tag">ARCANE</span></label>
-            <label class="field compact"><span>ARCANE</span><select value={currentWeaponArcane.name} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ name: e.currentTarget.value, stacks: 0 })}><option value="none">Empty Arcane slot</option>{#each compatibleWeaponArcanes as arcane}<option value={arcane.name}>{arcane.name}{weaponArcaneModeled(arcane) ? '' : ' · not modeled'}</option>{/each}</select></label>
-            {#if currentWeaponArcane.name !== 'none'}
-              <label class="field compact"><span>RANK</span><input type="number" min="0" max={Math.max(0, (currentWeaponArcaneDefinition?.rankStats.length ?? 1) - 1)} value={currentWeaponArcane.rank} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ rank: Math.min(Math.max(0, (currentWeaponArcaneDefinition?.rankStats.length ?? 1) - 1), Math.max(0, Number(e.currentTarget.value) || 0)) })}/></label>
+          <div class="slot-row weapon-arcane-slot" class:slot-filled={currentWeaponArcane.name !== 'none'} role="group" aria-label="Weapon Arcane slot">
+            <div class="slot-index">A</div>
+            <div class="slot-content">
+              <button class="slot-dropzone arcane-slot-button" disabled={!currentWeaponArcane.adapterInstalled} onclick={openWeaponArcanePicker}>
+                <span class="empty-mod-mark">＋</span>
+                <b>{currentWeaponArcane.name === 'none' ? 'Empty Arcane slot' : currentWeaponArcane.name}</b>
+                <small>{currentWeaponArcane.name === 'none' ? 'Select an Arcane' : 'Click to change Arcane'}</small>
+              </button>
+              <div class="slot-options">
+                {#if currentWeaponArcane.name !== 'none'}
+                  <label class="rank-control">RANK <input aria-label="Weapon Arcane rank" type="number" min="0" max={Math.max(0, (currentWeaponArcaneDefinition?.rankStats.length ?? 1) - 1)} value={currentWeaponArcane.rank} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ rank: Math.min(Math.max(0, (currentWeaponArcaneDefinition?.rankStats.length ?? 1) - 1), Math.max(0, Number(e.currentTarget.value) || 0)) })}/></label>
+                {/if}
+              </div>
+            </div>
+          </div>
+          {#if currentWeaponArcane.name !== 'none'}
+            <details class="weapon-arcane-settings">
+              <summary>Arcane effect settings</summary>
               {#if currentWeaponArcaneDefinition && weaponArcaneModeled(currentWeaponArcaneDefinition)}
-                {#if weaponArcaneRequiresCondition(currentWeaponArcaneDefinition, currentWeaponArcane.rank)}<label class="steel-toggle arcane-condition-toggle"><input type="checkbox" checked={Boolean(currentWeaponArcane.conditionActive)} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ conditionActive: e.currentTarget.checked })}/><span class="switch"></span><span><b>{weaponArcaneConditionLabel(currentWeaponArcane.name)}</b><small>Scenario snapshot; activation and expiration are not simulated.</small></span></label>{:else}<label class="field compact"><span>{weaponArcaneStackLabel(currentWeaponArcane.name)} · 0–{weaponArcaneStackLimit(currentWeaponArcaneDefinition, currentWeaponArcane.rank)}</span><input type="number" min="0" max={weaponArcaneStackLimit(currentWeaponArcaneDefinition, currentWeaponArcane.rank)} value={currentWeaponArcane.stacks} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ stacks: Number(e.currentTarget.value) || 0 })}/></label>{/if}
+                {#if weaponArcaneRequiresCondition(currentWeaponArcaneDefinition, currentWeaponArcane.rank)}
+                  <label class="steel-toggle arcane-condition-toggle"><input type="checkbox" checked={Boolean(currentWeaponArcane.conditionActive)} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ conditionActive: e.currentTarget.checked })}/><span class="switch"></span><span><b>{weaponArcaneConditionLabel(currentWeaponArcane.name)}</b><small>Scenario snapshot; activation and expiration are not simulated.</small></span></label>
+                {:else}
+                  <label class="field compact"><span>{weaponArcaneStackLabel(currentWeaponArcane.name)} · 0–{currentWeaponArcaneDefinition ? weaponArcaneStackLimit(currentWeaponArcaneDefinition, currentWeaponArcane.rank) : 0}</span><input type="number" min="0" max={currentWeaponArcaneDefinition ? weaponArcaneStackLimit(currentWeaponArcaneDefinition, currentWeaponArcane.rank) : 0} value={currentWeaponArcane.stacks} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ stacks: Number(e.currentTarget.value) || 0 })}/></label>
+                {/if}
                 {#if currentWeaponArcane.name.endsWith('Animosity')}<p class="fineprint">Configured stacks are spent on the next Heavy Attack in-game; the calculator treats them as active for the selected attack.</p>{:else if weaponArcaneRequiresCondition(currentWeaponArcaneDefinition, currentWeaponArcane.rank)}<p class="fineprint">This condition is applied only to the selected calculation. Its game trigger, duration, and expiration are not simulated.</p>{:else}<p class="fineprint">Configured stacks are held for the whole simulation. Their game triggers, timers, and decay are not simulated yet.</p>{/if}
               {:else if currentWeaponArcaneDefinition}
                 <p class="fineprint arcane-model-gap">{currentWeaponArcaneDefinition.rankStats[Math.min(currentWeaponArcane.rank, currentWeaponArcaneDefinition.rankStats.length - 1)]?.join(' ')} This Arcane is saved in the loadout, but its effect is not yet applied to damage results.</p>
               {/if}
-            {/if}
-          </section>
-          <section class="weapon-addon" role="group" aria-label="Weapon Exilus mod slot; drop a compatible mod here" ondragover={(event) => event.preventDefault()} ondrop={dropWeaponExilusMod}>
-            <div class="subsection-heading"><b>EXILUS · SLOT 9</b><small>{weaponExilusDrain} capacity</small></div>
-            <label class="steel-toggle"><input type="checkbox" checked={Boolean(weaponExilusAdapters[weapon])} onchange={(e) => { weaponExilusAdapters = { ...weaponExilusAdapters, [weapon]: e.currentTarget.checked }; result = null; }}/><span class="switch"></span><span><b>Exilus Weapon Adapter installed</b><small>Unlock the final mod slot</small></span><span class="tag">EXILUS</span></label>
-            {#if currentWeaponExilus.mod}
-              {@const weaponExilusMod = weaponExilusMods.find(mod => mod.name === currentWeaponExilus.mod)}
-              {#if weaponExilusMod}<div class="weapon-exilus-card"><ModCard mod={weaponExilusMod} rank={currentWeaponExilus.rank} variant="equipped" onRemove={() => updateWeaponExilusMod('')}/></div>{/if}
-            {:else}<div class="slot-dropzone weapon-exilus-empty"><span class="empty-mod-mark">＋</span><b>Empty Exilus slot</b><small>Drop a utility mod here</small></div>{/if}
-            <select class="weapon-exilus-select" aria-label="Weapon Exilus mod" value={currentWeaponExilus.mod} disabled={!weaponExilusAdapters[weapon]} onchange={(e) => updateWeaponExilusMod(e.currentTarget.value)}><option value="">Empty Exilus slot</option>{#each filteredWeaponExilusMods as mod}<option value={mod.name} disabled={slots.some(slot => slot.mod === mod.name)}>{mod.name} · {mod.polarity.replace('AP_', '')}</option>{/each}</select>
-            <div class="slot-options"><select aria-label="Weapon Exilus polarity" value={currentWeaponExilus.polarity} disabled={!weaponExilusAdapters[weapon]} onchange={(e) => updateWeaponExilus({ polarity: e.currentTarget.value })}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if currentWeaponExilus.mod}<label class="rank-control">RANK <input type="number" min="0" max={weaponExilusMods.find(m => m.name === currentWeaponExilus.mod)?.maxRank ?? 0} value={currentWeaponExilus.rank} onchange={(e) => updateWeaponExilus({ rank: Math.max(0, Math.min(weaponExilusMods.find(m => m.name === currentWeaponExilus.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)) })}/></label>{/if}</div>
-            {#if currentWeaponExilus.mod && !isWeaponExilusDamageSupported()}<p class="fineprint">This Exilus mod is saved and its capacity is counted, but its effect is not supported by the damage model yet.</p>{/if}
-          </section>
+            </details>
+          {/if}
+          <div class="slot-row weapon-exilus-slot" class:slot-filled={Boolean(currentWeaponExilus.mod)} role="group" aria-label="Exilus mod slot 9; drop a compatible mod here" ondragover={allowModDrop} ondrop={dropWeaponExilusMod}>
+            <div class="slot-index">09</div>
+            <div class="slot-content">
+              {#if currentWeaponExilus.mod}
+                {@const weaponExilusMod = weaponExilusMods.find(mod => mod.name === currentWeaponExilus.mod)}
+                {#if weaponExilusMod}<ModCard mod={weaponExilusMod} rank={currentWeaponExilus.rank} variant="equipped" onRemove={() => updateWeaponExilusMod('')}/>{/if}
+              {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty mod slot</b><small>Drop an Exilus mod here</small></div>{/if}
+              <div class="slot-options"><select use:themedSelect aria-label="Exilus slot polarity" value={currentWeaponExilus.polarity} disabled={!currentWeaponExilusAdapterInstalled} onchange={(e) => updateWeaponExilus({ polarity: e.currentTarget.value })}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if currentWeaponExilus.mod}<label class="rank-control">RANK <input type="number" min="0" max={weaponExilusMods.find(m => m.name === currentWeaponExilus.mod)?.maxRank ?? 0} value={currentWeaponExilus.rank} onchange={(e) => updateWeaponExilus({ rank: Math.max(0, Math.min(weaponExilusMods.find(m => m.name === currentWeaponExilus.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)) })}/></label>{/if}</div>
+              {#if currentWeaponExilus.mod && !isWeaponExilusDamageSupported()}<p class="fineprint">This Exilus mod is saved and its effect is not supported by the damage model yet.</p>{/if}
+            </div>
+          </div>
         </aside>
       </div>
-      <div class="subsection-heading"><b>RIVEN MOD</b><small>Enter the values shown on your equipped Riven</small></div>
-      <label class="steel-toggle"><input type="checkbox" checked={currentRiven.enabled} onchange={(e) => updateRiven({ enabled: e.currentTarget.checked })}/><span class="switch"></span><span><b>Equip a Riven for {weapon}</b><small>Uses the eighth weapon slot. The regular mod list is database-backed.</small></span><span class="tag">RIVEN</span></label>
-      {#if currentRiven.enabled}
-        <div class="riven-meta">
-          <label>RIVEN RANK <input aria-label="Riven rank" type="number" min="0" max="8" value={currentRiven.rank} onchange={(e) => updateRiven({ rank: Math.max(0, Math.min(8, Number(e.currentTarget.value) || 0)) })}/></label>
-          <label>RIVEN POLARITY <select value={currentRiven.modPolarity} onchange={(e) => updateRiven({ modPolarity: e.currentTarget.value })}><option value="">Select polarity</option><option value="AP_ATTACK">Madurai (V)</option><option value="AP_DEFENSE">Vazarin (D)</option><option value="AP_TACTIC">Naramon (-)</option></select></label>
-          <label>SLOT POLARITY <select value={currentRiven.slotPolarity} onchange={(e) => updateRiven({ slotPolarity: e.currentTarget.value })}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select></label>
-          <span class="riven-drain">Capacity drain <b>{rivenDrain(currentRiven)}</b></span>
-        </div>
-        {#each currentRiven.traits as trait, i}
-          {@const stat = rivenStats.find(item => item.id === trait.statId)}
-          <div class="riven-trait">
-            <label><span>ATTRIBUTE</span><select aria-label={`Riven attribute ${i + 1}`} value={trait.statId} onchange={(e) => updateRivenTrait(i, { statId: e.currentTarget.value })}>{#each rivenStats as option}<option value={option.id} disabled={!rivenStatCanRoll(option, trait.negative) || currentRiven.traits.some((other, j) => j !== i && other.statId === option.id)}>{option.name}{!rivenStatCanRoll(option, trait.negative) ? (option.supported ? ' · not available on this weapon' : ' · not calculated') : ''}</option>{/each}</select></label>
-            <label><span>DISPLAYED VALUE</span><input aria-label={`Riven value ${i + 1}`} type="number" step="0.1" value={trait.value} onchange={(e) => updateRivenTrait(i, { value: Number(e.currentTarget.value) || 0 })}/></label>
-            <span class="riven-sign">{trait.negative ? 'Negative stat' : 'Positive stat'}</span>
-            <button class="clear" aria-label="Remove Riven attribute" onclick={() => updateRiven({ traits: currentRiven.traits.filter((_, index) => index !== i) })}>×</button>
-          </div>
-          {#if stat && !stat.supported}<p class="fineprint">{stat.name} is recorded, but this attribute does not change the current damage simulation.</p>{/if}
-        {/each}
-        <div class="riven-actions"><button class="add-buff" onclick={() => addRivenTrait(false)} disabled={currentRiven.traits.filter(t => !t.negative).length >= 3}>Add positive attribute</button><button class="add-buff" onclick={() => addRivenTrait(true)} disabled={currentRiven.traits.some(t => t.negative)}>Add negative attribute</button></div>
-        <p class="fineprint">Enter the Riven’s displayed values directly. Weapon-specific disposition was removed in Update 44.1.3; values are not randomly generated. Supported damage effects apply to the simulation; utility attributes remain visible but are not yet modeled.</p>
-      {/if}
       <section class="mod-library" aria-label="Available mods">
-        <div class="subsection-heading"><b>MOD COLLECTION</b><small>{availableMods.length} available · drag onto a slot or click to equip</small></div>
-        <div class="search"><span>⌕</span><input aria-label="Search compatible mods" placeholder="Find a mod…" bind:value={search}/><small>{availableMods.length} available</small></div>
+        <div class="subsection-heading"><b>MOD COLLECTION</b><small>{availableMods.length} available · drag to equip</small></div>
+        <div class="mod-tray-toolbar">
+          <label class="search"><span>⌕</span><input aria-label="Search compatible mods" placeholder="Find a mod…" bind:value={search}/></label>
+          <div class="mod-polarity-filters" aria-label="Filter by mod polarity">
+            <button class:active={modPolarityFilter === ''} title="All polarities" aria-label="Show all mods" onclick={() => modPolarityFilter = ''}>ALL</button>
+            {#each [{key:'AP_ATTACK',label:'V',name:'Madurai'}, {key:'AP_DEFENSE',label:'D',name:'Vazarin'}, {key:'AP_TACTIC',label:'—',name:'Naramon'}, {key:'AP_POWER',label:'••',name:'Zenurik'}, {key:'AP_UNIVERSAL',label:'◇',name:'Universal'}, {key:'none',label:'○',name:'No polarity'}] as filter}
+              <button class:active={modPolarityFilter === filter.key} title={filter.name} aria-label={`Filter ${filter.name} mods`} onclick={() => modPolarityFilter = filter.key}>{filter.label}</button>
+            {/each}
+          </div>
+          <label class="mod-sort"><span>SORT</span><select use:themedSelect aria-label="Sort mods" bind:value={modSort}><option value="drain">Drain</option><option value="name">Name</option></select></label>
+        </div>
         <div class="mod-library-grid" onwheel={scrollModCollection} aria-label="Mod collection; scroll vertically to browse horizontally">
           {#each selectedMods as mod (mod.name)}
             {@const alreadyEquipped = slots.some(slot => slot.mod === mod.name) || currentWeaponExilus.mod === mod.name}
-            <ModCard {mod} rank={mod.maxRank} variant="library" equipped={alreadyEquipped} onDragStart={(event) => startModDrag(event, mod.name)} onActivate={() => equipFirstOpenSlot(mod.name)}/>
+            <ModCard {mod} rank={mod.maxRank} variant="library" equipped={alreadyEquipped} onDragStart={(event) => startModDrag(event, mod.name)} onDragEnd={endModDrag} onActivate={() => equipFirstOpenSlot(mod.name)}/>
           {/each}
         </div>
       </section>
@@ -1110,42 +1361,42 @@
     {:else if activeScreen === 'warframe'}
     <div class="build-column">
     <section class="panel squad-panel">
-      <div class="panel-heading"><div><div class="eyebrow">LOADOUT / WARFRAME</div><h3>Warframe configuration</h3></div><span class="counter">{loadoutBonuses.length} ACTIVE EFFECTS</span></div>
-      <label class="field"><span>WARFRAME</span><select value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select></label>
+
+      <label class="field"><span>WARFRAME</span><select use:themedSelect value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select></label>
       <div class="frame-rank-row"><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label><b>ABILITY STRENGTH <strong>{abilityStrength}%</strong></b></div>
       <div class="frame-capacity"><span>MOD CAPACITY</span><b>{warframeDrain} / {warframeCapacity}</b><small>Aura mod polarity changes available capacity. Slot polarity cost is shown as a preview.</small></div>
       <div class="subsection-heading"><b>AURA</b><small>One aura slot</small></div>
-      <div class="frame-special-mod" role="group" aria-label="Aura mod slot; drop an Aura mod here" ondragover={(event) => event.preventDefault()} ondrop={(event) => dropFrameMod(event, 'aura')}>
+      <div class="frame-special-mod" role="group" aria-label="Aura mod slot; drop an Aura mod here" ondragover={allowModDrop} ondrop={(event) => dropFrameMod(event, 'aura')}>
         <span class="slot-index">A</span>
         {#if auraSlot.mod}
           {@const auraMod = auraMods.find(mod => mod.name === auraSlot.mod)}
           {#if auraMod}<ModCard mod={auraMod} rank={auraSlot.rank} variant="equipped" onRemove={() => setAuraMod('')}/>{/if}
         {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty aura slot</b><small>Drop an Aura mod</small></div>{/if}
-        <div class="slot-options"><select aria-label="Aura polarity" bind:value={auraSlot.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if auraSlot.mod}<label class="rank-control">RANK <input aria-label="Aura mod rank" type="number" min="0" max={auraMods.find(m => m.name === auraSlot.mod)?.maxRank ?? 0} value={auraSlot.rank} onchange={(e) => { auraSlot = { ...auraSlot, rank: Math.max(0, Math.min(auraMods.find(m => m.name === auraSlot.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)) }; saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
+        <div class="slot-options"><select use:themedSelect aria-label="Aura polarity" bind:value={auraSlot.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if auraSlot.mod}<label class="rank-control">RANK <input aria-label="Aura mod rank" type="number" min="0" max={auraMods.find(m => m.name === auraSlot.mod)?.maxRank ?? 0} value={auraSlot.rank} onchange={(e) => { auraSlot = { ...auraSlot, rank: Math.max(0, Math.min(auraMods.find(m => m.name === auraSlot.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)) }; saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
       </div>
       {#if auraSlot.mod === 'Growing Power'}<label class="steel-toggle"><input type="checkbox" bind:checked={growingPowerActive} onchange={() => result = null}/><span class="switch"></span><span><b>Growing Power active</b><small>Enable after a weapon status effect.</small></span><span class="tag">CONDITIONAL</span></label>{/if}
       <div class="subsection-heading"><b>WARFRAME MODS</b><small>Eight standard slots</small></div>
       <div class="slots weapon-slots-grid frame-slots-grid">
         {#each warframeSlots as slot, i}
-          <div class="slot-row" role="group" aria-label={`Warframe mod slot ${i + 1}; drop a mod here`} ondragover={(event) => event.preventDefault()} ondrop={(event) => dropFrameMod(event, i)}>
+          <div class="slot-row" role="group" aria-label={`Warframe mod slot ${i + 1}; drop a mod here`} ondragover={allowModDrop} ondrop={(event) => dropFrameMod(event, i)}>
             <div class="slot-index">{String(i + 1).padStart(2, '0')}</div><div class="slot-content">
               {#if slot.mod}
                 {@const frameMod = normalFrameMods.find(mod => mod.name === slot.mod)}
                 {#if frameMod}<ModCard mod={frameMod} rank={slot.rank} variant="equipped" onRemove={() => setWarframeMod(i, '')}/>{/if}
               {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty Warframe slot</b><small>Drop a mod here</small></div>{/if}
-              <div class="slot-options"><select aria-label={`Warframe polarity ${i + 1}`} bind:value={slot.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if slot.mod}<label class="rank-control">RANK <input aria-label={`Rank for ${slot.mod}`} type="number" min="0" max={normalFrameMods.find(m => m.name === slot.mod)?.maxRank ?? 0} value={slot.rank} onchange={(e) => { slot.rank = Math.max(0, Math.min(normalFrameMods.find(m => m.name === slot.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
+              <div class="slot-options"><select use:themedSelect aria-label={`Warframe polarity ${i + 1}`} bind:value={slot.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if slot.mod}<label class="rank-control">RANK <input aria-label={`Rank for ${slot.mod}`} type="number" min="0" max={normalFrameMods.find(m => m.name === slot.mod)?.maxRank ?? 0} value={slot.rank} onchange={(e) => { slot.rank = Math.max(0, Math.min(normalFrameMods.find(m => m.name === slot.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
             </div>
           </div>
         {/each}
       </div>
       <div class="subsection-heading"><b>EXILUS</b><small>Utility-compatible mods</small></div>
-      <div class="frame-special-mod" role="group" aria-label="Warframe Exilus mod slot; drop an Exilus mod here" ondragover={(event) => event.preventDefault()} ondrop={(event) => dropFrameMod(event, 'exilus')}>
+      <div class="frame-special-mod" role="group" aria-label="Warframe Exilus mod slot; drop an Exilus mod here" ondragover={allowModDrop} ondrop={(event) => dropFrameMod(event, 'exilus')}>
         <span class="slot-index">E</span>
         {#if warframeExilus.mod}
           {@const frameExilusMod = exilusMods.find(mod => mod.name === warframeExilus.mod)}
           {#if frameExilusMod}<ModCard mod={frameExilusMod} rank={warframeExilus.rank} variant="equipped" onRemove={() => setExilusMod('')}/>{/if}
         {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty Exilus slot</b><small>Drop an Exilus mod</small></div>{/if}
-        <div class="slot-options"><select aria-label="Exilus polarity" bind:value={warframeExilus.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if warframeExilus.mod}<label class="rank-control">RANK <input aria-label="Warframe Exilus rank" type="number" min="0" max={exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0} value={warframeExilus.rank} onchange={(e) => { warframeExilus.rank = Math.max(0, Math.min(exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
+        <div class="slot-options"><select use:themedSelect aria-label="Exilus polarity" bind:value={warframeExilus.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if warframeExilus.mod}<label class="rank-control">RANK <input aria-label="Warframe Exilus rank" type="number" min="0" max={exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0} value={warframeExilus.rank} onchange={(e) => { warframeExilus.rank = Math.max(0, Math.min(exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
       </div>
       <section class="mod-library" aria-label="Available Warframe mods">
         <div class="subsection-heading"><b>MOD COLLECTION</b><small>{availableFrameMods.length} available · click or drag to equip</small></div>
@@ -1153,7 +1404,7 @@
         <div class="mod-library-grid" onwheel={scrollModCollection} aria-label="Warframe mod collection; scroll vertically to browse horizontally">
           {#each framePickerMods as mod (mod.name)}
             {@const alreadyEquipped = isFrameModEquipped(mod.name)}
-            <ModCard {mod} rank={mod.maxRank} variant="library" equipped={alreadyEquipped} onDragStart={(event) => startModDrag(event, mod.name)} onActivate={() => equipFrameMod(mod.name)}/>
+            <ModCard {mod} rank={mod.maxRank} variant="library" equipped={alreadyEquipped} onDragStart={(event) => startModDrag(event, mod.name)} onDragEnd={endModDrag} onActivate={() => equipFrameMod(mod.name)}/>
           {/each}
         </div>
       </section>
@@ -1166,43 +1417,43 @@
         {#each Array.from({ length: 4 }, (_, i) => i) as i}
           {@const effect = activeAbilities[i]}
           {@const nativeAbility = baseAbilitySlots[i]}
-          <div class="ability-row"><span class="slot-index">{i + 1}</span><div class="ability-name" title={nativeAbility?.description ?? ''}><b>{nativeAbility?.abilityName ?? `Ability ${i + 1}`}</b><small>{effect.subsumed ? 'Replaced by Helminth' : 'Native ability'}</small></div><select aria-label={`Ability replacement slot ${i + 1}`} value={effect.subsumed ? effect.kind : 'native'} onchange={(e) => setAbilityReplacement(i, e.currentTarget.value)}><option value="native">Keep {nativeAbility?.abilityName ?? 'base ability'}</option>{#each helminthChoices as choice}<option value={choice.kind} disabled={!canInfuseInSlot(choice.kind, i) || abilityEffectKind(nativeAbility?.abilityName ?? '') === choice.kind}>{choice.name} · from {choice.from}</option>{/each}</select>{#if effect.kind === 'molecularPrime'}<span class="ability-unsupported">Primed target is a simulation condition</span>{:else if effect.kind !== 'none'}<label class="shard-tau"><input type="checkbox" bind:checked={effect.active} onchange={() => { saveCurrentWarframeBuild(); result = null; }}/>Buff active</label>{#if effect.kind === 'vexArmor'}<label class="ability-stack">Fury % <input type="number" min="0" max={effect.subsumed ? 137.5 : 275} step="0.1" bind:value={effect.stacks} onchange={() => { saveCurrentWarframeBuild(); result = null; }}/></label>{/if}{:else}<span class="ability-unsupported">No weapon damage effect modeled</span>{/if}</div>
+          <div class="ability-row"><span class="slot-index">{i + 1}</span><div class="ability-name" title={nativeAbility?.description ?? ''}><b>{nativeAbility?.abilityName ?? `Ability ${i + 1}`}</b><small>{effect.subsumed ? 'Replaced by Helminth' : 'Native ability'}</small></div><select use:themedSelect aria-label={`Ability replacement slot ${i + 1}`} value={effect.subsumed ? effect.kind : 'native'} onchange={(e) => setAbilityReplacement(i, e.currentTarget.value)}><option value="native">Keep {nativeAbility?.abilityName ?? 'base ability'}</option>{#each helminthChoices as choice}<option value={choice.kind} disabled={!canInfuseInSlot(choice.kind, i) || abilityEffectKind(nativeAbility?.abilityName ?? '') === choice.kind}>{choice.name} · from {choice.from}</option>{/each}</select>{#if effect.kind === 'molecularPrime'}<span class="ability-unsupported">Primed target is a simulation condition</span>{:else if effect.kind !== 'none'}<label class="shard-tau"><input type="checkbox" bind:checked={effect.active} onchange={() => { saveCurrentWarframeBuild(); result = null; }}/>Buff active</label>{#if effect.kind === 'vexArmor'}<label class="ability-stack">Fury % <input type="number" min="0" max={effect.subsumed ? 137.5 : 275} step="0.1" bind:value={effect.stacks} onchange={() => { saveCurrentWarframeBuild(); result = null; }}/></label>{/if}{:else}<span class="ability-unsupported">No weapon damage effect modeled</span>{/if}</div>
         {/each}
         <div class="ability-result">Modded Ability Strength <b>{abilityStrength}%</b><span>{loadoutBonuses.filter(b => b.source.includes('active') || b.source.includes('current Fury')).map(b => `${b.source}: ${b.value.toFixed(1)}%`).join(' · ') || 'No active ability buffs selected'}</span></div>
       </div>
       <div class="subsection-heading"><b>ARCHON SHARDS</b><small>Five Warframe slots</small></div>
       <div class="shard-slots">
         {#each shards as shard, i}
-          <div class="shard-row"><span class="slot-index">{String(i + 1).padStart(2, '0')}</span><select aria-label={`Archon shard ${i + 1}`} bind:value={shard.effect} onchange={() => result = null}>{#each shardEffects as option}<option value={option.value}>{option.label}</option>{/each}</select><label class="shard-tau"><input type="checkbox" bind:checked={shard.tauforged} disabled={shard.effect === 'none' || shard.effect === 'other'} onchange={() => result = null}/> Tauforged</label>{#if shard.effect === 'violetMeleeCrit'}<label class="shard-tau"><input type="checkbox" bind:checked={shard.violetHighEnergy} onchange={() => result = null}/> Max energy ≥500</label>{/if}</div>
+          <div class="shard-row"><span class="slot-index">{String(i + 1).padStart(2, '0')}</span><select use:themedSelect aria-label={`Archon shard ${i + 1}`} bind:value={shard.effect} onchange={() => result = null}>{#each shardEffects as option}<option value={option.value}>{option.label}</option>{/each}</select><label class="shard-tau"><input type="checkbox" bind:checked={shard.tauforged} disabled={shard.effect === 'none' || shard.effect === 'other'} onchange={() => result = null}/> Tauforged</label>{#if shard.effect === 'violetMeleeCrit'}<label class="shard-tau"><input type="checkbox" bind:checked={shard.violetHighEnergy} onchange={() => result = null}/> Max energy ≥500</label>{/if}</div>
         {/each}
       </div>
       <div class="subsection-heading"><b>WARFRAME ARCANES</b><small>Turn on only when the buff is active</small></div>
       <div class="arcane-slots">
         {#each frameArcanes as arcane, i}
-          <div class="arcane-row"><span class="slot-index">{i + 1}</span><select aria-label={`Warframe arcane ${i + 1}`} bind:value={arcane.name} onchange={() => result = null}>{#each arcaneChoices as choice}<option value={choice.value}>{choice.label}</option>{/each}</select><label class="shard-tau"><input type="checkbox" bind:checked={arcane.active} disabled={arcane.name === 'none' || arcane.name === 'other'} onchange={() => result = null}/> Buff active</label></div>
+          <div class="arcane-row"><span class="slot-index">{i + 1}</span><select use:themedSelect aria-label={`Warframe arcane ${i + 1}`} bind:value={arcane.name} onchange={() => result = null}>{#each arcaneChoices as choice}<option value={choice.value}>{choice.label}</option>{/each}</select><label class="shard-tau"><input type="checkbox" bind:checked={arcane.active} disabled={arcane.name === 'none' || arcane.name === 'other'} onchange={() => result = null}/> Buff active</label></div>
         {/each}
       </div>
       <label class="steel-toggle bond-toggle"><input type="checkbox" bind:checked={tenaciousBondActive} onchange={() => result = null}/><span class="switch"></span><span><b>Tenacious Bond</b><small>+1.2× final crit multiplier when companion crit chance is over 50%</small></span><span class="tag">CONDITIONAL</span></label>
       <div class="subsection-heading"><b>OTHER ACTIVE BUFFS</b><small>Enter the effective in-mission value</small></div>
       <div class="extra-buffs">
         {#each extraBuffs as buff, i}
-          <div class="extra-buff-row"><input aria-label="Buff source" placeholder="Source (e.g. ability)" bind:value={buff.source} onchange={() => result = null}/><select aria-label="Buff effect" bind:value={buff.kind} onchange={() => result = null}>{#each buffKinds as kind}<option value={kind.value}>{kind.label}</option>{/each}</select><input aria-label="Buff amount" type="number" step="0.1" bind:value={buff.value} onchange={() => result = null}/>{#if buff.kind === 'elementalPct'}<select aria-label="Element" bind:value={buff.element} onchange={() => result = null}>{#each ['Heat','Cold','Electricity','Toxin','Blast','Corrosive','Gas','Magnetic','Radiation','Viral','Void'] as element}<option value={element}>{element}</option>{/each}</select>{/if}<label class="buff-active"><input type="checkbox" bind:checked={buff.active} onchange={() => result = null}/> Active</label><button class="clear" aria-label="Remove buff" onclick={() => { extraBuffs = extraBuffs.filter((_, index) => index !== i); result = null; }}>×</button></div>
+          <div class="extra-buff-row"><input aria-label="Buff source" placeholder="Source (e.g. ability)" bind:value={buff.source} onchange={() => result = null}/><select use:themedSelect aria-label="Buff effect" bind:value={buff.kind} onchange={() => result = null}>{#each buffKinds as kind}<option value={kind.value}>{kind.label}</option>{/each}</select><input aria-label="Buff amount" type="number" step="0.1" bind:value={buff.value} onchange={() => result = null}/>{#if buff.kind === 'elementalPct'}<select use:themedSelect aria-label="Element" bind:value={buff.element} onchange={() => result = null}>{#each ['Heat','Cold','Electricity','Toxin','Blast','Corrosive','Gas','Magnetic','Radiation','Viral','Void'] as element}<option value={element}>{element}</option>{/each}</select>{/if}<label class="buff-active"><input type="checkbox" bind:checked={buff.active} onchange={() => result = null}/> Active</label><button class="clear" aria-label="Remove buff" onclick={() => { extraBuffs = extraBuffs.filter((_, index) => index !== i); result = null; }}>×</button></div>
         {/each}
-        <div class="extra-buff-row add-buff-row"><input aria-label="New buff source" placeholder="Buff source" bind:value={newBuff.source}/><select aria-label="New buff effect" bind:value={newBuff.kind}>{#each buffKinds as kind}<option value={kind.value}>{kind.label}</option>{/each}</select><input aria-label="New buff amount" type="number" step="0.1" bind:value={newBuff.value}/>{#if newBuff.kind === 'elementalPct'}<select aria-label="New buff element" bind:value={newBuff.element}>{#each ['Heat','Cold','Electricity','Toxin','Blast','Corrosive','Gas','Magnetic','Radiation','Viral','Void'] as element}<option value={element}>{element}</option>{/each}</select>{/if}<button class="add-buff" onclick={addExtraBuff}>Add</button></div>
+        <div class="extra-buff-row add-buff-row"><input aria-label="New buff source" placeholder="Buff source" bind:value={newBuff.source}/><select use:themedSelect aria-label="New buff effect" bind:value={newBuff.kind}>{#each buffKinds as kind}<option value={kind.value}>{kind.label}</option>{/each}</select><input aria-label="New buff amount" type="number" step="0.1" bind:value={newBuff.value}/>{#if newBuff.kind === 'elementalPct'}<select use:themedSelect aria-label="New buff element" bind:value={newBuff.element}>{#each ['Heat','Cold','Electricity','Toxin','Blast','Corrosive','Gas','Magnetic','Radiation','Viral','Void'] as element}<option value={element}>{element}</option>{/each}</select>{/if}<button class="add-buff" onclick={addExtraBuff}>Add</button></div>
       </div>
       <p class="fineprint">Supported direct effects update the hit calculation. Other shard and arcane choices can be recorded in the loadout but are not counted unless entered as an active buff above.</p>
     </section>
     </div>
     {:else if activeScreen === 'companion'}
-    <div class="build-column"><section class="panel"><div class="panel-heading"><div><div class="eyebrow">LOADOUT / COMPANION</div><h3>Companion configuration</h3></div></div><label class="field"><span>COMPANION</span><select bind:value={companion} onchange={() => result = null}><option value="">None equipped</option>{#each data?.companions ?? [] as item}<option>{item}</option>{/each}</select></label><div class="subsection-heading"><b>COMPANION EFFECTS</b><small>Conditional effects must be active in the scenario</small></div><label class="steel-toggle"><input type="checkbox" bind:checked={tenaciousBondActive} onchange={() => result = null}/><span class="switch"></span><span><b>Tenacious Bond active</b><small>Companion critical chance must exceed 50%.</small></span><span class="tag">+1.2× CRIT</span></label><p class="fineprint">Companion weapons and precepts are currently recorded as loadout context; their attack damage and other conditional effects are not simulated yet.</p></section></div>
+    <div class="build-column"><section class="panel"><label class="field"><span>COMPANION</span><select use:themedSelect bind:value={companion} onchange={() => result = null}><option value="">None equipped</option>{#each data?.companions ?? [] as item}<option>{item}</option>{/each}</select></label><div class="subsection-heading"><b>COMPANION EFFECTS</b><small>Conditional effects must be active in the scenario</small></div><label class="steel-toggle"><input type="checkbox" bind:checked={tenaciousBondActive} onchange={() => result = null}/><span class="switch"></span><span><b>Tenacious Bond active</b><small>Companion critical chance must exceed 50%.</small></span><span class="tag">+1.2× CRIT</span></label><p class="fineprint">Companion weapons and precepts are currently recorded as loadout context; their attack damage and other conditional effects are not simulated yet.</p></section></div>
     {:else if activeScreen === 'focus'}
-    <div class="build-column"><section class="panel"><div class="panel-heading"><div><div class="eyebrow">LOADOUT / FOCUS</div><h3>Focus school</h3></div></div><label class="field"><span>ACTIVE SCHOOL</span><select bind:value={focusSchool} onchange={() => result = null}>{#each focusSchools as school}<option>{school}</option>{/each}</select></label><p class="fineprint">School selection is stored with the scenario. Focus passives and active effects will be modeled as explicit toggles once their weapon interactions are defined.</p></section></div>
+    <div class="build-column"><section class="panel"><label class="field"><span>ACTIVE SCHOOL</span><select use:themedSelect bind:value={focusSchool} onchange={() => result = null}>{#each focusSchools as school}<option>{school}</option>{/each}</select></label><p class="fineprint">School selection is stored with the scenario. Focus passives and active effects will be modeled as explicit toggles once their weapon interactions are defined.</p></section></div>
     {:else if activeScreen === 'parazon'}
-    <div class="build-column"><section class="panel"><div class="panel-heading"><div><div class="eyebrow">LOADOUT / PARAZON</div><h3>Parazon configuration</h3></div></div><label class="field"><span>CONFIGURATION NAME</span><input bind:value={parazon} onchange={() => result = null}/></label><p class="fineprint">Parazon mods and mercy-triggered effects are tracked as configuration only; they do not change this direct-hit simulation.</p></section></div>
+    <div class="build-column"><section class="panel"><label class="field"><span>CONFIGURATION NAME</span><input bind:value={parazon} onchange={() => result = null}/></label><p class="fineprint">Parazon mods and mercy-triggered effects are tracked as configuration only; they do not change this direct-hit simulation.</p></section></div>
     {:else if activeScreen === 'loadouts'}
     <div class="loadouts-page">
       <section class="panel loadouts-intro">
-        <div class="panel-heading"><div><div class="eyebrow">CONFIGURATIONS / LOADOUTS</div><h3>Saved loadouts</h3></div><span class="counter">{savedLoadouts.length} saved</span></div>
+
         <p>Save a complete build by name and return to it later. Saves stay in this app on this device.</p>
         <div class="loadout-create-row">
           <label class="field"><span>NAME THIS LOADOUT</span><input aria-label="Saved loadout name" bind:value={savedLoadoutName} placeholder="e.g. Steel Path Viral Braton" onkeydown={(event) => { if (event.key === 'Enter') saveNamedLoadout(); }}/></label>
@@ -1231,22 +1482,14 @@
     {#if activeScreen === 'simulation'}
     <section class="right-column">
       <section class="panel target-panel">
-        <div class="panel-heading"><div><div class="eyebrow">02 / TARGET</div><h3>Enemy setup</h3></div><span class="target-icon ui-icon-control" aria-hidden="true">⌖</span></div>
+
         <div class="target-grid">
-          <label class="field"><span>WEAPON SLOT</span><select value={selectedWeaponSlot} onchange={(e) => chooseSimulationWeapon(e.currentTarget.value as WeaponSlot)}><option value="primary">Primary · {loadoutWeapons.primary}</option><option value="secondary">Secondary · {loadoutWeapons.secondary}</option><option value="melee">Melee · {loadoutWeapons.melee}</option></select></label>
-          <label class="field"><span>ENEMY</span><select bind:value={enemy} onchange={() => result = null}>{#each data?.enemies ?? [] as item}<option>{item}</option>{/each}</select></label>
+          <label class="field"><span>WEAPON SLOT</span><select use:themedSelect value={selectedWeaponSlot} onchange={(e) => chooseSimulationWeapon(e.currentTarget.value as WeaponSlot)}><option value="primary">Primary · {loadoutWeapons.primary}</option><option value="secondary">Secondary · {loadoutWeapons.secondary}</option><option value="melee">Melee · {loadoutWeapons.melee}</option></select></label>
+          <label class="field"><span>ENEMY</span><select use:themedSelect bind:value={enemy} onchange={() => result = null}>{#each data?.enemies ?? [] as item}<option>{item}</option>{/each}</select></label>
           <label class="field"><span>ENEMY LEVEL</span><input type="number" min="1" max="999" bind:value={level} onchange={() => result = null}/></label>
         </div>
-        {#if weaponProfile?.incarnon}
-          {#if weaponProfile.incarnon.requiresAdapter}
-            <label class="steel-toggle"><input type="checkbox" checked={currentIncarnonConfig.adapterInstalled} onchange={(event) => updateIncarnonConfig({ adapterInstalled: event.currentTarget.checked })}/><span class="switch"></span><span><b>{weaponProfile.incarnon.adapterName} installed</b><small>Unlock this weapon’s Incarnon Form and evolution perks</small></span><span class="tag">GENESIS</span></label>
-          {:else}
-            <div class="steel-toggle"><span class="switch" aria-hidden="true"></span><span><b>Native Incarnon weapon</b><small>Form and evolution perks are available</small></span><span class="tag">INCARNON</span></div>
-          {/if}
-          {#if !weaponProfile.incarnon.requiresAdapter || currentIncarnonConfig.adapterInstalled}
-            <label class="field compact"><span>{weaponProfile?.isMelee ? 'MELEE ATTACK' : 'FIRE MODE'}</span><select value={attackMode} onchange={(event) => setAttackMode(event.currentTarget.value)}>{#each weaponProfile?.attackModes.filter(mode => !mode.isIncarnon || !weaponProfile?.incarnon?.requiresAdapter || currentIncarnonConfig.adapterInstalled) ?? [] as mode}<option value={mode.id}>{mode.label}</option>{/each}</select></label>
-            <div class="subsection-heading"><b>INCARNON EVOLUTIONS</b><small>Configure installed perks on the weapon screen</small></div>
-          {/if}
+        {#if weaponProfile?.incarnon && (!weaponProfile.incarnon.requiresAdapter || currentIncarnonConfig.adapterInstalled)}
+          <label class="field compact"><span>{weaponProfile.isMelee ? 'MELEE ATTACK' : 'FIRE MODE'}</span><select use:themedSelect value={attackMode} onchange={(event) => setAttackMode(event.currentTarget.value)}>{#each weaponProfile.attackModes.filter(mode => !mode.isIncarnon || !weaponProfile?.incarnon?.requiresAdapter || currentIncarnonConfig.adapterInstalled) as mode}<option value={mode.id}>{mode.label}</option>{/each}</select></label>
         {/if}
         <label class="steel-toggle"><input type="checkbox" bind:checked={steelPath} onchange={() => result = null}/><span class="switch"></span><span><b>Steel Path</b><small>Apply Steel Path health and shield scaling</small></span><span class="tag">OPTIONAL</span></label>
         {#if weaponProfile?.adversary}<div class="adversary-summary"><b>{weaponProfile.adversary.family} Valence bonus</b><span>{currentAdversaryWeaponConfig.element ? `${currentAdversaryWeaponConfig.element} · ${Number(currentAdversaryWeaponConfig.bonusPct).toFixed(1)}%` : 'Set on the weapon screen before calculating'}</span><small>Native damage types are included from the weapon profile.</small></div>{/if}
@@ -1263,8 +1506,8 @@
         <div class="eyebrow">HIT CONDITIONS</div>
         <div class="segmented"><button class:active={hitZone === 'body'} onclick={() => { hitZone = 'body'; result = null; }}>Body</button><button class:active={hitZone === 'head'} onclick={() => { hitZone = 'head'; result = null; }}>Head</button></div>
         {#if hitZone === 'head'}<label class="field compact"><span>HEADSHOT MULTIPLIER <small>Editable assumption</small></span><input type="number" min="1" step="0.1" bind:value={headMultiplier} onchange={() => result = null}/></label>{/if}
-        <label class="field compact"><span>CRITICAL HIT</span><select bind:value={critMode} onchange={() => result = null}><option value="normal">Use weapon’s normal crit chance</option><option value="both">Show non-critical and critical</option></select></label>
-        <label class="field compact"><span>SIMULATION DURATION</span><select bind:value={simulationSeconds} onchange={() => result = null}><option value={5}>5 seconds</option><option value={10}>10 seconds</option><option value={20}>20 seconds</option><option value={30}>30 seconds</option></select></label>
+        <label class="field compact"><span>CRITICAL HIT</span><select use:themedSelect bind:value={critMode} onchange={() => result = null}><option value="normal">Use weapon’s normal crit chance</option><option value="both">Show non-critical and critical</option></select></label>
+        <label class="field compact"><span>SIMULATION DURATION</span><select use:themedSelect bind:value={simulationSeconds} onchange={() => result = null}><option value={5}>5 seconds</option><option value={10}>10 seconds</option><option value={20}>20 seconds</option><option value={30}>30 seconds</option></select></label>
         <div class="divider"></div><div class="eyebrow">INCLUDE IN THIS CALCULATION</div>
         <div class="include-grid"><label><input type="checkbox" bind:checked={includeFrameMods} onchange={() => result = null}/> Warframe mods & Ability Strength</label><label><input type="checkbox" bind:checked={includeAbilities} onchange={() => result = null}/> Active ability buffs</label><label><input type="checkbox" bind:checked={includeAuras} onchange={() => result = null}/> Aura effects</label><label><input type="checkbox" bind:checked={includeShards} onchange={() => result = null}/> Archon Shards</label><label><input type="checkbox" bind:checked={includeArcanes} onchange={() => result = null}/> Warframe Arcanes</label><label><input type="checkbox" bind:checked={includeCompanionEffects} onchange={() => result = null}/> Companion effects</label></div>
         <button class="calculate" disabled={!data || loading || Boolean(weaponProfile?.adversary && !currentAdversaryWeaponConfig.element)} onclick={calculate}>{loading ? 'Calculating…' : 'Calculate first hit'}<span>↗</span></button>
@@ -1337,17 +1580,90 @@
     {/if}
   </div>
   </div>
+  {#if rivenEditorOpen}
+    <div class="riven-editor-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) rivenEditorOpen = false; }}>
+      <dialog open class="riven-editor" aria-modal="true" aria-label="Edit Riven stats" onkeydown={(event) => { if (event.key === 'Escape') rivenEditorOpen = false; }}>
+        <header><div><div class="eyebrow">RIVEN MOD</div><h2>Edit {weapon} Riven</h2></div><button class="riven-editor-close" aria-label="Close Riven editor" onclick={() => rivenEditorOpen = false}>×</button></header>
+        <div class="riven-editor-body">
+          <div class="riven-meta">
+            <label>RIVEN RANK <input aria-label="Riven rank" type="number" min="0" max="8" value={currentRiven.rank} onchange={(e) => { const rank = Math.max(0, Math.min(8, Number(e.currentTarget.value) || 0)); updateRiven({ rank }); if (rivenCardIndex >= 0) { slots[rivenCardIndex] = { ...slots[rivenCardIndex], rank }; saveCurrentWeaponBuild(); } }}/></label>
+            <label>RIVEN POLARITY <select use:themedSelect value={currentRiven.modPolarity} onchange={(e) => updateRiven({ modPolarity: e.currentTarget.value })}><option value="">Select polarity</option><option value="AP_ATTACK">Madurai</option><option value="AP_DEFENSE">Vazarin</option><option value="AP_TACTIC">Naramon</option></select></label>
+            <label>SLOT POLARITY <select use:themedSelect value={currentRiven.slotPolarity} onchange={(e) => { updateRiven({ slotPolarity: e.currentTarget.value }); if (rivenCardIndex >= 0) { slots[rivenCardIndex] = { ...slots[rivenCardIndex], polarity: e.currentTarget.value }; saveCurrentWeaponBuild(); } }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select></label>
+            <span class="riven-drain">Capacity drain <b>{rivenDrain(currentRiven)}</b></span>
+          </div>
+          {#each currentRiven.traits as trait, i}
+            {@const stat = rivenStats.find(item => item.id === trait.statId)}
+            <div class="riven-trait">
+              <label><span>ATTRIBUTE</span><select use:themedSelect aria-label={`Riven attribute ${i + 1}`} value={trait.statId} onchange={(e) => updateRivenTrait(i, { statId: e.currentTarget.value })}>{#each rivenStats as option}<option value={option.id} disabled={!rivenStatCanRoll(option, trait.negative) || currentRiven.traits.some((other, j) => j !== i && other.statId === option.id)}>{option.name}{!rivenStatCanRoll(option, trait.negative) ? (option.supported ? ' · not available on this weapon' : ' · not calculated') : ''}</option>{/each}</select></label>
+              <label><span>DISPLAYED VALUE</span><input aria-label={`Riven value ${i + 1}`} type="number" step="0.1" value={trait.value} onchange={(e) => updateRivenTrait(i, { value: Number(e.currentTarget.value) || 0 })}/></label>
+              <span class="riven-sign">{trait.negative ? 'Negative stat' : 'Positive stat'}</span>
+              <button class="clear" aria-label="Remove Riven attribute" onclick={() => updateRiven({ traits: currentRiven.traits.filter((_, index) => index !== i) })}>×</button>
+            </div>
+            {#if stat && !stat.supported}<p class="fineprint">{stat.name} is recorded, but this attribute does not change the current damage simulation.</p>{/if}
+          {/each}
+          <div class="riven-actions"><button class="add-buff" onclick={() => addRivenTrait(false)} disabled={currentRiven.traits.filter(t => !t.negative).length >= 3}>Add positive attribute</button><button class="add-buff" onclick={() => addRivenTrait(true)} disabled={currentRiven.traits.some(t => t.negative)}>Add negative attribute</button></div>
+          <p class="fineprint">Enter the Riven’s displayed values directly. Weapon-specific disposition was removed in Update 44.1.3; values are not randomly generated. Supported damage effects apply to the simulation; utility attributes remain visible but are not yet modeled.</p>
+        </div>
+        <footer><span>Changes apply to this weapon’s damage calculation.</span><button class="riven-editor-done" onclick={() => rivenEditorOpen = false}>Done</button></footer>
+      </dialog>
+    </div>
+  {/if}
+  {#if incarnonEditorOpen && weaponProfile?.incarnon && (!weaponProfile.incarnon.requiresAdapter || currentIncarnonConfig.adapterInstalled)}
+    <div class="riven-editor-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) incarnonEditorOpen = false; }}>
+      <dialog open class="riven-editor incarnon-editor" aria-modal="true" aria-label="Edit Incarnon Genesis settings" onkeydown={(event) => { if (event.key === 'Escape') incarnonEditorOpen = false; }}>
+        <header><div><div class="eyebrow">INCARNON GENESIS</div><h2>{weaponProfile.incarnon.adapterName} settings</h2></div><button class="riven-editor-close" aria-label="Close Incarnon settings" onclick={() => incarnonEditorOpen = false}>×</button></header>
+        <div class="riven-editor-body">
+          <p class="fineprint">Choose one installed evolution perk for each tier. Selections are saved with this weapon and used by the damage calculation.</p>
+          <div class="subsection-heading"><b>INCARNON EVOLUTIONS</b><small>One perk per unlocked tier</small></div>
+          {#each ['2', '3', '4', '5'] as tier}
+            {#if (weaponProfile.incarnon.evolutions[tier] ?? []).length > 0}
+              <label class="field compact incarnon-evolution-field"><span>EVOLUTION {['', 'I', 'II', 'III', 'IV', 'V'][Number(tier)]}</span><select use:themedSelect value={evolutionSelection(tier)} onchange={(event) => setEvolutionSelection(tier, event.currentTarget.value)}><option value="">No perk selected</option>{#each weaponProfile.incarnon.evolutions[tier] as perk}<option value={perk}>{perk}</option>{/each}</select></label>
+            {/if}
+          {/each}
+          {#if !weaponProfile.incarnon.hasFormModes}<p class="fineprint">The current Wiki weapon module has no transformed attack profile for this melee weapon. Evolution options are listed, but Incarnon-form damage cannot be calculated from this snapshot.</p>{/if}
+          {#if selectedEvolutionOptions.length > 0}<details class="calculation-breakdown"><summary>Selected evolution effects</summary>{#each selectedEvolutionOptions as option}<p class="fineprint"><b>{option.name}</b> · {option.description}</p>{#each option.effects as effect}<p class="fineprint">{#if supportedIncarnonEffectKinds.has(effect.kind)}Applied by simulator: {effect.sourceText}{:else}Cataloged only: {effect.sourceText}{/if}</p>{/each}{/each}</details>{/if}
+          {#each weaponProfile.incarnon.notes as note}<p class="fineprint">{note}</p>{/each}
+        </div>
+        <footer><span>Changes apply to this weapon’s damage calculation.</span><button class="riven-editor-done" onclick={() => incarnonEditorOpen = false}>Done</button></footer>
+      </dialog>
+    </div>
+  {/if}
+  {#if arcanePickerOpen}
+    <div class="arcane-picker-backdrop">
+      <div class="arcane-picker" role="dialog" aria-modal="true" aria-label="Choose a weapon Arcane" tabindex="0" onkeydown={(event) => { if (event.key === 'Escape') arcanePickerOpen = false; }}>
+        <header><div><div class="eyebrow">WEAPON ARCANE</div><h2>Choose an Arcane</h2></div><button class="arcane-picker-close" aria-label="Close Arcane picker" onclick={() => arcanePickerOpen = false}>×</button></header>
+        <div class="arcane-picker-body">
+          <div class="arcane-picker-list" aria-label="Compatible Arcanes">
+            <button class:chosen={arcanePreviewName === 'none'} onclick={() => arcanePreviewName = 'none'}><span class="arcane-glyph">◇</span><span><b>Empty Arcane slot</b><small>Remove the selected Arcane</small></span></button>
+            {#each compatibleWeaponArcanes as arcane}
+              <button class:chosen={arcanePreviewName === arcane.name} onclick={() => arcanePreviewName = arcane.name}><span class="arcane-glyph">✦</span><span><b>{arcane.name}</b><small>{weaponArcaneModeled(arcane) ? 'Effect supported by the current model' : 'Saved in builds; effect not modeled yet'}</small></span></button>
+            {/each}
+          </div>
+          <aside class="arcane-picker-details">
+            {#if previewWeaponArcane}
+              <div class="arcane-detail-icon">✦</div><h3>{previewWeaponArcane.name}</h3>
+              <p>{(previewWeaponArcane.rankStats[Math.min(currentWeaponArcane.rank, previewWeaponArcane.rankStats.length - 1)] ?? []).join(' ') || 'No rank description available.'}</p>
+              <div class="arcane-rank-list"><b>RANK EFFECTS</b>{#each previewWeaponArcane.rankStats as stats, index}<div><span>Rank {index}</span><span>{stats.join(' ') || '—'}</span></div>{/each}</div>
+            {:else}<div class="arcane-picker-empty"><span>＋</span><b>Select an Arcane to view its stats</b></div>{/if}
+          </aside>
+        </div>
+        <footer><span>{compatibleWeaponArcanes.length} compatible Arcanes</span><button class="arcane-equip" onclick={() => { updateWeaponArcane({ name: arcanePreviewName || 'none', stacks: 0 }); arcanePickerOpen = false; }}>Equip selected</button></footer>
+      </div>
+    </div>
+  {/if}
 </main>
 
 <style>
   :global(*){box-sizing:border-box} :global(body){margin:0;background:var(--app-bg);color:var(--app-text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14px;color-scheme:dark} :global(button),:global(input),:global(select){font:inherit;color-scheme:dark}
-  main{width:100%;max-width:none;margin:0;padding:0 12px}.topbar{height:56px;padding:0 4px;border-bottom:1px solid var(--app-line-soft);display:flex;align-items:center;justify-content:space-between}.brand{display:flex;align-items:center;gap:12px}.mark{width:34px;height:34px;border:1px solid var(--app-accent);color:var(--app-accent);display:grid;place-items:center;font-weight:800;font-size:18px;transform:rotate(45deg)}.mark::first-letter{transform:rotate(-45deg)}.eyebrow{font-size:10px;font-weight:800;letter-spacing:1.55px;color:var(--app-accent)}.brand h1{font-size:15px;margin:3px 0 0;letter-spacing:.1px}.status{color:var(--app-muted);font-size:11px;display:flex;align-items:center;gap:9px}.pulse,.readout-dot{height:7px;width:7px;background:var(--app-accent);border-radius:50%;box-shadow:0 0 12px color-mix(in srgb, var(--app-accent) 50%, transparent)}.separator{color:var(--app-line)}.layout{display:grid;grid-template-columns:1.02fr .98fr;gap:17px;align-items:start}.panel{background:var(--ed-panel);border:1px solid var(--app-line-soft);border-radius:var(--app-radius);padding:21px}.panel-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}.panel-heading h3{margin:5px 0 0;font-size:17px;font-weight:600}.counter{font-size:11px;color:var(--app-text);border:1px solid var(--app-line);padding:5px 8px;border-radius:var(--app-radius)}.field{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}.field>span,.field-label{font-size:10px;letter-spacing:1.1px;font-weight:750;color:var(--app-muted)}.field select,.field input,.rank-control input,.search input{color:var(--app-text);background:var(--app-control);border:1px solid var(--app-line);border-radius:var(--app-radius);padding:10px 11px;outline:none;min-width:0}.field select option{background:var(--app-control);color:var(--app-text)}.field select:focus,.field input:focus{border-color:var(--app-focus);box-shadow:0 0 0 1px color-mix(in srgb, var(--app-focus) 45%, transparent)}.capacity-row{display:flex;justify-content:space-between;align-items:center;padding:11px 0 14px;border-bottom:1px solid var(--app-line-soft)}.capacity-row small,.steel-toggle small{display:block;color:var(--app-muted);font-size:11px;margin-top:4px}.capacity-input{display:flex;align-items:center;gap:12px}.capacity-input b{font-size:13px;color:var(--app-accent)}.capacity-input i{font-style:normal;color:var(--app-muted);font-weight:500}.catalyst-toggle{height:42px;display:flex;align-items:center;gap:9px;color:var(--app-text);font-size:11px}.tag{border:1px solid var(--app-line);border-radius:var(--app-radius);color:var(--app-muted);padding:4px 6px;font-size:9px;font-weight:800;letter-spacing:.8px}.slots{display:grid;gap:7px}.slot-row{display:flex;gap:9px;align-items:stretch}.slot-index{width:28px;display:grid;place-items:center;font-size:10px;color:var(--app-muted);border:1px solid var(--app-line-soft);border-radius:var(--app-radius)}.slot-content{flex:1;min-width:0;display:grid;gap:5px}.slot-options{display:flex;gap:6px;align-items:center;min-height:29px}.slot-options select{padding:6px 8px;font-size:11px;color:var(--app-text)}.rank-control{margin-left:auto;color:var(--app-muted);font-size:9px;letter-spacing:.7px;display:flex;align-items:center;gap:6px}.rank-control input{width:48px;padding:5px 6px;font-size:11px}.clear{background:none;border:0;color:var(--app-muted);font-size:18px;cursor:pointer;padding:0 7px}.search{margin-top:13px;border:1px solid var(--app-line);background:var(--app-control);border-radius:var(--app-radius);display:flex;align-items:center;padding:0 9px;gap:8px;color:var(--app-muted)}.search input{border:0;background:none;flex:1;padding:9px 0;font-size:12px}.search small{font-size:10px;color:var(--app-muted)}.fineprint{font-size:10px;line-height:1.55;color:var(--app-muted);margin:12px 0 0}.right-column{display:grid;gap:17px}.target-icon{font-size:20px;color:var(--app-accent)}.target-grid{display:grid;grid-template-columns:1.1fr 1fr .45fr;gap:12px}.steel-toggle{display:flex;align-items:center;gap:9px;padding:10px;background:var(--app-control);border:1px solid var(--app-line-soft);border-radius:var(--app-radius);cursor:pointer}.steel-toggle input{display:none}.switch{width:25px;height:14px;border-radius:10px;background:var(--app-line);position:relative;transition:.15s}.switch:after{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;background:var(--app-text);border-radius:50%;transition:.15s}.steel-toggle input:checked+.switch{background:color-mix(in srgb, var(--app-accent) 30%, var(--app-bg))}.steel-toggle input:checked+.switch:after{left:13px;background:var(--app-accent)}.steel-toggle b{font-size:12px}.steel-toggle .tag{margin-left:auto}.divider{height:1px;background:var(--ui-divider);margin:18px 0}.segmented{display:flex;background:var(--app-control);padding:3px;border:1px solid var(--app-line-soft);border-radius:var(--app-radius);margin:9px 0 14px}.segmented button{flex:1;background:transparent;border:0;color:var(--app-muted);padding:8px;border-radius:2px;font-size:12px;cursor:pointer}.segmented button.active{background:color-mix(in srgb, var(--app-accent) 14%, var(--app-bg));color:var(--app-text)}.compact{margin:12px 0}.compact>span{display:flex;justify-content:space-between}.compact>span small{font-size:10px;letter-spacing:0;color:var(--app-muted);font-weight:500}.compact input,.compact select{padding:9px 10px}.calculate{width:100%;border:1px solid var(--app-line);background:var(--app-accent);color:var(--ed-bg);border-radius:var(--app-radius);padding:12px 14px;text-align:left;font-weight:750;font-size:12px;cursor:pointer;margin-top:4px}.calculate span{float:right;font-size:15px;line-height:12px}.calculate:disabled{opacity:.65;cursor:default}.results-panel{min-height:300px}.results-panel .panel-heading{margin-bottom:13px}.empty-result{min-height:210px;border:1px dashed var(--app-line);border-radius:var(--app-radius);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}.crosshair{font-size:27px;color:var(--app-accent);margin-bottom:9px}.empty-result b{font-size:14px}.empty-result p{max-width:230px;color:var(--app-muted);font-size:11px;line-height:1.6}.damage-number{font-size:45px;font-weight:650;letter-spacing:-2px;color:var(--app-accent);display:flex;align-items:baseline;gap:9px}.damage-number small{font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--app-muted);font-weight:600}.result-caption{font-size:11px;color:var(--app-muted);margin-top:1px}.stat-grid{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--ui-divider);border-bottom:1px solid var(--ui-divider);margin:17px 0}.stat{padding:11px 7px;border-bottom:1px solid var(--ui-divider)}.stat:nth-child(odd){border-right:1px solid var(--ui-divider)}.stat:nth-child(n+3){border-bottom:0}.stat span{font-size:9px;letter-spacing:.9px;color:var(--app-muted);font-weight:750}.stat b{display:block;font-size:17px;margin-top:4px;font-weight:550}.stat i{font-size:11px;color:var(--app-muted);font-style:normal;margin-left:3px}.damage-types{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}.damage-types .field-label{grid-column:1/-1}.damage-types span{display:flex;justify-content:space-between;color:var(--app-text);font-size:11px}.damage-types b{color:var(--app-text);font-weight:550}details{border-top:1px solid var(--ui-divider);padding-top:12px;color:var(--app-text);font-size:11px}summary{cursor:pointer}details ul{padding-left:17px;color:var(--app-muted);line-height:1.6}.error{background:color-mix(in srgb, var(--ed-danger) 18%, var(--app-bg));border:1px solid var(--ed-danger);color:var(--ed-fg);border-radius:var(--app-radius);padding:11px 13px;margin:0 0 15px;font-size:11px}.loading{color:var(--app-muted);font-size:12px;padding:8px 0 18px}
-  .catalyst-toggle label{display:flex;align-items:center;gap:5px;color:#818686;font-size:8px;letter-spacing:.6px}.catalyst-toggle label input[type=number]{width:38px;background:var(--app-control);border:1px solid #303436;color:#eee;border-radius:3px;padding:4px;font-size:10px}.catalyst-toggle label.catalyst-check{font-size:9px;letter-spacing:0;color:#aeb2b0}.catalyst-toggle .tag{margin-left:auto}
+  main{width:100%;max-width:none;margin:0;padding:0 12px}.topbar{height:56px;padding:0 4px;border-bottom:1px solid var(--app-line-soft);display:flex;align-items:center;justify-content:space-between}.brand{display:flex;align-items:center;gap:12px}.mark{width:34px;height:34px;border:1px solid var(--app-accent);color:var(--app-accent);display:grid;place-items:center;font-weight:800;font-size:18px;transform:rotate(45deg)}.mark::first-letter{transform:rotate(-45deg)}.eyebrow{font-size:10px;font-weight:800;letter-spacing:1.55px;color:var(--app-accent)}.brand h1{font-size:15px;margin:3px 0 0;letter-spacing:.1px}.status{color:var(--app-muted);font-size:11px;display:flex;align-items:center;gap:9px}.pulse,.readout-dot{height:7px;width:7px;background:var(--app-accent);border-radius:50%;box-shadow:0 0 12px color-mix(in srgb, var(--app-accent) 50%, transparent)}.separator{color:var(--app-line)}.layout{display:grid;grid-template-columns:1.02fr .98fr;gap:17px;align-items:start}.panel{background:var(--ed-panel);border:1px solid var(--app-line-soft);border-radius:var(--app-radius);padding:21px}.panel-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}.panel-heading h3{margin:5px 0 0;font-size:17px;font-weight:600}.field{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}.field>span,.field-label{font-size:10px;letter-spacing:1.1px;font-weight:750;color:var(--app-muted)}.field select,.field input,.rank-control input,.search input{color:var(--app-text);background:var(--app-control);border:1px solid var(--app-line);border-radius:var(--app-radius);padding:10px 11px;outline:none;min-width:0}.field select option{background:var(--app-control);color:var(--app-text)}.field select:focus,.field input:focus{border-color:var(--app-focus);box-shadow:0 0 0 1px color-mix(in srgb, var(--app-focus) 45%, transparent)}.steel-toggle small{display:block;color:var(--app-muted);font-size:11px;margin-top:4px}.capacity-input{display:flex;align-items:center;gap:12px}.capacity-input b{font-size:13px;color:var(--app-accent)}.capacity-input i{font-style:normal;color:var(--app-muted);font-weight:500}.catalyst-toggle{height:42px;display:flex;align-items:center;gap:9px;color:var(--app-text);font-size:11px}.tag{border:1px solid var(--app-line);border-radius:var(--app-radius);color:var(--app-muted);padding:4px 6px;font-size:9px;font-weight:800;letter-spacing:.8px}.slots{display:grid;gap:7px}.slot-row{display:flex;gap:9px;align-items:stretch}.slot-index{width:28px;display:grid;place-items:center;font-size:10px;color:var(--app-muted);border:1px solid var(--app-line-soft);border-radius:var(--app-radius)}.slot-content{flex:1;min-width:0;display:grid;gap:5px}.slot-options{display:flex;gap:6px;align-items:center;min-height:29px}.slot-options select{padding:6px 8px;font-size:11px;color:var(--app-text)}.rank-control{margin-left:auto;color:var(--app-muted);font-size:9px;letter-spacing:.7px;display:flex;align-items:center;gap:6px}.rank-control input{width:48px;padding:5px 6px;font-size:11px}.clear{background:none;border:0;color:var(--app-muted);font-size:18px;cursor:pointer;padding:0 7px}.search{margin-top:13px;border:1px solid var(--app-line);background:var(--app-control);border-radius:var(--app-radius);display:flex;align-items:center;padding:0 9px;gap:8px;color:var(--app-muted)}.search input{border:0;background:none;flex:1;padding:9px 0;font-size:12px}.search small{font-size:10px;color:var(--app-muted)}.fineprint{font-size:10px;line-height:1.55;color:var(--app-muted);margin:12px 0 0}.right-column{display:grid;gap:17px}.target-grid{display:grid;grid-template-columns:1.1fr 1fr .45fr;gap:12px}.steel-toggle{display:flex;align-items:center;gap:9px;padding:10px;background:var(--app-control);border:1px solid var(--app-line-soft);border-radius:var(--app-radius);cursor:pointer}.steel-toggle input{display:none}.switch{width:25px;height:14px;border-radius:10px;background:var(--app-line);position:relative;transition:.15s}.switch:after{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;background:var(--app-text);border-radius:50%;transition:.15s}.steel-toggle input:checked+.switch{background:color-mix(in srgb, var(--app-accent) 30%, var(--app-bg))}.steel-toggle input:checked+.switch:after{left:13px;background:var(--app-accent)}.steel-toggle b{font-size:12px}.steel-toggle .tag{margin-left:auto}.divider{height:1px;background:var(--ui-divider);margin:18px 0}.segmented{display:flex;background:var(--app-control);padding:3px;border:1px solid var(--app-line-soft);border-radius:var(--app-radius);margin:9px 0 14px}.segmented button{flex:1;background:transparent;border:0;color:var(--app-muted);padding:8px;border-radius:2px;font-size:12px;cursor:pointer}.segmented button.active{background:color-mix(in srgb, var(--app-accent) 14%, var(--app-bg));color:var(--app-text)}.compact{margin:12px 0}.compact>span{display:flex;justify-content:space-between}.compact>span small{font-size:10px;letter-spacing:0;color:var(--app-muted);font-weight:500}.compact input,.compact select{padding:9px 10px}.calculate{width:100%;border:1px solid var(--app-line);background:var(--app-accent);color:var(--ed-bg);border-radius:var(--app-radius);padding:12px 14px;text-align:left;font-weight:750;font-size:12px;cursor:pointer;margin-top:4px}.calculate span{float:right;font-size:15px;line-height:12px}.calculate:disabled{opacity:.65;cursor:default}.results-panel{min-height:300px}.results-panel .panel-heading{margin-bottom:13px}.empty-result{min-height:210px;border:1px dashed var(--app-line);border-radius:var(--app-radius);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}.crosshair{font-size:27px;color:var(--app-accent);margin-bottom:9px}.empty-result b{font-size:14px}.empty-result p{max-width:230px;color:var(--app-muted);font-size:11px;line-height:1.6}.damage-number{font-size:45px;font-weight:650;letter-spacing:-2px;color:var(--app-accent);display:flex;align-items:baseline;gap:9px}.damage-number small{font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--app-muted);font-weight:600}.result-caption{font-size:11px;color:var(--app-muted);margin-top:1px}.stat-grid{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--ui-divider);border-bottom:1px solid var(--ui-divider);margin:17px 0}.stat{padding:11px 7px;border-bottom:1px solid var(--ui-divider)}.stat:nth-child(odd){border-right:1px solid var(--ui-divider)}.stat:nth-child(n+3){border-bottom:0}.stat span{font-size:9px;letter-spacing:.9px;color:var(--app-muted);font-weight:750}.stat b{display:block;font-size:17px;margin-top:4px;font-weight:550}.stat i{font-size:11px;color:var(--app-muted);font-style:normal;margin-left:3px}.damage-types{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}.damage-types .field-label{grid-column:1/-1}.damage-types span{display:flex;justify-content:space-between;color:var(--app-text);font-size:11px}.damage-types b{color:var(--app-text);font-weight:550}details{border-top:1px solid var(--ui-divider);padding-top:12px;color:var(--app-text);font-size:11px}summary{cursor:pointer}details ul{padding-left:17px;color:var(--app-muted);line-height:1.6}.error{background:color-mix(in srgb, var(--ed-danger) 18%, var(--app-bg));border:1px solid var(--ed-danger);color:var(--ed-fg);border-radius:var(--app-radius);padding:11px 13px;margin:0 0 15px;font-size:11px}.loading{color:var(--app-muted);font-size:12px;padding:8px 0 18px}
+  .catalyst-toggle label{display:flex;align-items:center;gap:5px;color:#818686;font-size:8px;letter-spacing:.6px}.catalyst-toggle label input[type=number]{width:38px;background:var(--app-control);border:1px solid #303436;color:#eee;border-radius:3px;padding:4px;font-size:10px}.catalyst-toggle label.catalyst-check{position:relative;gap:7px;font-size:9px;letter-spacing:0;color:#aeb2b0;cursor:pointer}.catalyst-check input[type=checkbox]{position:absolute;width:1px;height:1px;margin:0;opacity:0}.catalyst-check .switch{flex:none}.catalyst-check input:checked+.switch{background:color-mix(in srgb,var(--app-accent) 30%,var(--app-bg))}.catalyst-check input:checked+.switch:after{left:13px;background:var(--app-accent)}.catalyst-check input:focus-visible+.switch{outline:2px solid var(--app-focus);outline-offset:2px}.catalyst-toggle .capacity-input{margin-left:auto;gap:7px;white-space:nowrap}
+  .incarnon-genesis-check{white-space:nowrap}.incarnon-native-label{color:#aeb2b0;font-size:9px;white-space:nowrap}.incarnon-edit-button{height:24px;padding:0 8px;border:1px solid var(--app-line);border-radius:var(--app-radius);background:var(--app-control);color:var(--app-text);font-size:8px;font-weight:800;letter-spacing:.5px;cursor:pointer}.incarnon-edit-button:hover{border-color:var(--app-focus);color:var(--app-focus)}.incarnon-evolution-field{margin:12px 0}.incarnon-editor .calculation-breakdown{margin-top:14px}
+  .incarnon-mode-control{display:flex;align-items:center;gap:4px;color:#818686;font-size:8px;white-space:nowrap}.incarnon-mode-dropdown{width:128px;max-width:14vw;height:24px;padding:2px 6px;border:1px solid var(--app-line);border-radius:var(--app-radius);background:var(--app-control);color:var(--app-text);font-size:9px}
   .calculation-breakdown{margin-top:12px}.calculation-breakdown summary{color:var(--app-accent);font-weight:650}.calc-steps{display:grid;gap:10px;margin-top:12px}.calc-step{display:grid;gap:4px;padding-left:9px;border-left:2px solid var(--app-line-soft)}.calc-step b{font-size:10px;color:#d4d8d5}.calc-step code,.calc-result code{font:11px ui-monospace,SFMono-Regular,Consolas,monospace;color:#e5e9e5;overflow-wrap:anywhere}.calc-step small{font-size:10px;color:#a5aba8;line-height:1.45}.calc-result{display:flex;flex-direction:column;gap:5px;padding:9px;background:color-mix(in srgb, var(--app-accent) 8%, var(--app-bg));border:1px solid var(--app-line);border-radius:3px}.calc-result span{font-size:9px;letter-spacing:.8px;color:var(--app-accent);font-weight:750}
   .attack-meta{display:flex;flex-wrap:wrap;gap:12px;margin:-8px 0 15px;color:#aab1ad;font-size:10px}.attack-meta span{letter-spacing:.7px}.attack-meta b{color:var(--app-accent);font-weight:600;margin-left:4px}
-  main{width:100%;max-width:none;margin:0;padding:0 12px}.workbench{display:grid;grid-template-columns:220px minmax(0,1fr);gap:17px;align-items:start}.layout{grid-template-columns:1fr;min-width:0}.layout.sim-layout{grid-template-columns:1fr}.right-column{grid-template-columns:1fr 1fr;align-items:start}.loadout-rail{position:sticky;top:14px;display:grid;gap:6px;padding:12px;background:var(--ed-panel);border:1px solid var(--app-line-soft);border-radius:5px}.rail-heading{display:flex;justify-content:space-between;align-items:center;padding:2px 3px 7px}.rail-heading>span{font-size:8px;color:#9da4a0;border:1px solid #363b3d;padding:4px 6px;border-radius:3px}.rail-item{width:100%;display:grid;grid-template-columns:35px minmax(0,1fr) 12px;gap:8px;align-items:center;text-align:left;background:var(--app-control);border:1px solid var(--app-line-soft);border-radius:3px;padding:7px;color:#e5e9e5;cursor:pointer}.rail-item:hover,.rail-item.rail-active{border-color:var(--app-focus);background:color-mix(in srgb, var(--app-accent) 8%, var(--app-bg))}.rail-icon{width:32px;height:32px;display:grid;place-items:center;border:1px solid #2c3949;color:#779de2;font-size:17px}.rail-icon.frame-icon{color:#f06bd4;border-color:#60365e}.rail-item b{display:block;font-size:9px;letter-spacing:.8px}.rail-item small{display:block;margin-top:3px;color:#a9b0ad;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rail-item i{font-style:normal;color:#a6b0ab}.rail-divider{height:1px;background:var(--app-line-soft);margin:5px 0}.rail-simulate{display:flex;align-items:center;gap:8px;width:100%;padding:10px 8px;background:var(--app-accent);border:0;border-radius:3px;color:#171a0d;font-size:9px;font-weight:850;letter-spacing:.6px;text-align:left;cursor:pointer}.rail-simulate span{font-size:16px}.rail-simulate i{margin-left:auto;font-style:normal;font-size:14px}.weapon-select-row{display:flex;gap:8px;align-items:center;min-width:0;margin:6px 0}.weapon-select-row>span{font-size:9px;letter-spacing:.8px;color:#a8afac;font-weight:800}.weapon-select-row select{min-width:0;flex:1;padding:8px;background:var(--app-control);border:1px solid var(--app-line);color:#f0f2ed;border-radius:3px;font-size:11px}.frame-rank-row label{display:flex;align-items:center;gap:4px;color:#9ea6a2;font-size:8px;letter-spacing:.5px;white-space:nowrap}.frame-rank-row input{width:42px;padding:5px;background:var(--app-control);border:1px solid #414749;color:#f0f2ed;border-radius:3px;font-size:10px}.frame-rank-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:8px 0}.frame-rank-row>b{margin-left:auto;color:#aeb5b1;font-size:9px;letter-spacing:.7px}.frame-rank-row strong,.frame-capacity>b{color:var(--app-accent)}.frame-capacity{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--app-line-soft);border-bottom:1px solid var(--app-line-soft)}.frame-capacity>span{font-size:9px;letter-spacing:.8px;color:#a6abaa;font-weight:800}.frame-capacity>b{margin-left:auto;font-size:12px}.frame-capacity>small{flex:0 0 100%;font-size:9px;color:#949b97}.ability-config{display:grid;gap:8px}.ability-result{display:flex;justify-content:space-between;gap:10px;padding:9px;background:color-mix(in srgb, var(--app-accent) 8%, var(--app-bg));border:1px solid var(--app-line);border-radius:3px;color:#b9c68a;font-size:10px}.ability-result b{color:var(--app-text)}.ability-result span{color:var(--app-accent)}.ability-row{display:flex;gap:7px;align-items:center;min-width:0;padding:7px;background:var(--app-control);border:1px solid var(--app-line-soft);border-radius:3px}.ability-row>select{flex:1;min-width:0;padding:7px;background:#151719;border:1px solid var(--app-line);color:#f0f2ed;border-radius:3px;font-size:10px}.ability-stack{display:flex;align-items:center;gap:4px;color:#aab1ad;font-size:9px;white-space:nowrap}.ability-stack input{width:58px;padding:5px;background:#151719;border:1px solid var(--app-line);color:#f0f2ed;border-radius:3px}.include-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:11px 0 14px}.include-grid label{display:flex;gap:6px;align-items:center;color:#c1c6c3;font-size:10px}.include-grid input{accent-color:var(--app-accent)}.right-column{display:grid;gap:17px;min-width:0}.build-column{display:grid;gap:17px;min-width:0}
+  main{width:100%;max-width:none;margin:0;padding:0 12px}.workbench{display:grid;grid-template-columns:220px minmax(0,1fr);gap:17px;align-items:start}.layout{grid-template-columns:1fr;min-width:0}.layout.sim-layout{grid-template-columns:1fr}.right-column{grid-template-columns:1fr 1fr;align-items:start}.loadout-rail{position:sticky;top:14px;display:grid;gap:6px;padding:12px;background:var(--ed-panel);border:1px solid var(--app-line-soft);border-radius:5px}.rail-heading{display:flex;justify-content:space-between;align-items:center;padding:2px 3px 7px}.rail-heading>span{font-size:8px;color:#9da4a0;border:1px solid #363b3d;padding:4px 6px;border-radius:3px}.rail-item{width:100%;display:grid;grid-template-columns:35px minmax(0,1fr) 12px;gap:8px;align-items:center;text-align:left;background:var(--app-control);border:1px solid var(--app-line-soft);border-radius:3px;padding:7px;color:#e5e9e5;cursor:pointer}.rail-item:hover,.rail-item.rail-active{border-color:var(--app-focus);background:color-mix(in srgb, var(--app-accent) 8%, var(--app-bg))}.rail-icon{width:32px;height:32px;display:grid;place-items:center;border:1px solid #2c3949;color:#779de2;font-size:17px}.rail-icon.frame-icon{color:#f06bd4;border-color:#60365e}.rail-item b{display:block;font-size:9px;letter-spacing:.8px}.rail-item small{display:block;margin-top:3px;color:#a9b0ad;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rail-item i{font-style:normal;color:#a6b0ab}.rail-divider{height:1px;background:var(--app-line-soft);margin:5px 0}.rail-simulate{display:flex;align-items:center;gap:8px;width:100%;padding:10px 8px;background:var(--app-accent);border:0;border-radius:3px;color:#171a0d;font-size:9px;font-weight:850;letter-spacing:.6px;text-align:left;cursor:pointer}.rail-simulate span{font-size:16px}.rail-simulate i{margin-left:auto;font-style:normal;font-size:14px}.weapon-select-row{display:flex;gap:8px;align-items:center;min-width:0;margin:6px 0}.weapon-select-row>span{font-size:9px;letter-spacing:.8px;color:#a8afac;font-weight:800}.frame-rank-row label{display:flex;align-items:center;gap:4px;color:#9ea6a2;font-size:8px;letter-spacing:.5px;white-space:nowrap}.frame-rank-row input{width:42px;padding:5px;background:var(--app-control);border:1px solid #414749;color:#f0f2ed;border-radius:3px;font-size:10px}.frame-rank-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:8px 0}.frame-rank-row>b{margin-left:auto;color:#aeb5b1;font-size:9px;letter-spacing:.7px}.frame-rank-row strong,.frame-capacity>b{color:var(--app-accent)}.frame-capacity{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--app-line-soft);border-bottom:1px solid var(--app-line-soft)}.frame-capacity>span{font-size:9px;letter-spacing:.8px;color:#a6abaa;font-weight:800}.frame-capacity>b{margin-left:auto;font-size:12px}.frame-capacity>small{flex:0 0 100%;font-size:9px;color:#949b97}.ability-config{display:grid;gap:8px}.ability-result{display:flex;justify-content:space-between;gap:10px;padding:9px;background:color-mix(in srgb, var(--app-accent) 8%, var(--app-bg));border:1px solid var(--app-line);border-radius:3px;color:#b9c68a;font-size:10px}.ability-result b{color:var(--app-text)}.ability-result span{color:var(--app-accent)}.ability-row{display:flex;gap:7px;align-items:center;min-width:0;padding:7px;background:var(--app-control);border:1px solid var(--app-line-soft);border-radius:3px}.ability-row>select{flex:1;min-width:0;padding:7px;background:#151719;border:1px solid var(--app-line);color:#f0f2ed;border-radius:3px;font-size:10px}.ability-stack{display:flex;align-items:center;gap:4px;color:#aab1ad;font-size:9px;white-space:nowrap}.ability-stack input{width:58px;padding:5px;background:#151719;border:1px solid var(--app-line);color:#f0f2ed;border-radius:3px}.include-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:11px 0 14px}.include-grid label{display:flex;gap:6px;align-items:center;color:#c1c6c3;font-size:10px}.include-grid input{accent-color:var(--app-accent)}.right-column{display:grid;gap:17px;min-width:0}.build-column{display:grid;gap:17px;min-width:0}
   .mechanic-field{margin:-3px 0 15px}.mechanic-field small{color:#a6abaa;font-size:10px;margin-top:-3px}.proc-readout{font-size:11px;color:var(--app-accent);margin-top:5px}.crit-comparison{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--ui-divider);border-bottom:1px solid var(--ui-divider);margin:7px 0 10px}.crit-comparison>div{padding:10px 9px}.crit-comparison>div+div{border-left:1px solid var(--ui-divider)}.crit-comparison span{display:block;color:var(--app-muted);font-size:9px;font-weight:750;letter-spacing:.8px}.crit-comparison b{display:flex;align-items:baseline;gap:6px;color:var(--app-accent);font-size:30px;line-height:1.2}.crit-comparison small{color:var(--app-muted);font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
-  .build-column{display:grid;gap:17px;min-width:0}.squad-panel .panel-heading{margin-bottom:15px}.subsection-heading{display:flex;justify-content:space-between;gap:8px;margin:17px 0 8px;color:#a8afac;font-size:9px;letter-spacing:.8px}.subsection-heading small{font-size:9px;letter-spacing:0;font-weight:500;color:#989f9c}.shard-slots,.arcane-slots{display:grid;gap:6px}.shard-row,.arcane-row{display:flex;gap:7px;align-items:center;min-width:0}.shard-row>select,.arcane-row>select{flex:1;min-width:0;padding:7px;background:var(--app-control);border:1px solid var(--app-line);color:#eff1ed;border-radius:3px;font-size:10px}.shard-tau{display:flex;align-items:center;gap:4px;color:#b8bfbb;font-size:9px;white-space:nowrap}.shard-tau input,.buff-active input{accent-color:var(--app-accent)}.bond-toggle{margin-top:12px}.extra-buffs{display:grid;gap:6px}.extra-buff-row{display:flex;align-items:center;gap:5px;min-width:0}.extra-buff-row input,.extra-buff-row select{min-width:0;padding:7px 6px;background:var(--app-control);border:1px solid var(--app-line);color:#eff1ed;border-radius:3px;font-size:9px}.extra-buff-row input:first-child{flex:1.3}.extra-buff-row select{flex:1}.extra-buff-row input[type=number]{width:60px;flex:0 0 60px}.buff-active{display:flex;align-items:center;gap:3px;color:#adb4b0;font-size:9px;white-space:nowrap}.add-buff{border:1px solid var(--app-line);background:color-mix(in srgb, var(--app-accent) 10%, var(--app-bg));color:var(--app-accent);border-radius:3px;padding:6px 8px;font-size:9px;cursor:pointer}
+  .build-column{display:grid;gap:17px;min-width:0}.subsection-heading{display:flex;justify-content:space-between;gap:8px;margin:17px 0 8px;color:#a8afac;font-size:9px;letter-spacing:.8px}.subsection-heading small{font-size:9px;letter-spacing:0;font-weight:500;color:#989f9c}.shard-slots,.arcane-slots{display:grid;gap:6px}.shard-row,.arcane-row{display:flex;gap:7px;align-items:center;min-width:0}.shard-row>select,.arcane-row>select{flex:1;min-width:0;padding:7px;background:var(--app-control);border:1px solid var(--app-line);color:#eff1ed;border-radius:3px;font-size:10px}.shard-tau{display:flex;align-items:center;gap:4px;color:#b8bfbb;font-size:9px;white-space:nowrap}.shard-tau input,.buff-active input{accent-color:var(--app-accent)}.bond-toggle{margin-top:12px}.extra-buffs{display:grid;gap:6px}.extra-buff-row{display:flex;align-items:center;gap:5px;min-width:0}.extra-buff-row input,.extra-buff-row select{min-width:0;padding:7px 6px;background:var(--app-control);border:1px solid var(--app-line);color:#eff1ed;border-radius:3px;font-size:9px}.extra-buff-row input:first-child{flex:1.3}.extra-buff-row select{flex:1}.extra-buff-row input[type=number]{width:60px;flex:0 0 60px}.buff-active{display:flex;align-items:center;gap:3px;color:#adb4b0;font-size:9px;white-space:nowrap}.add-buff{border:1px solid var(--app-line);background:color-mix(in srgb, var(--app-accent) 10%, var(--app-bg));color:var(--app-accent);border-radius:3px;padding:6px 8px;font-size:9px;cursor:pointer}
   .passive-card{padding:9px 11px;background:var(--app-control);border:1px solid var(--app-line-soft);border-left:2px solid #779de2;border-radius:3px;margin:0 0 10px}.passive-card>span{font-size:8px;font-weight:800;letter-spacing:.8px;color:#aab2b8}.passive-card p{margin:5px 0 0;color:#e0e4e0;font-size:11px;line-height:1.5}.passive-card small{display:block;margin-top:5px;color:#9da5a1;font-size:9px;line-height:1.4}
   .ability-row{display:grid;grid-template-columns:28px minmax(120px,.8fr) minmax(170px,1.2fr) auto;gap:7px;align-items:center}.ability-row>select{min-width:0;padding:7px;background:#151719;border:1px solid var(--app-line);color:#f0f2ed;border-radius:3px;font-size:10px}.ability-name{min-width:0;display:grid;gap:3px}.ability-name b{font-size:10px;color:#e5e9e5}.ability-name small,.ability-unsupported{font-size:9px;color:#9da5a1;line-height:1.35}
   @media(max-width:850px){main{padding:0 20px}.layout{grid-template-columns:1fr}.status{font-size:0}.status .pulse{font-size:initial}.ability-row{grid-template-columns:28px minmax(100px,.8fr) minmax(145px,1.2fr) auto}}
@@ -1360,7 +1676,7 @@
   .workbench{grid-template-columns:196px minmax(0,1fr);gap:14px}
   .layout.sim-layout .right-column{grid-template-columns:minmax(0,1.65fr) minmax(330px,.9fr);gap:14px}
   .layout.sim-layout .panel{padding:18px}
-  .target-panel .panel-heading{margin-bottom:14px}
+
   .target-panel .field{gap:6px;margin-bottom:12px}
   .target-panel .steel-toggle{padding:8px 10px}
   .target-panel .divider{margin:14px 0}
@@ -1372,9 +1688,9 @@
   main{width:100%;max-width:none;margin:0;padding:0 12px}
   .topbar{height:56px;padding:0 4px}
   .brand h1{font-size:14px}
-  .workbench{grid-template-columns:208px minmax(0,1fr);min-height:calc(100vh - 72px);gap:12px;align-items:stretch}
+  .workbench{grid-template-columns:208px minmax(0,1fr);min-height:calc(100vh - 72px);margin-top:8px;gap:12px;align-items:stretch}
   .workbench.rail-collapsed{grid-template-columns:64px minmax(0,1fr)}
-  .loadout-rail{height:calc(100vh - 84px);top:12px;align-content:start;padding:9px;gap:6px}
+  .loadout-rail{height:calc(100vh - 72px);top:12px;align-content:start;padding:9px;gap:6px}
   .rail-heading{display:grid;grid-template-columns:32px minmax(0,1fr) auto;min-height:35px;align-items:center;gap:4px}
   .rail-heading .eyebrow{text-align:center}
   .rail-heading .rail-toggle{grid-column:1}
@@ -1389,7 +1705,7 @@
   .layout.sim-layout,.layout.sim-layout .right-column{min-width:0}
   .layout.sim-layout .right-column{grid-template-columns:minmax(0,1fr) minmax(460px,1fr);gap:12px}
   .layout.sim-layout .panel{height:100%;padding:16px}
-  .target-panel .panel-heading{margin-bottom:12px}
+
   .target-panel .field{margin-bottom:10px}
   .target-panel .divider{margin:12px 0}
   .target-panel .include-grid{margin:8px 0 10px}
@@ -1402,19 +1718,22 @@
   @media(max-width:800px){.topbar{gap:8px}.catalog-search{flex:1;min-width:150px}.catalog-search-row select{width:58px}.status{font-size:0}.status .pulse{font-size:initial}}
   @media(max-width:550px){.brand h1{font-size:12px}.brand{gap:7px}.catalog-search-row select{display:none}}
   .riven-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:end;margin:10px 0}.riven-meta label,.riven-trait label{display:grid;gap:4px;color:#929995;font-size:8px;letter-spacing:.6px}.riven-meta input,.riven-meta select,.riven-trait input,.riven-trait select{min-width:0;width:100%;box-sizing:border-box;padding:7px;background:var(--app-control);border:1px solid var(--app-line);border-radius:var(--app-radius);color:var(--app-text);font-size:10px}.riven-drain{font-size:9px;color:var(--app-muted);white-space:nowrap}.riven-drain b{color:var(--app-accent);margin-left:4px}.riven-trait{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(100px,.7fr) auto 28px;gap:8px;align-items:end;margin:6px 0}.riven-sign{font-size:9px;color:var(--app-muted);white-space:nowrap;padding-bottom:7px}.riven-actions{display:flex;gap:7px;margin:9px 0}.riven-actions button:disabled{opacity:.45;cursor:default}
+  .riven-editor-backdrop{position:fixed;z-index:1100;inset:0;display:grid;place-items:center;padding:20px;background:#03070bd9;backdrop-filter:blur(7px)}.riven-editor{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(760px,94vw);height:min(620px,86vh);max-width:none;max-height:none;margin:0;padding:0;color:var(--app-text);border:1px solid var(--app-line);background:#0b1119;box-shadow:0 24px 80px #000d}.riven-editor>header,.riven-editor>footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border-bottom:1px solid var(--app-line-soft)}.riven-editor h2{margin:4px 0 0;font-size:18px}.riven-editor-close{width:34px;height:34px;border:1px solid var(--app-line);background:transparent;color:var(--app-text);font-size:22px;cursor:pointer}.riven-editor-body{overflow:auto;padding:16px 18px}.riven-editor .riven-meta{margin:0 0 15px}.riven-editor .riven-trait{grid-template-columns:minmax(0,1.4fr) minmax(120px,.7fr) auto 28px;padding:8px 0;border-top:1px solid var(--app-line-soft)}.riven-editor .fineprint{font-size:10px}.riven-editor>footer{border-top:1px solid var(--app-line-soft);border-bottom:0;color:var(--app-muted);font-size:10px}.riven-editor-done{height:34px;padding:0 18px;border:1px solid var(--app-focus);background:var(--app-focus);color:#06101a;font-weight:750;cursor:pointer}
   .adversary-config{margin:14px 0;padding:12px;border:1px solid var(--app-line-soft);background:color-mix(in srgb,var(--app-accent) 4%,var(--ed-panel));border-radius:var(--app-radius)}.adversary-fields{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px}.adversary-config .fineprint{margin:6px 0}.adversary-summary{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin-top:8px;padding:10px;border:1px solid var(--app-line-soft);background:var(--app-control);font-size:10px}.adversary-summary b{color:var(--app-text)}.adversary-summary span{color:var(--app-accent);text-align:right}.adversary-summary small{grid-column:1/-1;color:var(--app-muted)}
   @media(max-width:700px){.riven-meta{grid-template-columns:1fr 1fr}.riven-trait{grid-template-columns:1fr 100px 28px}.riven-sign{grid-column:1/3}}
+  @media(max-width:600px){.riven-editor .riven-meta{grid-template-columns:1fr 1fr}.riven-editor .riven-trait{grid-template-columns:minmax(0,1fr) 90px 28px}.riven-editor .riven-sign{grid-column:1/3}}
   .combat-readout{margin:18px 0 15px;padding:13px;border:1px solid var(--app-line);background:color-mix(in srgb,var(--app-accent) 3%,var(--ed-panel));border-radius:var(--app-radius)}.combat-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.combat-heading b{display:block;margin-top:4px;font-size:13px}.combat-heading>span{font-size:9px;color:var(--app-muted);border:1px solid var(--app-line);padding:4px 6px;border-radius:var(--app-radius)}.combat-summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.combat-summary>div{padding:9px;background:var(--ed-bg);border:1px solid var(--app-line-soft);min-width:0}.combat-summary small{display:block;color:var(--app-muted);font-size:8px;font-weight:750;letter-spacing:.7px}.combat-summary b{display:block;margin-top:4px;font-size:17px;color:var(--app-accent)}.combat-summary>div:last-child{grid-column:1/-1}.combat-summary>div:last-child b{font-size:13px;color:var(--app-text)}.timeline-title{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin:12px 0 5px}.timeline-title b{font-size:11px}.timeline-title span{font-size:8px;color:var(--app-muted);text-align:right}.timeline-chart{height:94px;display:flex;align-items:stretch;gap:3px;padding:6px 2px 0;border-bottom:1px solid var(--app-line-soft)}.timeline-column{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}.timeline-column i{display:block;width:75%;min-height:2px;background:var(--app-accent);border-radius:2px 2px 0 0}.timeline-column small{font-size:7px;color:var(--app-muted)}.timeline-rows{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;margin-top:8px}.timeline-rows>div{display:grid;grid-template-columns:24px 1fr auto;gap:4px;align-items:center;padding:5px 0;border-bottom:1px solid var(--app-line-soft);font-size:9px}.timeline-rows span,.timeline-rows small{color:var(--app-muted)}.timeline-rows b{text-align:right;font-size:10px;font-weight:650}.simulation-note{margin:10px 0 0;color:var(--app-muted);font-size:9px;line-height:1.45}
   @media(max-width:700px){.timeline-rows{grid-template-columns:1fr}}
   .loadout-save{height:40px;padding:0 16px;border:1px solid var(--app-line);border-radius:var(--app-radius);background:var(--app-accent);color:var(--ed-bg);font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}.loadout-save span{margin-left:18px;font-size:14px}.loadouts-page{display:grid;align-content:start;gap:14px;width:100%;min-width:0}.loadouts-intro>p{max-width:620px;margin:-5px 0 18px;color:var(--app-muted);font-size:12px;line-height:1.55}.loadout-create-row{display:flex;align-items:end;gap:10px;max-width:780px}.loadout-create-row .field{flex:1;margin:0}.loadout-create-row input{height:40px}.loadout-message{margin-top:12px;color:var(--app-accent);font-size:10px}.saved-list-panel{min-height:260px}.saved-loadout-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:10px}.saved-loadout-card{display:flex;flex-direction:column;justify-content:space-between;gap:22px;min-height:125px;padding:14px;background:var(--app-control);border:1px solid var(--app-line-soft);border-radius:var(--app-radius)}.saved-loadout-card.saved-loadout-active{border-color:var(--app-focus)}.saved-loadout-card-title{display:flex;align-items:flex-start;gap:11px;min-width:0}.saved-loadout-mark{display:grid;place-items:center;flex:0 0 34px;height:34px;border:1px solid var(--app-line);color:var(--app-accent);font-size:17px}.saved-loadout-card h4{margin:0;color:var(--app-text);font-size:13px;font-weight:650;overflow-wrap:anywhere}.saved-loadout-card small{display:block;margin-top:6px;color:var(--app-muted);font-size:9px}.saved-loadout-actions{display:flex;gap:7px}.loadout-open,.loadout-remove{height:32px;padding:0 11px;border:1px solid var(--app-line);border-radius:var(--app-radius);font-size:9px;font-weight:750;cursor:pointer}.loadout-open{flex:1;background:var(--app-accent);color:var(--ed-bg)}.loadout-remove{background:transparent;color:var(--app-muted)}.loadouts-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:190px;padding:25px;border:1px dashed var(--app-line);text-align:center}.loadouts-empty>span{color:var(--app-accent);font-size:25px}.loadouts-empty>b{margin-top:10px;font-size:13px}.loadouts-empty>p{max-width:370px;color:var(--app-muted);font-size:11px;line-height:1.5}
   @media(max-width:700px){.loadout-create-row{align-items:stretch;flex-direction:column}.loadout-create-row .field{width:100%}.loadout-create-row .loadout-save{width:100%;text-align:left}}
-  .weapon-slot-layout{display:grid;grid-template-columns:minmax(0,4fr) minmax(210px,1.15fr);gap:10px;align-items:start}.weapon-slots-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;align-content:start}.weapon-slots-grid .slot-row{display:flex;flex-direction:column;gap:4px;min-width:0}.weapon-slots-grid .slot-index{width:auto;height:16px;justify-content:start;padding:0 6px}.weapon-slots-grid .slot-content{width:100%}.weapon-slots-grid .slot-options{flex-wrap:wrap}.weapon-special-slots{display:grid;gap:10px;min-width:0}.weapon-addon{min-width:0;padding:9px;border:1px solid var(--app-line-soft);background:color-mix(in srgb,var(--app-accent) 3%,var(--ed-panel));border-radius:var(--app-radius)}.weapon-addon .subsection-heading{margin:2px 0 7px}.weapon-addon .steel-toggle{padding:7px;gap:6px}.weapon-addon .steel-toggle b{font-size:10px}.weapon-addon .steel-toggle small{font-size:9px}.weapon-addon .field.compact{margin:9px 0}.weapon-addon .field.compact>span{font-size:9px}.weapon-addon .field.compact input,.weapon-addon .field.compact select,.weapon-exilus-select{width:100%;padding:8px;background:var(--app-control);border:1px solid var(--app-line);border-radius:var(--app-radius);color:var(--app-text);font-size:10px}.weapon-addon .slot-options{margin-top:5px}.weapon-addon .fineprint{font-size:9px;margin:6px 0 0}.weapon-addon .arcane-model-gap{padding:7px;border:1px solid #8a6431;background:#241d13;color:#e3c88a}.weapon-addon :disabled{opacity:.55}
+  .weapon-slot-layout{display:grid;grid-template-columns:minmax(0,4fr) minmax(210px,1.15fr);gap:10px;align-items:start}.weapon-slots-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;align-content:start}.weapon-slots-grid .slot-row{display:flex;flex-direction:column;gap:4px;min-width:0}.weapon-slots-grid .slot-index{width:auto;height:16px;justify-content:start;padding:0 6px}.weapon-slots-grid .slot-content{width:100%}.weapon-slots-grid .slot-options{flex-wrap:wrap}.weapon-special-slots{display:grid;gap:10px;min-width:0}
   @media(max-width:740px){.weapon-slot-layout{grid-template-columns:1fr}.weapon-special-slots{grid-template-columns:1fr 1fr}}
   @media(max-width:600px){.weapon-slots-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.weapon-special-slots{grid-template-columns:1fr}}
   .weapon-slots-grid{overflow:visible;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;row-gap:12px}.weapon-slots-grid .slot-row{position:relative;z-index:1;display:grid;grid-template-columns:20px minmax(0,1fr);gap:6px;align-items:start;min-width:0;min-height:170px;padding:6px;background:color-mix(in srgb,var(--app-accent) 2%,#0a0e13);border:1px solid var(--app-line-soft)}.weapon-slots-grid .slot-row:hover,.weapon-slots-grid .slot-row:focus-within{z-index:12}.weapon-slots-grid .slot-index{width:20px;min-height:154px;height:auto;align-self:stretch;justify-content:center;padding:4px 0;color:var(--app-muted);font-size:9px}.weapon-slots-grid .slot-content{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;min-width:0}.weapon-slots-grid .slot-options{display:flex;flex-wrap:wrap;align-items:center;gap:5px;width:100%;min-height:25px}.weapon-slots-grid .slot-options select{height:24px;max-width:100%;padding:3px 6px;font-size:9px}.weapon-slots-grid .rank-control{margin-left:auto;font-size:8px}.weapon-slots-grid .rank-control input{width:48px;height:22px;padding:2px 4px;font-size:10px}
+  .weapon-special-slots .weapon-arcane-slot{display:grid;grid-template-columns:20px minmax(0,1fr);gap:6px;min-width:0;min-height:110px;padding:5px;background:linear-gradient(145deg,#0e1720,#0a1016);border:1px solid color-mix(in srgb,var(--app-line) 75%,transparent)}.weapon-arcane-slot .slot-index{width:20px;min-height:94px;height:100%;align-self:stretch;justify-content:center;padding:4px 0;color:var(--app-muted);font-size:9px}.weapon-arcane-slot .slot-content{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;min-width:0}.weapon-arcane-slot .slot-options{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:5px;width:100%;min-height:22px}.weapon-arcane-slot .slot-dropzone{min-height:78px;border-radius:4px;background:linear-gradient(145deg,#141b23,#10161d);font-size:10px}
+  .weapon-special-slots .weapon-exilus-slot{display:grid;grid-template-columns:20px minmax(0,1fr);gap:6px;min-width:0;min-height:110px;padding:5px;background:linear-gradient(145deg,#0e1720,#0a1016);border:1px solid color-mix(in srgb,var(--app-line) 75%,transparent)}.weapon-exilus-slot .slot-index{width:20px;min-height:94px;height:100%;align-self:stretch;justify-content:center;padding:4px 0;color:var(--app-muted);font-size:9px}.weapon-exilus-slot .slot-content{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;min-width:0}.weapon-exilus-slot .slot-options{display:flex;flex-wrap:wrap;align-items:center;gap:5px;width:100%;min-height:22px}.weapon-exilus-slot .slot-options select{height:22px;max-width:100%;padding:3px 6px;font-size:9px}.weapon-exilus-slot .slot-dropzone{min-height:78px;border-radius:4px;background:linear-gradient(145deg,#141b23,#10161d);font-size:10px}
   .slot-dropzone{width:100%;min-height:110px;box-sizing:border-box;flex-wrap:wrap;align-content:center;gap:5px 8px;padding:12px;border:1px dashed color-mix(in srgb,var(--app-line) 75%,transparent);border-radius:7px 4px 8px 5px;background:linear-gradient(145deg,#141b23,#0d1218 60%,#151c24);color:var(--app-muted);text-align:center}.slot-dropzone b,.slot-dropzone small{width:100%}.slot-dropzone b{font-size:10px}.slot-dropzone small{font-size:8px}.slot-row:has(.slot-dropzone):hover .slot-dropzone{border-color:var(--app-accent);background:color-mix(in srgb,var(--app-accent) 10%,#0d1218)}
   .frame-special-mod{position:relative;z-index:1;display:grid;grid-template-columns:24px minmax(0,1fr);gap:7px;align-items:start;overflow:visible;margin:7px 0}.frame-special-mod:hover,.frame-special-mod:focus-within{z-index:12}.frame-special-mod>.slot-index{width:24px;height:80px}
-  .weapon-addon .weapon-exilus-card{display:flex;justify-content:center;margin:10px 0}.weapon-addon .weapon-exilus-empty{min-height:125px;margin:9px auto}.weapon-addon .weapon-exilus-select{margin-top:7px}
   :global(.frame-special-mod > .mod-card-host.equipped){grid-column:2;width:88px}:global(.frame-special-mod > .slot-dropzone){grid-column:2;min-width:88px;max-width:220px}.frame-slots-grid .slot-row{min-height:170px}
   .mod-library{position:sticky;bottom:0;z-index:30;margin:18px -12px -12px;padding:10px 12px 12px;border:1px solid var(--app-line);border-bottom:0;background:linear-gradient(180deg,color-mix(in srgb,var(--ed-panel) 92%,transparent),var(--ed-bg) 24%);box-shadow:0 -12px 24px #0008;backdrop-filter:blur(12px)}.mod-library .subsection-heading{margin:0 0 7px}.mod-library .subsection-heading small{color:var(--app-muted)}.mod-library .search{margin:0 0 7px}.mod-library-grid{display:grid;grid-auto-flow:column;grid-auto-columns:88px;grid-template-rows:repeat(2,164px);align-content:start;gap:7px;max-height:338px;overflow-x:auto;overflow-y:hidden;padding:3px 3px 8px;scrollbar-color:var(--app-line) transparent;scrollbar-width:thin}
   :global(.mod-library-grid > .mod-card-host.library){width:88px;height:164px;min-height:0}:global(.mod-library-grid .mod-card-face){height:164px}:global(.mod-library-grid .mod-card-face:hover),:global(.mod-library-grid .mod-card-face:focus-visible){outline:1px solid var(--app-accent);filter:brightness(1.12)}:global(.mod-library-grid .mod-card-host.is-equipped){opacity:.55}:global(.mod-library-grid .mod-card-host.is-equipped .mod-card-face){cursor:default}
@@ -1423,13 +1742,90 @@
   /* Keep the gear editor at game-like dimensions; the inventory scrolls inside its own viewport. */
   .layout{min-width:0}
   .layout:not(.sim-layout){grid-template-columns:minmax(0,1fr)}
-  .build-column,.build-panel,.weapon-slot-layout,.weapon-slots-grid,.weapon-special-slots{min-width:0;max-width:100%}
-  .weapon-slot-layout{width:100%;max-width:1200px;grid-template-columns:minmax(0,1fr) 230px;gap:12px}
-  .weapon-slots-grid{width:100%;max-width:958px;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;row-gap:12px}
+  .build-column,.build-panel,.weapon-slot-layout,.weapon-stats-panel,.weapon-slots-grid,.weapon-special-slots{min-width:0;max-width:100%}
+  .weapon-slot-layout{width:100%;max-width:none;grid-template-columns:minmax(245px,1.15fr) minmax(520px,3fr) minmax(225px,.8fr);gap:12px;align-items:start}
+  .weapon-stats-panel{align-self:stretch;padding:11px;border:1px solid var(--app-line-soft);background:color-mix(in srgb,var(--app-accent) 3%,var(--ed-panel));border-radius:var(--app-radius)}
+  .weapon-stats-panel .subsection-heading{margin:2px 0 12px}
+  .weapon-stats-damage{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--app-line-soft)}
+  .weapon-stats-damage span,.weapon-stat-row span{color:var(--app-muted);font-size:10px}
+  .weapon-stats-damage b{color:var(--app-accent);font-size:17px}
+  .weapon-stat-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid color-mix(in srgb,var(--app-line-soft) 65%,transparent)}
+  .weapon-stat-row b{color:var(--app-text);font-size:11px;font-weight:600;text-align:right}
+  .weapon-stats-divider{height:1px;margin:9px 0;background:var(--app-line-soft)}
+  .weapon-slots-grid{width:100%;max-width:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;row-gap:12px}
+  .weapon-special-slots{grid-template-columns:minmax(0,1fr)}
   .frame-slots-grid{width:100%;max-width:958px}
   .mod-library{position:relative;inset:auto;width:100%;min-width:0;max-width:100%;margin:18px 0 0;padding:10px;border:1px solid var(--app-line);border-radius:var(--app-radius);overflow:visible}
   .mod-library-grid{display:grid;width:100%;min-width:0;max-width:100%;grid-auto-flow:column;grid-auto-columns:88px;grid-template-rows:repeat(2,164px);height:338px;max-height:338px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x;padding:3px 3px 8px}
-  @media(max-width:740px){.weapon-slot-layout{grid-template-columns:minmax(0,1fr)}.weapon-special-slots{grid-template-columns:1fr 1fr}.weapon-slot-layout{max-width:100%}}
+  @media(max-width:1280px){.weapon-slot-layout{grid-template-columns:minmax(0,1fr) minmax(220px,.65fr)}.weapon-stats-panel{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:18px}.weapon-stats-panel .subsection-heading,.weapon-stats-damage,.weapon-stats-divider{grid-column:1/-1}.weapon-stats-panel .subsection-heading{margin-bottom:6px}}
+  @media(max-width:740px){.weapon-slot-layout{grid-template-columns:minmax(0,1fr)}.weapon-special-slots{grid-template-columns:1fr 1fr}.weapon-stats-panel{grid-template-columns:repeat(2,minmax(0,1fr))}.weapon-slot-layout{max-width:100%}}
   @media(max-width:700px){.weapon-slots-grid,.frame-slots-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-width:100%}}
   @media(max-height:780px){.mod-library-grid{grid-template-rows:repeat(2,132px);height:274px;max-height:274px}:global(.mod-library-grid > .mod-card-host.library),:global(.mod-library-grid .mod-card-face){height:132px}}
+  /* Weapon upgrade screen proportions: stats rail, 4×2 slots, special slots, then a short inventory dock. */
+  .weapon-stats-panel{min-height:100%;background:linear-gradient(180deg,#0d151e,#0a0f15)}
+  .weapon-slots-grid{gap:8px;row-gap:10px}
+  .weapon-slots-grid .slot-row{min-height:110px;padding:5px;background:linear-gradient(145deg,#0e1720,#0a1016);border-color:color-mix(in srgb,var(--app-line) 75%,transparent)}
+  .weapon-slots-grid .slot-index{min-height:94px;height:100%;align-self:stretch}
+  .weapon-slots-grid .slot-content{gap:4px}
+  .weapon-slots-grid .slot-options{min-height:22px}
+  .weapon-slots-grid .slot-options select{height:22px}
+  .weapon-slots-grid .slot-dropzone{min-height:78px;border-radius:4px;background:linear-gradient(145deg,#141b23,#10161d);font-size:10px}
+  .weapon-slots-grid .slot-row.drop-match{border-color:#5bd98c;box-shadow:0 0 0 1px #5bd98c55,inset 0 0 20px #2bcb6d24}
+  .weapon-slots-grid .slot-row.drop-mismatch{border-color:#ee5766;box-shadow:0 0 0 1px #ee576655,inset 0 0 20px #d8314b20}
+  .weapon-slots-grid .slot-row.drop-neutral{border-color:var(--app-accent);box-shadow:0 0 0 1px color-mix(in srgb,var(--app-accent) 45%,transparent)}
+  .mod-library{position:sticky;bottom:0;z-index:40;width:auto;max-width:none;max-height:255px;margin:12px -10px -10px;padding:9px 10px 8px;border:1px solid var(--app-line);border-radius:3px 3px 0 0;background:linear-gradient(180deg,#111923f5,#080d13 28%);box-shadow:0 -10px 24px #000b;backdrop-filter:blur(14px)}
+  .mod-library .subsection-heading{margin:0 0 6px}
+  .mod-tray-toolbar{display:grid;grid-template-columns:minmax(160px,.9fr) minmax(260px,1.3fr) minmax(110px,.55fr);align-items:center;gap:12px;margin-bottom:7px}
+  .mod-tray-toolbar .search{display:flex;align-items:center;gap:6px;min-width:0;margin:0;padding:4px 8px;border:1px solid var(--app-line-soft);background:#080e15}
+  .mod-tray-toolbar .search input{width:100%;padding:5px 2px;border:0;background:transparent;font-size:11px}
+  .mod-polarity-filters{display:flex;justify-content:center;gap:5px}
+  .mod-polarity-filters button{min-width:25px;height:24px;padding:0 6px;border:1px solid var(--app-line-soft);background:#0b1118;color:var(--app-muted);font-size:10px;cursor:pointer}
+  .mod-polarity-filters button.active{border-color:var(--app-focus);background:color-mix(in srgb,var(--app-focus) 24%,#0b1118);color:var(--app-focus)}
+  .mod-sort{display:flex;align-items:center;justify-content:flex-end;gap:8px;color:var(--app-muted);font-size:9px;letter-spacing:.7px}
+  .mod-sort select{min-width:84px;padding:5px 8px;border:1px solid var(--app-line-soft);background:#0b1118;color:var(--app-text);font-size:10px}
+  .mod-library-grid{grid-auto-columns:190px;grid-template-rows:repeat(2,102px);height:212px;max-height:212px;gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-color:#285271 transparent}
+  :global(.mod-library-grid > .mod-card-host.library),:global(.mod-library-grid .mod-card-face){width:190px;height:102px}
+  :global(.mod-library-grid > .mod-card-host.is-equipped){filter:grayscale(.45);opacity:.42}
+  .arcane-slot-button{font:inherit;cursor:pointer}.arcane-slot-button:disabled{opacity:.5;cursor:not-allowed}.weapon-arcane-slot .slot-dropzone:hover:not(:disabled){border-color:var(--app-accent);background:color-mix(in srgb,var(--app-accent) 10%,#0d1218)}.weapon-arcane-settings{min-width:0;padding:7px;border:1px solid var(--app-line-soft);background:color-mix(in srgb,var(--app-accent) 3%,var(--ed-panel));border-radius:var(--app-radius)}.weapon-arcane-settings summary{color:var(--app-muted);font-size:9px;cursor:pointer}.weapon-arcane-settings .field.compact{margin:8px 0}.weapon-arcane-settings .steel-toggle{margin-top:8px;padding:7px}.weapon-arcane-settings .fineprint{font-size:9px;margin:6px 0 0}
+  .arcane-picker-backdrop{position:fixed;z-index:1000;inset:0;display:grid;place-items:center;padding:24px;background:#03070bd9;backdrop-filter:blur(8px)}
+  .arcane-picker{display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(980px,94vw);height:min(680px,88vh);border:1px solid var(--app-line);background:#0b1119;box-shadow:0 24px 80px #000d}
+  .arcane-picker>header,.arcane-picker>footer{display:flex;align-items:center;justify-content:space-between;padding:15px 19px;border-bottom:1px solid var(--app-line-soft)}
+  .arcane-picker h2{margin:4px 0 0;font-size:19px}.arcane-picker-close{width:34px;height:34px;border:1px solid var(--app-line);background:transparent;color:var(--app-text);font-size:22px;cursor:pointer}
+  .arcane-picker-body{display:grid;grid-template-columns:minmax(300px,.9fr) minmax(0,1.3fr);min-height:0}
+  .arcane-picker-list{overflow:auto;padding:14px;border-right:1px solid var(--app-line-soft)}
+  .arcane-picker-list button{display:flex;align-items:center;gap:12px;width:100%;min-height:55px;margin-bottom:6px;padding:8px 11px;border:1px solid transparent;background:#101923;color:var(--app-text);text-align:left;cursor:pointer}
+  .arcane-picker-list button:hover,.arcane-picker-list button.chosen{border-color:var(--app-focus);background:color-mix(in srgb,var(--app-focus) 10%,#101923)}
+  .arcane-glyph{display:grid;place-items:center;flex:0 0 34px;height:34px;border:1px solid #a87b23;color:#f1bf4a;font-size:18px}
+  .arcane-picker-list b,.arcane-picker-list small{display:block}.arcane-picker-list b{font-size:12px}.arcane-picker-list small{margin-top:4px;color:var(--app-muted);font-size:9px}
+  .arcane-picker-details{overflow:auto;padding:22px 26px}.arcane-detail-icon{display:grid;place-items:center;width:58px;height:58px;border:1px solid #a87b23;color:#f1bf4a;font-size:28px}.arcane-picker-details h3{margin:12px 0 8px;font-size:18px}.arcane-picker-details p{color:var(--app-muted);font-size:12px;line-height:1.55}.arcane-rank-list{margin-top:18px;border-top:1px solid var(--app-line-soft)}.arcane-rank-list>b{display:block;padding:10px 0;color:var(--app-accent);font-size:10px;letter-spacing:.8px}.arcane-rank-list div{display:grid;grid-template-columns:70px 1fr;gap:12px;padding:8px 0;border-top:1px solid var(--app-line-soft);font-size:10px}.arcane-rank-list div span:first-child{color:var(--app-muted)}
+  .arcane-picker-empty{display:grid;place-content:center;justify-items:center;gap:12px;height:100%;color:var(--app-muted);text-align:center}.arcane-picker-empty span{color:var(--app-focus);font-size:28px}.arcane-picker>footer{border-top:1px solid var(--app-line-soft);border-bottom:0;color:var(--app-muted);font-size:10px}.arcane-equip{height:36px;padding:0 16px;border:1px solid var(--app-focus);background:var(--app-focus);color:#06101a;font-weight:750;cursor:pointer}
+  @media(max-width:1280px){.weapon-slot-layout{grid-template-columns:minmax(0,1fr) minmax(220px,.65fr)}.weapon-stats-panel{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:18px}.weapon-stats-panel .subsection-heading,.weapon-stats-damage,.weapon-stats-divider{grid-column:1/-1}.weapon-stats-panel .subsection-heading{margin-bottom:6px}}
+  @media(max-width:740px){.weapon-slot-layout{grid-template-columns:minmax(0,1fr)}.weapon-special-slots{grid-template-columns:1fr 1fr}.weapon-stats-panel{grid-template-columns:repeat(2,minmax(0,1fr))}.mod-tray-toolbar{grid-template-columns:1fr;gap:5px}.mod-polarity-filters{justify-content:flex-start}.mod-library{max-height:225px}.mod-library-grid{grid-template-rows:repeat(2,68px);grid-auto-columns:124px;height:142px;max-height:142px}:global(.mod-library-grid > .mod-card-host.library),:global(.mod-library-grid .mod-card-face){width:124px;height:68px}.arcane-picker-body{grid-template-columns:minmax(0,1fr)}.arcane-picker-list{max-height:40vh;border-right:0;border-bottom:1px solid var(--app-line-soft)}}
+  @media(max-width:700px){.weapon-slots-grid,.frame-slots-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-width:100%}.weapon-slots-grid .slot-row{min-height:105px}}
+  @media(max-height:780px){.mod-library{max-height:212px}.mod-library-grid{grid-auto-columns:142px;grid-template-rows:repeat(2,76px);height:160px;max-height:160px}:global(.mod-library-grid > .mod-card-host.library),:global(.mod-library-grid .mod-card-face){width:142px;height:76px}}
+  .workbench{height:calc(100vh - 72px)}
+  .layout:not(.sim-layout){height:100%;align-items:stretch}
+  .layout:not(.sim-layout) .build-column{height:100%}
+  .layout:not(.sim-layout) .build-panel{display:flex;height:100%;flex-direction:column}
+  .layout:not(.sim-layout) .build-panel{padding-left:11px}
+  .layout:not(.sim-layout) .mod-library{margin-top:12px}
+  .layout:not(.sim-layout) .build-panel .mod-library{margin-left:0}
+  .mod-library{height:auto;max-height:none;overflow:visible;padding-bottom:12px}
+  .mod-library-grid{scrollbar-width:none}
+  :global(.mod-library-grid::-webkit-scrollbar){display:none}
+  .slot-dropzone{display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .topbar{position:relative}
+  .topbar-page-title{position:absolute;left:clamp(170px,15vw,250px);top:50%;transform:translateY(-50%);white-space:nowrap}
+  .topbar-page-title .eyebrow{font-size:9px;letter-spacing:1.2px}
+  .topbar-page-title h2{margin:2px 0 0;color:var(--app-text);font-size:14px;font-weight:600;line-height:1.15}
+  @media(max-width:650px){.workbench{height:auto;min-height:0}.layout:not(.sim-layout),.layout:not(.sim-layout) .build-column,.layout:not(.sim-layout) .build-panel{height:auto}.layout:not(.sim-layout) .build-panel{display:block}.layout:not(.sim-layout) .mod-library{margin-top:12px}}
+  @media(max-width:900px){.topbar-page-title{display:none}}
+  /* Keep every native dropdown in Polaria's blue theme, including the opened option list. */
+  select{color-scheme:dark;appearance:none;padding-right:25px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%2397a8b8' stroke-width='1.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center;background-size:10px 7px}
+  select option{background:#101923;color:#dce7f1}
+  select:focus-visible{outline:1px solid var(--app-focus);outline-offset:1px}
+  .weapon-picker-control{position:relative;flex:1;min-width:0}.weapon-picker-trigger{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:40px;padding:8px 11px;background:var(--app-control);border:1px solid var(--app-line);border-radius:3px;color:var(--app-text);font-size:11px;text-align:left;cursor:pointer}.weapon-picker-trigger:hover,.weapon-picker-trigger[aria-expanded="true"]{border-color:var(--app-focus);box-shadow:0 0 0 1px color-mix(in srgb,var(--app-focus) 24%,transparent)}.weapon-picker-trigger i{font-style:normal;color:var(--app-muted)}.weapon-picker-menu{position:absolute;z-index:80;top:calc(100% + 4px);left:0;width:100%;min-width:min(420px,80vw);max-height:min(58vh,470px);display:flex;flex-direction:column;overflow:hidden;background:#0b1119;border:1px solid var(--app-focus);border-radius:4px;box-shadow:0 16px 42px #000c}.weapon-picker-search{display:flex;align-items:center;gap:8px;flex:0 0 auto;padding:8px 10px;border-bottom:1px solid var(--app-line-soft);color:var(--app-muted)}.weapon-picker-search input{width:100%;min-width:0;padding:7px 8px;background:#101923;border:1px solid var(--app-line-soft);border-radius:3px;color:var(--app-text);font-size:11px;outline:none}.weapon-picker-search input:focus{border-color:var(--app-focus)}.weapon-picker-options{overflow:auto;padding:4px;scrollbar-color:var(--app-line) #0b1119}.weapon-picker-options button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:31px;padding:6px 9px;border:1px solid transparent;border-radius:2px;background:transparent;color:var(--app-text);font-size:11px;text-align:left;cursor:pointer}.weapon-picker-options button:hover,.weapon-picker-options button.chosen{border-color:color-mix(in srgb,var(--app-focus) 60%,transparent);background:color-mix(in srgb,var(--app-focus) 15%,#101923)}.weapon-picker-options button span{color:var(--app-accent)}.weapon-picker-empty{margin:12px;padding:8px;color:var(--app-muted);font-size:10px}
+
+  :global(.polaria-select){position:relative;display:flex;align-items:stretch;box-sizing:border-box;min-width:0;max-width:100%}:global(.polaria-select-trigger){position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;box-sizing:border-box;width:100%;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;text-align:left}:global(.polaria-select-trigger:hover),:global(.polaria-select-trigger[aria-expanded="true"]){border-color:var(--app-focus)!important;box-shadow:0 0 0 1px color-mix(in srgb,var(--app-focus) 24%,transparent)}:global(.polaria-select-trigger:disabled){opacity:.5;cursor:not-allowed}:global(.polaria-select-trigger i){flex:0 0 auto;color:var(--app-muted);font-style:normal}:global(.polaria-select-value){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}:global(.polaria-polarity-icon){display:block;flex:0 0 16px;width:16px;height:16px;object-fit:contain}:global(.polaria-select-trigger .polaria-polarity-icon){width:14px;height:14px;flex-basis:14px}:global(.polaria-select-menu){position:fixed;z-index:120;top:calc(100% + 3px);left:0;max-width:min(440px,85vw);max-height:min(52vh,420px);display:flex;flex-direction:column;overflow:hidden;background:#0b1119;border:1px solid var(--app-focus);border-radius:3px;box-shadow:0 14px 36px #000c}:global(.polaria-select-menu[hidden]){display:none}:global(.polaria-select-search[hidden]){display:none}:global(.polaria-select-search){flex:0 0 auto;margin:5px;padding:8px 9px;background:#101923;border:1px solid var(--app-line-soft);border-radius:2px;color:var(--app-text);font:inherit;font-size:10px;outline:none}:global(.polaria-select-search:focus){border-color:var(--app-focus)}:global(.polaria-select-options){overflow:auto;padding:3px;scrollbar-color:var(--app-line) #0b1119}:global(.polaria-select-option){display:flex;align-items:center;gap:8px;width:100%;min-height:28px;padding:6px 9px;border:1px solid transparent;border-radius:2px;background:transparent;color:var(--app-text);font:inherit;font-size:10px;text-align:left;cursor:pointer}:global(.polaria-select-option:hover),:global(.polaria-select-option.selected){border-color:color-mix(in srgb,var(--app-focus) 60%,transparent);background:color-mix(in srgb,var(--app-focus) 15%,#101923)}:global(.polaria-select-option:disabled){opacity:.42;cursor:not-allowed}:global(.polaria-select-option span){min-width:0;overflow-wrap:anywhere}:global(.polaria-select-empty){padding:12px;color:var(--app-muted);font-size:10px}
+
 </style>

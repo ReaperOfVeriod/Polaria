@@ -2089,6 +2089,14 @@ fn weapon_attack_profile_from_catalog(
         "comboDuration": weapon["comboDuration"],
         "baseDamageTotal": weapon["baseDamageTotal"],
         "baseDamageByType": weapon["baseDamageByType"],
+        "criticalChance": weapon["criticalChance"],
+        "criticalMultiplier": weapon["criticalMultiplier"],
+        "statusChance": weapon["statusChance"],
+        "fireRate": weapon["fireRate"],
+        "magazineSize": weapon["magazineSize"],
+        "reloadTime": weapon["reloadTime"],
+        "multishot": weapon["multishot"],
+        "accuracy": weapon["accuracy"],
     }))
 }
 
