@@ -9,7 +9,8 @@ Polaria keeps the reusable frame components under `desktop/static/mod-assets/`. 
 ## Current presentation
 
 - Equipped weapon and Warframe mods use compact framed cards in the slot grid. Hovering or keyboard-focusing a card opens a larger composed card with its configured rank, polarity, drain, compatibility, artwork, and rank effect.
-- The searchable mod collection uses a two-row horizontal shelf. Cards can be dragged onto compatible slots or selected with a click; installed cards are marked and cannot be duplicated within the same item.
+- The searchable mod collection uses a bounded two-row horizontal inventory grid of portrait cards, matching the in-game card orientation. The collection scrolls independently: mouse-wheel or trackpad vertical scrolling over it moves the cards left and right, while the rest of the page keeps its normal vertical scroll. Cards can be dragged onto compatible slots or selected with a click; installed cards are marked and cannot be duplicated within the same item.
+- Standard weapon slots keep the game's left-to-right, top-to-bottom order in a four-column grid at desktop widths. The Arcane and Exilus slots stay in the adjacent special-slot column; the layout only stacks on narrow windows.
 - Weapon Exilus, Warframe Aura, standard, and Exilus slots use the same card presentation. Utility mods can be placed in Exilus slots when the adapter is installed.
 - Common, Uncommon, Rare, Legendary, Galvanized, and Amalgam families have their corresponding bundled visual layers. Unsupported or newer families currently fall back to their exported rarity tier.
 
