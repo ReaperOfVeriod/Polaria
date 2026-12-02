@@ -1063,7 +1063,6 @@
       AP_POWER: '/mod-assets/polarities/zenurik.png',
       AP_UNIVERSAL: '/mod-assets/polarities/universal.png'
     } as Record<string, string>)[value];
-    const hasPolarityIcons = Array.from(select.options).some(option => Boolean(polarityIcon(option.value)));
     const addPolarityIcon = (target: HTMLElement, value: string) => {
       const src = polarityIcon(value);
       if (!src) return;
@@ -1073,12 +1072,6 @@
       image.alt = '';
       image.setAttribute('aria-hidden', 'true');
       target.append(image);
-    };
-    const addPolaritySpacer = (target: HTMLElement) => {
-      const spacer = document.createElement('span');
-      spacer.className = 'polaria-polarity-spacer';
-      spacer.setAttribute('aria-hidden', 'true');
-      target.append(spacer);
     };
     const copyDimensions = () => {
       const style = getComputedStyle(select);
@@ -1106,10 +1099,7 @@
     const sync = () => {
       const selected = select.selectedOptions[0];
       trigger.replaceChildren();
-      if (selected) {
-        if (polarityIcon(selected.value)) addPolarityIcon(trigger, selected.value);
-        else if (hasPolarityIcons) addPolaritySpacer(trigger);
-      }
+      if (selected) addPolarityIcon(trigger, selected.value);
       const value = document.createElement('span');
       value.className = 'polaria-select-value';
       value.textContent = selected?.textContent?.trim() || 'Choose an option';
@@ -1133,8 +1123,7 @@
         item.className = 'polaria-select-option';
         item.setAttribute('role', 'option');
         item.setAttribute('aria-selected', String(option.selected));
-        if (polarityIcon(option.value)) addPolarityIcon(item, option.value);
-        else if (hasPolarityIcons) addPolaritySpacer(item);
+        addPolarityIcon(item, option.value);
         const optionLabel = document.createElement('span');
         optionLabel.textContent = option.textContent?.trim() || option.value;
         item.append(optionLabel);
@@ -1896,7 +1885,5 @@
   :global(.weapon-stats-scroll::-webkit-scrollbar){display:none}
   .weapon-stats-error{margin:0 0 7px;padding:6px;color:#e49b86;background:#271915;border:1px solid #63362b;font-size:9px;overflow-wrap:anywhere}
   @media(max-width:1280px){.weapon-stats-panel{grid-column:1/-1;display:flex;grid-template-columns:none}.weapon-stats-scroll{width:100%}}
-  :global(.polaria-polarity-spacer){display:block;flex:0 0 16px;width:16px;height:16px}
-  :global(.polaria-select-trigger .polaria-polarity-spacer){flex-basis:14px;width:14px;height:14px}
 
 </style>
