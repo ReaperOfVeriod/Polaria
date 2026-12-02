@@ -1064,6 +1064,11 @@
       AP_UNIVERSAL: '/mod-assets/polarities/universal.png'
     } as Record<string, string>)[value];
     const hasPolarityIcons = Array.from(select.options).some(option => Boolean(polarityIcon(option.value)));
+    const longestOptionLength = Math.max(0, ...Array.from(select.options, option => option.textContent?.trim().length ?? 0));
+    const polarityMenuWidth = () => Math.min(
+      Math.max(originalWidth, Math.min(360, longestOptionLength * 6.2 + 28)),
+      window.innerWidth - 16,
+    );
     const addPolarityIcon = (target: HTMLElement, value: string) => {
       const src = polarityIcon(value);
       if (!src) return;
@@ -1076,12 +1081,11 @@
     };
     const copyDimensions = () => {
       const style = getComputedStyle(select);
-      const wrapperWidth = hasPolarityIcons ? Math.max(originalWidth, 88) : originalWidth;
-      wrapper.style.width = rowFlex ? (growsInRow ? '0px' : `${wrapperWidth}px`) : '100%';
+      const wrapperWidth = hasPolarityIcons ? polarityMenuWidth() : originalWidth;
+      wrapper.style.width = rowFlex ? (growsInRow && !hasPolarityIcons ? '0px' : `${wrapperWidth}px`) : (hasPolarityIcons ? `${wrapperWidth}px` : '100%');
       wrapper.style.height = `${originalHeight || Number.parseFloat(style.height) || 30}px`;
-      wrapper.style.flex = style.flex;
-      wrapper.style.minWidth = hasPolarityIcons ? '88px' : style.minWidth;
-      if (hasPolarityIcons) wrapper.style.flexShrink = '0';
+      wrapper.style.flex = hasPolarityIcons ? '0 0 auto' : style.flex;
+      wrapper.style.minWidth = hasPolarityIcons ? `${wrapperWidth}px` : style.minWidth;
       wrapper.style.maxWidth = style.maxWidth;
       trigger.style.height = '100%';
       trigger.style.width = '100%';
@@ -1159,8 +1163,7 @@
     };
     const placeMenu = () => {
       const rect = trigger.getBoundingClientRect();
-      const longestOption = Math.max(0, ...Array.from(select.options, option => option.textContent?.trim().length ?? 0));
-      const menuWidth = Math.min(Math.max(rect.width, Math.min(360, longestOption * 6.2 + 28)), window.innerWidth - 16);
+      const menuWidth = hasPolarityIcons ? polarityMenuWidth() : Math.min(Math.max(rect.width, Math.min(360, longestOptionLength * 6.2 + 28)), window.innerWidth - 16);
       menu.style.position = 'fixed';
       menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8))}px`;
       menu.style.width = `${menuWidth}px`;
