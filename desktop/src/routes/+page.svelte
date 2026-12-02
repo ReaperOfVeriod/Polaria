@@ -1125,7 +1125,9 @@
     const originalWidth = Math.max(0, originalRect.width);
     const originalHeight = Math.max(0, originalRect.height);
     const shardColorControl = select.classList.contains('shard-color-control');
-    const shardColorStyle = shardColorControl ? {
+    const shardUpgradeControl = select.classList.contains('shard-upgrade-control');
+    const shardSizedControl = shardColorControl || shardUpgradeControl;
+    const shardColorStyle = shardSizedControl ? {
       height: originalStyle.height,
       flex: originalStyle.flex,
       minWidth: originalStyle.minWidth,
@@ -1141,6 +1143,7 @@
     const wrapper = document.createElement('div');
     wrapper.className = 'polaria-select';
     if (shardColorControl) wrapper.classList.add('polaria-shard-color-select');
+    if (shardUpgradeControl) wrapper.classList.add('polaria-shard-upgrade-select');
     const trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.className = 'polaria-select-trigger';
@@ -1148,6 +1151,7 @@
     const menu = document.createElement('div');
     menu.className = 'polaria-select-menu';
     if (shardColorControl) menu.classList.add('polaria-shard-color-menu');
+    if (shardUpgradeControl) menu.classList.add('polaria-shard-upgrade-menu');
     menu.hidden = true;
     const search = document.createElement('input');
     search.className = 'polaria-select-search';
@@ -1182,7 +1186,7 @@
     const hasPolarityIcons = Array.from(select.options).some(option => Boolean(polarityIcon(option.value)));
     const longestOptionLength = Math.max(0, ...Array.from(select.options, option => option.textContent?.trim().length ?? 0));
     const matchedMenuWidth = () => Math.min(
-      Math.max(originalWidth, shardColorControl ? 150 : 0, Math.min(360, longestOptionLength * 6.2 + 28)),
+      Math.max(originalWidth, shardColorControl ? 150 : 0, shardUpgradeControl ? 300 : 0, Math.min(shardUpgradeControl ? 440 : 360, longestOptionLength * 6.2 + 28)),
       window.innerWidth - 16,
     );
     const addPolarityIcon = (target: HTMLElement, value: string) => {
@@ -1199,11 +1203,11 @@
       const style = shardColorStyle ?? getComputedStyle(select);
       const wrapperWidth = matchedMenuWidth();
       const keepRowFlex = rowFlex && growsInRow && !hasPolarityIcons && wrapperWidth <= originalWidth;
-      wrapper.style.setProperty('width', keepRowFlex ? '0px' : `${wrapperWidth}px`, shardColorControl ? 'important' : '');
+      wrapper.style.setProperty('width', keepRowFlex ? '0px' : `${wrapperWidth}px`, shardSizedControl ? 'important' : '');
       wrapper.style.height = `${originalHeight || Number.parseFloat(style.height) || 30}px`;
-      wrapper.style.setProperty('flex', keepRowFlex ? style.flex : (shardColorControl ? `0 0 ${wrapperWidth}px` : '0 0 auto'), shardColorControl ? 'important' : '');
-      wrapper.style.setProperty('min-width', keepRowFlex ? style.minWidth : `${wrapperWidth}px`, shardColorControl ? 'important' : '');
-      wrapper.style.setProperty('max-width', shardColorControl ? 'none' : style.maxWidth, shardColorControl ? 'important' : '');
+      wrapper.style.setProperty('flex', keepRowFlex ? style.flex : (shardSizedControl ? `0 0 ${wrapperWidth}px` : '0 0 auto'), shardSizedControl ? 'important' : '');
+      wrapper.style.setProperty('min-width', keepRowFlex ? style.minWidth : `${wrapperWidth}px`, shardSizedControl ? 'important' : '');
+      wrapper.style.setProperty('max-width', shardSizedControl ? 'none' : style.maxWidth, shardSizedControl ? 'important' : '');
       trigger.style.height = '100%';
       trigger.style.width = '100%';
       trigger.style.boxSizing = 'border-box';
@@ -1964,10 +1968,11 @@
   @media(max-width:800px){.topbar{gap:8px}.catalog-search{flex:1;min-width:150px}.catalog-search-row select{width:58px}.status{font-size:0}.status .pulse{font-size:initial}}
   @media(max-width:550px){.brand h1{font-size:12px}.brand{gap:7px}.catalog-search-row select{display:none}}
   .riven-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:end;margin:10px 0}.riven-meta label,.riven-trait label{display:grid;gap:4px;color:#929995;font-size:8px;letter-spacing:.6px}.riven-meta input,.riven-meta select,.riven-trait input,.riven-trait select{min-width:0;width:100%;box-sizing:border-box;padding:7px;background:var(--app-control);border:1px solid var(--app-line);border-radius:var(--app-radius);color:var(--app-text);font-size:10px}.riven-drain{font-size:9px;color:var(--app-muted);white-space:nowrap}.riven-drain b{color:var(--app-accent);margin-left:4px}.riven-trait{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(100px,.7fr) auto 28px;gap:8px;align-items:end;margin:6px 0}.riven-sign{font-size:9px;color:var(--app-muted);white-space:nowrap;padding-bottom:7px}.riven-actions{display:flex;gap:7px;margin:9px 0}.riven-actions button:disabled{opacity:.45;cursor:default}
-  .shard-editor{width:min(620px,92vw);height:min(430px,80vh)}
-  .shard-editor .shard-slots{gap:9px}.shard-editor .shard-row{display:grid;grid-template-columns:30px minmax(110px,.75fr) minmax(210px,1.5fr) auto;gap:8px;align-items:center;padding:8px;border:1px solid var(--app-line-soft);background:var(--app-control);border-radius:var(--app-radius)}.shard-editor .shard-row>select{width:100%;height:34px;padding:0 9px}.shard-editor .shard-tau{padding:7px 8px;white-space:nowrap}.shard-editor .shard-tau input{display:block;position:absolute;width:1px;height:1px;margin:0;opacity:0}.shard-editor .shard-tau .switch{flex:none}.shard-editor .shard-tau input:checked+.switch{background:color-mix(in srgb,var(--app-accent) 30%,var(--app-bg))}.shard-editor .shard-tau input:checked+.switch:after{left:13px;background:var(--app-accent)}.shard-editor .shard-tau input:focus-visible+.switch{outline:2px solid var(--app-focus);outline-offset:2px}.shard-editor .shard-tau b{font-size:10px}.shard-editor .shard-energy{grid-column:2/-1;display:flex;align-items:center;gap:6px;color:var(--app-muted);font-size:10px}.shard-editor .shard-energy input{accent-color:var(--app-accent)}
+  .shard-editor{width:min(760px,94vw);height:min(430px,80vh)}
+  .shard-editor .shard-slots{gap:9px}.shard-editor .shard-row{display:grid;grid-template-columns:30px minmax(110px,.75fr) minmax(300px,1.5fr) auto;gap:8px;align-items:center;padding:8px;border:1px solid var(--app-line-soft);background:var(--app-control);border-radius:var(--app-radius)}.shard-editor .shard-row>select{width:100%;height:34px;padding:0 9px}.shard-editor .shard-tau{padding:7px 8px;white-space:nowrap}.shard-editor .shard-tau input{display:block;position:absolute;width:1px;height:1px;margin:0;opacity:0}.shard-editor .shard-tau .switch{flex:none}.shard-editor .shard-tau input:checked+.switch{background:color-mix(in srgb,var(--app-accent) 30%,var(--app-bg))}.shard-editor .shard-tau input:checked+.switch:after{left:13px;background:var(--app-accent)}.shard-editor .shard-tau input:focus-visible+.switch{outline:2px solid var(--app-focus);outline-offset:2px}.shard-editor .shard-tau b{font-size:10px}.shard-editor .shard-energy{grid-column:2/-1;display:flex;align-items:center;gap:6px;color:var(--app-muted);font-size:10px}.shard-editor .shard-energy input{accent-color:var(--app-accent)}
   @media(max-width:700px){.shard-editor .shard-row{grid-template-columns:28px minmax(108px,1fr) minmax(180px,1.5fr)}.shard-editor .shard-tau{grid-column:2/-1;justify-self:start}.shard-editor .shard-energy{grid-column:2/-1}}
   :global(.polaria-shard-color-menu .polaria-select-option span){white-space:nowrap;overflow-wrap:normal}
+  :global(.polaria-shard-upgrade-menu .polaria-select-option span){white-space:nowrap;overflow-wrap:normal}
   .riven-editor-backdrop{position:fixed;z-index:1100;inset:0;display:grid;place-items:center;padding:20px;background:#03070bd9;backdrop-filter:blur(7px)}.riven-editor{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(760px,94vw);height:min(620px,86vh);max-width:none;max-height:none;margin:0;padding:0;color:var(--app-text);border:1px solid var(--app-line);background:#0b1119;box-shadow:0 24px 80px #000d}.riven-editor>header,.riven-editor>footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border-bottom:1px solid var(--app-line-soft)}.riven-editor h2{margin:4px 0 0;font-size:18px}.riven-editor-close{width:34px;height:34px;border:1px solid var(--app-line);background:transparent;color:var(--app-text);font-size:22px;cursor:pointer}.riven-editor-body{overflow:auto;padding:16px 18px}.riven-editor .riven-meta{margin:0 0 15px}.riven-editor .riven-trait{grid-template-columns:minmax(0,1.4fr) minmax(120px,.7fr) auto 28px;padding:8px 0;border-top:1px solid var(--app-line-soft)}.riven-editor .fineprint{font-size:10px}.riven-editor>footer{border-top:1px solid var(--app-line-soft);border-bottom:0;color:var(--app-muted);font-size:10px}.riven-editor-done{height:34px;padding:0 18px;border:1px solid var(--app-focus);background:var(--app-focus);color:#06101a;font-weight:750;cursor:pointer}
   .adversary-config{margin:14px 0;padding:12px;border:1px solid var(--app-line-soft);background:color-mix(in srgb,var(--app-accent) 4%,var(--ed-panel));border-radius:var(--app-radius)}.adversary-fields{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px}.adversary-config .fineprint{margin:6px 0}.adversary-summary{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin-top:8px;padding:10px;border:1px solid var(--app-line-soft);background:var(--app-control);font-size:10px}.adversary-summary b{color:var(--app-text)}.adversary-summary span{color:var(--app-accent);text-align:right}.adversary-summary small{grid-column:1/-1;color:var(--app-muted)}
   @media(max-width:700px){.riven-meta{grid-template-columns:1fr 1fr}.riven-trait{grid-template-columns:1fr 100px 28px}.riven-sign{grid-column:1/3}}
