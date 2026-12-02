@@ -1121,6 +1121,7 @@
     const originalHeight = Math.max(0, originalRect.height);
     const shardColorControl = select.classList.contains('shard-color-control');
     const shardUpgradeControl = select.classList.contains('shard-upgrade-control');
+    const warframeSelectControl = select.classList.contains('warframe-select-control');
     const shardSizedControl = shardColorControl || shardUpgradeControl;
     const shardColorStyle = shardSizedControl ? {
       height: originalStyle.height,
@@ -1180,8 +1181,20 @@
     } as Record<string, string>)[value];
     const hasPolarityIcons = Array.from(select.options).some(option => Boolean(polarityIcon(option.value)));
     const longestOptionLength = Math.max(0, ...Array.from(select.options, option => option.textContent?.trim().length ?? 0));
+    const longestWarframeOptionWidth = (() => {
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d');
+      if (!context) return 0;
+      context.font = originalStyle.font;
+      const longest = Math.max(0, ...Array.from(select.options)
+        .filter(option => option.value && !option.disabled)
+        .map(option => context.measureText(option.textContent?.trim() ?? '').width));
+      return Math.ceil(longest + (Number.parseFloat(originalStyle.paddingLeft) || 0) + 32);
+    })();
     const matchedMenuWidth = () => Math.min(
-      Math.max(originalWidth, shardColorControl ? 150 : 0, shardUpgradeControl ? 300 : 0, Math.min(shardUpgradeControl ? 440 : 360, longestOptionLength * 6.2 + 28)),
+      warframeSelectControl
+        ? longestWarframeOptionWidth
+        : Math.max(originalWidth, shardColorControl ? 150 : 0, shardUpgradeControl ? 300 : 0, Math.min(shardUpgradeControl ? 440 : 360, longestOptionLength * 6.2 + 28)),
       window.innerWidth - 16,
     );
     const addPolarityIcon = (target: HTMLElement, value: string) => {
@@ -1539,7 +1552,7 @@
     <div class="build-column">
     <section class="panel squad-panel">
       <div class="frame-editor-scroll">
-      <label class="field"><span>WARFRAME</span><select use:themedSelect value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select></label>
+      <label class="field"><span>WARFRAME</span><select use:themedSelect class="warframe-select-control" value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select></label>
       <div class="frame-rank-row"><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label><button type="button" class="incarnon-edit-button" onclick={() => shardEditorOpen = true}>ARCHON SHARDS</button><button type="button" class="incarnon-edit-button" onclick={() => frameArcaneEditorOpen = true}>WARFRAME ARCANES</button></div>
       {#snippet auraSlotCard(index: number)}
         {@const slot = index === 0 ? auraSlot : auraSlot2}
