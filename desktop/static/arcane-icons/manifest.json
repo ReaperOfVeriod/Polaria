@@ -1,0 +1,841 @@
+{
+  "source": "https://wiki.warframe.com/w/Module:Arcane/data",
+  "retrieved": "2026-12-02",
+  "entries": [
+    {
+      "name": "Akimbo Slip Shot",
+      "file": "AkimboSlipShot.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:AkimboSlipShot.png"
+    },
+    {
+      "name": "Arcane Acceleration",
+      "file": "ArcaneAcceleration64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneAcceleration.png"
+    },
+    {
+      "name": "Arcane Aegis",
+      "file": "ArcaneAegis64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneAegis.png"
+    },
+    {
+      "name": "Arcane Agility",
+      "file": "ArcaneAgility64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneAgility.png"
+    },
+    {
+      "name": "Arcane Arachne",
+      "file": "ArcaneArachne64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneArachne.png"
+    },
+    {
+      "name": "Arcane Avenger",
+      "file": "ArcaneAvenger64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneAvenger.png"
+    },
+    {
+      "name": "Arcane Awakening",
+      "file": "ArcaneAwakening64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneAwakening.png"
+    },
+    {
+      "name": "Arcane Barrier",
+      "file": "ArcaneBarrier64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneBarrier.png"
+    },
+    {
+      "name": "Arcane Battery",
+      "file": "ArcaneBattery.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneBattery.png"
+    },
+    {
+      "name": "Arcane Bellicose",
+      "file": "ArcaneBellicose.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneBellicose.png"
+    },
+    {
+      "name": "Arcane Blade Charger",
+      "file": "ArcaneBladeCharger64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneBladeCharger.png"
+    },
+    {
+      "name": "Arcane Blessing",
+      "file": "ArcaneBlessing.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneBlessing.png"
+    },
+    {
+      "name": "Arcane Bodyguard",
+      "file": "ArcaneBodyguard64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneBodyguard.png"
+    },
+    {
+      "name": "Arcane Camisado",
+      "file": "ArcaneCamisado.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneCamisado.png"
+    },
+    {
+      "name": "Arcane Circumvent",
+      "file": "ArcaneCircumvent.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneCircumvent.png"
+    },
+    {
+      "name": "Arcane Concentration",
+      "file": "ArcaneConcentration.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneConcentration.png"
+    },
+    {
+      "name": "Arcane Consequence",
+      "file": "ArcaneConsequence64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneConsequence.png"
+    },
+    {
+      "name": "Arcane Crepuscular",
+      "file": "ArcaneCrepuscular.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneCrepuscular.png"
+    },
+    {
+      "name": "Arcane Deflection",
+      "file": "ArcaneDeflection64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneDeflection.png"
+    },
+    {
+      "name": "Arcane Double Back",
+      "file": "ArcaneDoubleBack.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneDoubleBack.png"
+    },
+    {
+      "name": "Arcane Energize",
+      "file": "ArcaneEnergize64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneEnergize.png"
+    },
+    {
+      "name": "Arcane Eruption",
+      "file": "ArcaneEruption64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneEruption.png"
+    },
+    {
+      "name": "Arcane Escapist",
+      "file": "ArcaneEscapist.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneEscapist.png"
+    },
+    {
+      "name": "Arcane Expertise",
+      "file": "ArcaneExpertise.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneExpertise.png"
+    },
+    {
+      "name": "Arcane Fury",
+      "file": "ArcaneFury64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneFury.png"
+    },
+    {
+      "name": "Arcane Grace",
+      "file": "ArcaneGrace64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneGrace.png"
+    },
+    {
+      "name": "Arcane Guardian",
+      "file": "ArcaneGuardian64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneGuardian.png"
+    },
+    {
+      "name": "Arcane Healing",
+      "file": "ArcaneHealing64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneHealing.png"
+    },
+    {
+      "name": "Arcane Hot Shot",
+      "file": "ArcaneHotShot.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneHotShot.png"
+    },
+    {
+      "name": "Arcane Ice",
+      "file": "ArcaneIce64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneIce.png"
+    },
+    {
+      "name": "Arcane Ice Storm",
+      "file": "ArcaneIceStorm.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneIceStorm.png"
+    },
+    {
+      "name": "Arcane Impetus",
+      "file": "ArcaneImpetus.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneImpetus.png"
+    },
+    {
+      "name": "Arcane Intention",
+      "file": "ArcaneIntention.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneIntention.png"
+    },
+    {
+      "name": "Arcane Momentum",
+      "file": "ArcaneMomentum64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneMomentum.png"
+    },
+    {
+      "name": "Arcane Nullifier",
+      "file": "ArcaneNullifier64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneNullifier.png"
+    },
+    {
+      "name": "Arcane Persistence",
+      "file": "ArcanePersistence.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcanePersistence.png"
+    },
+    {
+      "name": "Arcane Phantasm",
+      "file": "ArcanePhantasm64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcanePhantasm.png"
+    },
+    {
+      "name": "Arcane Pistoleer",
+      "file": "ArcanePistoleer64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcanePistoleer.png"
+    },
+    {
+      "name": "Arcane Power Ramp",
+      "file": "ArcanePowerRamp.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcanePowerRamp.png"
+    },
+    {
+      "name": "Arcane Precision",
+      "file": "ArcanePrecision64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcanePrecision.png"
+    },
+    {
+      "name": "Arcane Primary Charger",
+      "file": "ArcanePrimaryCharger64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcanePrimaryCharger.png"
+    },
+    {
+      "name": "Arcane Pulse",
+      "file": "ArcanePulse64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcanePulse.png"
+    },
+    {
+      "name": "Arcane Rage",
+      "file": "ArcaneRage64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneRage.png"
+    },
+    {
+      "name": "Arcane Reaper",
+      "file": "ArcaneReaper.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneReaper.png"
+    },
+    {
+      "name": "Arcane Resistance",
+      "file": "ArcaneResistance64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneResistance.png"
+    },
+    {
+      "name": "Arcane Rise",
+      "file": "ArcaneRise.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneRise.png"
+    },
+    {
+      "name": "Arcane Steadfast",
+      "file": "ArcaneSteadfast.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneSteadfast.png"
+    },
+    {
+      "name": "Arcane Sculptor",
+      "file": "ArcaneSculptor.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneSculptor.png"
+    },
+    {
+      "name": "Arcane Strike",
+      "file": "ArcaneStrike64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneStrike.png"
+    },
+    {
+      "name": "Arcane Tanker",
+      "file": "ArcaneTanker64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneTanker.png"
+    },
+    {
+      "name": "Arcane Tempo",
+      "file": "ArcaneTempo64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneTempo.png"
+    },
+    {
+      "name": "Arcane Trickery",
+      "file": "ArcaneTrickery64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneTrickery.png"
+    },
+    {
+      "name": "Arcane Truculence",
+      "file": "ArcaneTruculence.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneTruculence.png"
+    },
+    {
+      "name": "Arcane Ultimatum",
+      "file": "ArcaneUltimatum64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneUltimatum.png"
+    },
+    {
+      "name": "Arcane Universal Fallout",
+      "file": "ArcaneUniversalFallout.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneUniversalFallout.png"
+    },
+    {
+      "name": "Arcane Velocity",
+      "file": "ArcaneVelocity64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneVelocity.png"
+    },
+    {
+      "name": "Arcane Victory",
+      "file": "ArcaneVictory64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneVictory.png"
+    },
+    {
+      "name": "Arcane Warmth",
+      "file": "ArcaneWarmth64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneWarmth.png"
+    },
+    {
+      "name": "Cascadia Accuracy",
+      "file": "CascadiaAccuracy64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CascadiaAccuracy.png"
+    },
+    {
+      "name": "Cascadia Empowered",
+      "file": "CascadiaEmpowered64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CascadiaEmpowered.png"
+    },
+    {
+      "name": "Cascadia Flare",
+      "file": "CascadiaFlare.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CascadiaFlare.png"
+    },
+    {
+      "name": "Cascadia Overcharge",
+      "file": "CascadiaOvercharge64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CascadiaOvercharge.png"
+    },
+    {
+      "name": "Conjunction Voltage",
+      "file": "ConjunctionVoltage.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ConjunctionVoltage.png"
+    },
+    {
+      "name": "Emergence Dissipate",
+      "file": "EmergenceDissipate64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:EmergenceDissipate.png"
+    },
+    {
+      "name": "Emergence Renewed",
+      "file": "EmergenceRenewed64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:EmergenceRenewed.png"
+    },
+    {
+      "name": "Emergence Savior",
+      "file": "EmergenceSavior64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:EmergenceSavior.png"
+    },
+    {
+      "name": "Eternal Eradicate",
+      "file": "EternalEradicate64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:EternalEradicate.png"
+    },
+    {
+      "name": "Eternal Logistics",
+      "file": "EternalLogistics.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:EternalLogistics.png"
+    },
+    {
+      "name": "Eternal Onslaught",
+      "file": "EternalOnslaught.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:EternalOnslaught.png"
+    },
+    {
+      "name": "Exodia Brave",
+      "file": "ExodiaBrave64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ExodiaBrave.png"
+    },
+    {
+      "name": "Exodia Contagion",
+      "file": "ExodiaContagion64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ExodiaContagion.png"
+    },
+    {
+      "name": "Exodia Epidemic",
+      "file": "ExodiaEpidemic64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ExodiaEpidemic.png"
+    },
+    {
+      "name": "Exodia Force",
+      "file": "ExodiaForce64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ExodiaForce.png"
+    },
+    {
+      "name": "Exodia Hunt",
+      "file": "ExodiaHunt64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ExodiaHunt.png"
+    },
+    {
+      "name": "Exodia Might",
+      "file": "ExodiaMight64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ExodiaMight.png"
+    },
+    {
+      "name": "Exodia Triumph",
+      "file": "ExodiaTriumph64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ExodiaTriumph.png"
+    },
+    {
+      "name": "Exodia Valor",
+      "file": "ExodiaValor64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ExodiaValor.png"
+    },
+    {
+      "name": "Fractalized Reset",
+      "file": "FractalizedReset64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:FractalizedReset.png"
+    },
+    {
+      "name": "Longbow Sharpshot",
+      "file": "LongbowSharpshot.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:LongbowSharpshot.png"
+    },
+    {
+      "name": "Magus Accelerant",
+      "file": "MagusAccelerant64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusAccelerant.png"
+    },
+    {
+      "name": "Magus Aggress",
+      "file": "MagusAggress.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusAggress.png"
+    },
+    {
+      "name": "Magus Anomaly",
+      "file": "MagusAnomaly64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusAnomaly.png"
+    },
+    {
+      "name": "Magus Cadence",
+      "file": "MagusCadence64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusCadence.png"
+    },
+    {
+      "name": "Magus Cloud",
+      "file": "MagusCloud64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusCloud.png"
+    },
+    {
+      "name": "Magus Destruct",
+      "file": "MagusDestruct64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusDestruct.png"
+    },
+    {
+      "name": "Magus Drive",
+      "file": "MagusDrive64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusDrive.png"
+    },
+    {
+      "name": "Magus Elevate",
+      "file": "MagusElevate64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusElevate.png"
+    },
+    {
+      "name": "Magus Firewall",
+      "file": "MagusFirewall64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusFirewall.png"
+    },
+    {
+      "name": "Magus Glitch",
+      "file": "MagusGlitch64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusGlitch.png"
+    },
+    {
+      "name": "Magus Husk",
+      "file": "MagusHusk64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusHusk.png"
+    },
+    {
+      "name": "Magus Lockdown",
+      "file": "MagusLockdown64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusLockdown.png"
+    },
+    {
+      "name": "Magus Melt",
+      "file": "MagusMelt64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusMelt.png"
+    },
+    {
+      "name": "Magus Nourish",
+      "file": "MagusNourish64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusNourish.png"
+    },
+    {
+      "name": "Magus Overload",
+      "file": "MagusOverload64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusOverload.png"
+    },
+    {
+      "name": "Magus Repair",
+      "file": "MagusRepair64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusRepair.png"
+    },
+    {
+      "name": "Magus Replenish",
+      "file": "MagusReplenish64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusReplenish.png"
+    },
+    {
+      "name": "Magus Revert",
+      "file": "MagusRevert64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusRevert.png"
+    },
+    {
+      "name": "Magus Vigor",
+      "file": "MagusVigor64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagusVigor.png"
+    },
+    {
+      "name": "Melee Afflictions",
+      "file": "MeleeAfflictions.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MeleeAfflictions.png"
+    },
+    {
+      "name": "Melee Animosity",
+      "file": "MeleeAnimosity.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MeleeAnimosity.png"
+    },
+    {
+      "name": "Melee Assimilation",
+      "file": "MeleeAssimilation.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MeleeAssimilation.png"
+    },
+    {
+      "name": "Melee Careen",
+      "file": "MeleeCareen.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MeleeCareen.png"
+    },
+    {
+      "name": "Melee Crescendo",
+      "file": "MeleeCrescendo.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MeleeCrescendo.png"
+    },
+    {
+      "name": "Melee Doughty",
+      "file": "MeleeDoughty.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MeleeDoughty.png"
+    },
+    {
+      "name": "Melee Duplicate",
+      "file": "MeleeDuplicate.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MeleeDuplicate.png"
+    },
+    {
+      "name": "Melee Exposure",
+      "file": "MeleeExposure.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MeleeExposure.png"
+    },
+    {
+      "name": "Melee Fortification",
+      "file": "MeleeFortification.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MeleeFortification.png"
+    },
+    {
+      "name": "Melee Influence",
+      "file": "MeleeInfluence.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MeleeInfluence.png"
+    },
+    {
+      "name": "Melee Retaliation",
+      "file": "MeleeRetaliation.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MeleeRetaliation.png"
+    },
+    {
+      "name": "Melee Vortex",
+      "file": "MeleeVortex.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MeleeVortex.png"
+    },
+    {
+      "name": "Molt Augmented",
+      "file": "MoltAugmented.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MoltAugmented.png"
+    },
+    {
+      "name": "Molt Efficiency",
+      "file": "MoltEfficiency64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MoltEfficiency.png"
+    },
+    {
+      "name": "Molt Reconstruct",
+      "file": "MoltReconstruct.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MoltReconstruct.png"
+    },
+    {
+      "name": "Molt Vigor",
+      "file": "MoltVigor64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MoltVigor.png"
+    },
+    {
+      "name": "Pax Bolt",
+      "file": "PaxBolt64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PaxBolt.png"
+    },
+    {
+      "name": "Pax Charge",
+      "file": "PaxCharge64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PaxCharge.png"
+    },
+    {
+      "name": "Pax Seeker",
+      "file": "PaxSeeker64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PaxSeeker.png"
+    },
+    {
+      "name": "Pax Soar",
+      "file": "PaxSoar64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PaxSoar.png"
+    },
+    {
+      "name": "Primary Blight",
+      "file": "PrimaryBlight.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrimaryBlight.png"
+    },
+    {
+      "name": "Primary Bulwark",
+      "file": "PrimaryBulwark.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrimaryBulwark.png"
+    },
+    {
+      "name": "Primary Compression",
+      "file": "PrimaryCompression.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrimaryCompression.png"
+    },
+    {
+      "name": "Primary Crux",
+      "file": "PrimaryCrux.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrimaryCrux.png"
+    },
+    {
+      "name": "Primary Deadhead",
+      "file": "PrimaryDeadhead64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrimaryDeadhead.png"
+    },
+    {
+      "name": "Primary Debilitate",
+      "file": "PrimaryDebilitate.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrimaryDebilitate.png"
+    },
+    {
+      "name": "Primary Dexterity",
+      "file": "PrimaryDexterity64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrimaryDexterity.png"
+    },
+    {
+      "name": "Primary Exhilarate",
+      "file": "PrimaryExhilarate.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrimaryExhilarate.png"
+    },
+    {
+      "name": "Primary Frostbite",
+      "file": "PrimaryFrostbite.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrimaryFrostbite.png"
+    },
+    {
+      "name": "Primary Merciless",
+      "file": "PrimaryMerciless64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrimaryMerciless.png"
+    },
+    {
+      "name": "Primary Obstruct",
+      "file": "PrimaryObstruct.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrimaryObstruct.png"
+    },
+    {
+      "name": "Primary Overcharge",
+      "file": "PrimaryOvercharge.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrimaryOvercharge.png"
+    },
+    {
+      "name": "Primary Plated Round",
+      "file": "PrimaryPlatedRound.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrimaryPlatedRound.png"
+    },
+    {
+      "name": "Residual Boils",
+      "file": "ResidualBoils64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ResidualBoils.png"
+    },
+    {
+      "name": "Residual Malodor",
+      "file": "ResidualMalodor64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ResidualMalodor.png"
+    },
+    {
+      "name": "Residual Shock",
+      "file": "ResidualShock64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ResidualShock.png"
+    },
+    {
+      "name": "Residual Viremia",
+      "file": "ResidualViremia64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ResidualViremia.png"
+    },
+    {
+      "name": "Secondary Cryogenic",
+      "file": "SecondaryCryogenic.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SecondaryCryogenic.png"
+    },
+    {
+      "name": "Secondary Deadhead",
+      "file": "SecondaryDeadhead64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SecondaryDeadhead.png"
+    },
+    {
+      "name": "Secondary Dexterity",
+      "file": "SecondaryDexterity64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SecondaryDexterity.png"
+    },
+    {
+      "name": "Secondary Encumber",
+      "file": "SecondaryEncumber.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SecondaryEncumber.png"
+    },
+    {
+      "name": "Secondary Enervate",
+      "file": "SecondaryEnervate.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SecondaryEnervate.png"
+    },
+    {
+      "name": "Secondary Fortifier",
+      "file": "SecondaryFortifier.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SecondaryFortifier.png"
+    },
+    {
+      "name": "Secondary Irradiate",
+      "file": "SecondaryIrradiate.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SecondaryIrradiate.png"
+    },
+    {
+      "name": "Secondary Kinship",
+      "file": "SecondaryKinship.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SecondaryKinship.png"
+    },
+    {
+      "name": "Secondary Merciless",
+      "file": "SecondaryMerciless64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SecondaryMerciless.png"
+    },
+    {
+      "name": "Secondary Outburst",
+      "file": "SecondaryOutburst.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SecondaryOutburst.png"
+    },
+    {
+      "name": "Secondary Shiver",
+      "file": "SecondaryShiver.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SecondaryShiver.png"
+    },
+    {
+      "name": "Secondary Surge",
+      "file": "SecondarySurge.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SecondarySurge.png"
+    },
+    {
+      "name": "Shotgun Vendetta",
+      "file": "ShotgunVendetta.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ShotgunVendetta.png"
+    },
+    {
+      "name": "Theorem Contagion",
+      "file": "TheoremContagion64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TheoremContagion.png"
+    },
+    {
+      "name": "Theorem Demulcent",
+      "file": "TheoremDemulcent64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TheoremDemulcent.png"
+    },
+    {
+      "name": "Theorem Infection",
+      "file": "TheoremInfection64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TheoremInfection.png"
+    },
+    {
+      "name": "Virtuos Forge",
+      "file": "VirtuosForge64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:VirtuosForge.png"
+    },
+    {
+      "name": "Virtuos Fury",
+      "file": "VirtuosFury64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:VirtuosFury.png"
+    },
+    {
+      "name": "Virtuos Ghost",
+      "file": "VirtuosGhost64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:VirtuosGhost.png"
+    },
+    {
+      "name": "Virtuos Null",
+      "file": "VirtuosNull64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:VirtuosNull.png"
+    },
+    {
+      "name": "Virtuos Shadow",
+      "file": "VirtuosShadow64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:VirtuosShadow.png"
+    },
+    {
+      "name": "Virtuos Spike",
+      "file": "VirtuosSpike64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:VirtuosSpike.png"
+    },
+    {
+      "name": "Virtuos Strike",
+      "file": "VirtuosStrike64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:VirtuosStrike.png"
+    },
+    {
+      "name": "Virtuos Surge",
+      "file": "VirtuosSurge64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:VirtuosSurge.png"
+    },
+    {
+      "name": "Virtuos Tempo",
+      "file": "VirtuosTempo64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:VirtuosTempo.png"
+    },
+    {
+      "name": "Virtuos Trojan",
+      "file": "VirtuosTrojan64x.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:VirtuosTrojan.png"
+    },
+    {
+      "name": "Zid-An Asheir",
+      "file": "Zid-AnAsheir.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Zid-AnAsheir.png"
+    },
+    {
+      "name": "Zid-An Haras",
+      "file": "Zid-AnHaras.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Zid-AnHaras.png"
+    },
+    {
+      "name": "Zid-An Osbok",
+      "file": "Zid-AnOsbok.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Zid-AnOsbok.png"
+    },
+    {
+      "name": "Zid-An Sek-Eel",
+      "file": "Zid-AnSek-Eel.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Zid-AnSek-Eel.png"
+    },
+    {
+      "name": "Zid-An Uskos",
+      "file": "Zid-AnUskos.thumb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Zid-AnUskos.png"
+    },
+    {
+      "name": "Empty Arcane slot",
+      "file": "ArcaneBlank.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcaneBlank.png"
+    }
+  ]
+}

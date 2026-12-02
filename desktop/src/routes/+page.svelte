@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
+  import { emptyArcaneIcon, weaponArcaneIcon } from '$lib/arcane-icons';
   import { weaponArcaneEffects, weaponArcaneFitsWeapon, type WeaponArcaneDefinition, type WeaponArcaneEffect } from '$lib/weapon-arcanes';
   import ModCard from '$lib/ModCard.svelte';
 
@@ -1352,7 +1353,7 @@
           <div class="slot-row weapon-arcane-slot" class:slot-filled={currentWeaponArcane.name !== 'none'} role="group" aria-label="Weapon Arcane slot">
             <div class="slot-content">
               <button class="slot-dropzone arcane-slot-button" disabled={!currentWeaponArcane.adapterInstalled} onclick={openWeaponArcanePicker}>
-                <span class="empty-mod-mark">＋</span>
+                <img class="arcane-slot-icon" src={currentWeaponArcane.name === 'none' ? emptyArcaneIcon : weaponArcaneIcon(currentWeaponArcane.name)} alt="" />
                 <b>{currentWeaponArcane.name === 'none' ? 'Empty Arcane slot' : currentWeaponArcane.name}</b>
                 <small>{currentWeaponArcane.name === 'none' ? 'Select an Arcane' : 'Click to change Arcane'}</small>
               </button>
@@ -1688,14 +1689,14 @@
         <header><div><div class="eyebrow">WEAPON ARCANE</div><h2>Choose an Arcane</h2></div><button class="arcane-picker-close" aria-label="Close Arcane picker" onclick={() => arcanePickerOpen = false}>×</button></header>
         <div class="arcane-picker-body">
           <div class="arcane-picker-list" aria-label="Compatible Arcanes">
-            <button class:chosen={arcanePreviewName === 'none'} onclick={() => arcanePreviewName = 'none'}><span class="arcane-glyph">◇</span><span><b>Empty Arcane slot</b><small>Remove the selected Arcane</small></span></button>
+            <button class:chosen={arcanePreviewName === 'none'} onclick={() => arcanePreviewName = 'none'}><img class="arcane-glyph" src={emptyArcaneIcon} alt=""/><span><b>Empty Arcane slot</b><small>Remove the selected Arcane</small></span></button>
             {#each compatibleWeaponArcanes as arcane}
-              <button class:chosen={arcanePreviewName === arcane.name} onclick={() => arcanePreviewName = arcane.name}><span class="arcane-glyph">✦</span><span><b>{arcane.name}</b><small>{weaponArcaneModeled(arcane) ? 'Effect supported by the current model' : 'Saved in builds; effect not modeled yet'}</small></span></button>
+              <button class:chosen={arcanePreviewName === arcane.name} onclick={() => arcanePreviewName = arcane.name}><img class="arcane-glyph" src={weaponArcaneIcon(arcane.name)} alt=""/><span><b>{arcane.name}</b><small>{weaponArcaneModeled(arcane) ? 'Effect supported by the current model' : 'Saved in builds; effect not modeled yet'}</small></span></button>
             {/each}
           </div>
           <aside class="arcane-picker-details">
             {#if previewWeaponArcane}
-              <div class="arcane-detail-icon">✦</div><h3>{previewWeaponArcane.name}</h3>
+              <img class="arcane-detail-icon" src={weaponArcaneIcon(previewWeaponArcane.name)} alt=""/><h3>{previewWeaponArcane.name}</h3>
               <p>{(previewWeaponArcane.rankStats[Math.min(currentWeaponArcane.rank, previewWeaponArcane.rankStats.length - 1)] ?? []).join(' ') || 'No rank description available.'}</p>
               <div class="arcane-rank-list"><b>RANK EFFECTS</b>{#each previewWeaponArcane.rankStats as stats, index}<div><span>Rank {index}</span><span>{stats.join(' ') || '—'}</span></div>{/each}</div>
             {:else}<div class="arcane-picker-empty"><span>＋</span><b>Select an Arcane to view its stats</b></div>{/if}
@@ -1851,9 +1852,10 @@
   .arcane-picker-list{overflow:auto;padding:14px;border-right:1px solid var(--app-line-soft)}
   .arcane-picker-list button{display:flex;align-items:center;gap:12px;width:100%;min-height:55px;margin-bottom:6px;padding:8px 11px;border:1px solid transparent;background:#101923;color:var(--app-text);text-align:left;cursor:pointer}
   .arcane-picker-list button:hover,.arcane-picker-list button.chosen{border-color:var(--app-focus);background:color-mix(in srgb,var(--app-focus) 10%,#101923)}
-  .arcane-glyph{display:grid;place-items:center;flex:0 0 34px;height:34px;border:1px solid #a87b23;color:#f1bf4a;font-size:18px}
+  .arcane-glyph{display:block;flex:0 0 34px;width:34px;height:34px;object-fit:contain;background:#0b1119}
+  .arcane-slot-icon{width:42px;height:32px;object-fit:contain;margin-bottom:3px}
   .arcane-picker-list b,.arcane-picker-list small{display:block}.arcane-picker-list b{font-size:12px}.arcane-picker-list small{margin-top:4px;color:var(--app-muted);font-size:9px}
-  .arcane-picker-details{overflow:auto;padding:22px 26px}.arcane-detail-icon{display:grid;place-items:center;width:58px;height:58px;border:1px solid #a87b23;color:#f1bf4a;font-size:28px}.arcane-picker-details h3{margin:12px 0 8px;font-size:18px}.arcane-picker-details p{color:var(--app-muted);font-size:12px;line-height:1.55}.arcane-rank-list{margin-top:18px;border-top:1px solid var(--app-line-soft)}.arcane-rank-list>b{display:block;padding:10px 0;color:var(--app-accent);font-size:10px;letter-spacing:.8px}.arcane-rank-list div{display:grid;grid-template-columns:70px 1fr;gap:12px;padding:8px 0;border-top:1px solid var(--app-line-soft);font-size:10px}.arcane-rank-list div span:first-child{color:var(--app-muted)}
+  .arcane-picker-details{overflow:auto;padding:22px 26px}.arcane-detail-icon{display:block;width:58px;height:58px;object-fit:contain;background:#0b1119}.arcane-picker-details h3{margin:12px 0 8px;font-size:18px}.arcane-picker-details p{color:var(--app-muted);font-size:12px;line-height:1.55}.arcane-rank-list{margin-top:18px;border-top:1px solid var(--app-line-soft)}.arcane-rank-list>b{display:block;padding:10px 0;color:var(--app-accent);font-size:10px;letter-spacing:.8px}.arcane-rank-list div{display:grid;grid-template-columns:70px 1fr;gap:12px;padding:8px 0;border-top:1px solid var(--app-line-soft);font-size:10px}.arcane-rank-list div span:first-child{color:var(--app-muted)}
   .arcane-picker-empty{display:grid;place-content:center;justify-items:center;gap:12px;height:100%;color:var(--app-muted);text-align:center}.arcane-picker-empty span{color:var(--app-focus);font-size:28px}.arcane-picker>footer{border-top:1px solid var(--app-line-soft);border-bottom:0;color:var(--app-muted);font-size:10px}.arcane-equip{height:36px;padding:0 16px;border:1px solid var(--app-focus);background:var(--app-focus);color:#06101a;font-weight:750;cursor:pointer}
   @media(max-width:1280px){.weapon-slot-layout{grid-template-columns:minmax(0,1fr) minmax(220px,.65fr)}.weapon-stats-panel{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:18px}.weapon-stats-panel .subsection-heading,.weapon-stats-damage,.weapon-stats-divider{grid-column:1/-1}.weapon-stats-panel .subsection-heading{margin-bottom:6px}}
   @media(max-width:740px){.weapon-slot-layout{grid-template-columns:minmax(0,1fr)}.weapon-special-slots{grid-template-columns:1fr 1fr}.weapon-stats-panel{grid-template-columns:repeat(2,minmax(0,1fr))}.mod-tray-toolbar{grid-template-columns:1fr;gap:5px}.mod-polarity-filters{justify-content:flex-start}.mod-library{max-height:236px}.mod-library-grid{grid-template-rows:repeat(2,88px);grid-auto-columns:124px;height:198px;max-height:198px;gap:9px 12px;padding:13px 3px 0;margin-top:-10px}:global(.mod-library-grid > .mod-card-host.library){width:124px;height:97px;margin-top:-9px}:global(.mod-library-grid .mod-card-face){top:9px;width:124px;height:68px}.arcane-picker-body{grid-template-columns:minmax(0,1fr)}.arcane-picker-list{max-height:40vh;border-right:0;border-bottom:1px solid var(--app-line-soft)}}
