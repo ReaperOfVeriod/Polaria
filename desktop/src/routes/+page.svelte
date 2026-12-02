@@ -1431,7 +1431,7 @@
     {:else if activeScreen === 'warframe'}
     <div class="build-column">
     <section class="panel squad-panel">
-
+      <div class="frame-editor-scroll">
       <label class="field"><span>WARFRAME</span><select use:themedSelect value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select></label>
       <div class="frame-rank-row"><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label><b>ABILITY STRENGTH <strong>{abilityStrength}%</strong></b></div>
       <div class="frame-capacity"><span>MOD CAPACITY</span><b>{warframeDrain} / {warframeCapacity}</b><small>Aura mod polarity changes available capacity. Slot polarity cost is shown as a preview.</small></div>
@@ -1468,16 +1468,6 @@
         {:else}<div class="slot-dropzone"><img class="exilus-slot-icon" src="/mod-assets/ExilusIcon.png" alt=""/><b>Empty Exilus slot</b><small>Drop an Exilus mod</small></div>{/if}
         <div class="slot-options"><select use:themedSelect aria-label="Exilus polarity" bind:value={warframeExilus.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if warframeExilus.mod}<label class="rank-control">RANK <input aria-label="Warframe Exilus rank" type="number" min="0" max={exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0} value={warframeExilus.rank} onchange={(e) => { warframeExilus.rank = Math.max(0, Math.min(exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
       </div>
-      <section class="mod-library" aria-label="Available Warframe mods">
-        <div class="subsection-heading"><b>MOD COLLECTION</b><small>{availableFrameMods.length} available · click or drag to equip</small></div>
-        <div class="search"><span>⌕</span><input aria-label="Search compatible Warframe mods" placeholder="Find a mod…" bind:value={search}/><small>{availableFrameMods.length}</small></div>
-        <div class="mod-library-grid" onwheel={scrollModCollection} aria-label="Warframe mod collection; scroll vertically to browse horizontally">
-          {#each framePickerMods as mod (mod.name)}
-            {@const alreadyEquipped = isFrameModEquipped(mod.name)}
-            <ModCard {mod} rank={mod.maxRank} variant="library" previewScale={interfaceScale} equipped={alreadyEquipped} onDragStart={(event) => startModDrag(event, mod.name)} onDragEnd={endModDrag} onActivate={() => equipFrameMod(mod.name)}/>
-          {/each}
-        </div>
-      </section>
       <div class="subsection-heading"><b>ABILITIES</b><small>Warframe's four base abilities · replace one with a modeled subsume</small></div>
       <div class="passive-card"><span>WARFRAME PASSIVE</span><p>{currentPassive}</p>{#if warframe.toLowerCase().replace(/ (prime|umbra)$/i, '') === 'nova'}<small>The orb-drop passive changes mission resources; it does not change this direct-hit damage result.</small>{/if}</div>
       <div class="ability-config">
@@ -1512,6 +1502,17 @@
         <div class="extra-buff-row add-buff-row"><input aria-label="New buff source" placeholder="Buff source" bind:value={newBuff.source}/><select use:themedSelect aria-label="New buff effect" bind:value={newBuff.kind}>{#each buffKinds as kind}<option value={kind.value}>{kind.label}</option>{/each}</select><input aria-label="New buff amount" type="number" step="0.1" bind:value={newBuff.value}/>{#if newBuff.kind === 'elementalPct'}<select use:themedSelect aria-label="New buff element" bind:value={newBuff.element}>{#each ['Heat','Cold','Electricity','Toxin','Blast','Corrosive','Gas','Magnetic','Radiation','Viral','Void'] as element}<option value={element}>{element}</option>{/each}</select>{/if}<button class="add-buff" onclick={addExtraBuff}>Add</button></div>
       </div>
       <p class="fineprint">Supported direct effects update the hit calculation. Other shard and arcane choices can be recorded in the loadout but are not counted unless entered as an active buff above.</p>
+      </div>
+      <section class="mod-library frame-mod-library" aria-label="Available Warframe mods">
+        <div class="subsection-heading"><b>MOD COLLECTION</b><small>{availableFrameMods.length} available · click or drag to equip</small></div>
+        <div class="search"><span>⌕</span><input aria-label="Search compatible Warframe mods" placeholder="Find a mod…" bind:value={search}/><small>{availableFrameMods.length}</small></div>
+        <div class="mod-library-grid" onwheel={scrollModCollection} aria-label="Warframe mod collection; scroll vertically to browse horizontally">
+          {#each framePickerMods as mod (mod.name)}
+            {@const alreadyEquipped = isFrameModEquipped(mod.name)}
+            <ModCard {mod} rank={mod.maxRank} variant="library" previewScale={interfaceScale} equipped={alreadyEquipped} onDragStart={(event) => startModDrag(event, mod.name)} onDragEnd={endModDrag} onActivate={() => equipFrameMod(mod.name)}/>
+          {/each}
+        </div>
+      </section>
     </section>
     </div>
     {:else if activeScreen === 'companion'}
@@ -1917,6 +1918,10 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas) .layout.sim-layout{height:100%;min-height:0;align-items:stretch}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .layout.sim-layout .right-column{height:100%;min-height:0;align-items:stretch}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .layout.sim-layout .panel{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .squad-panel{display:flex;height:100%;min-height:0;flex-direction:column;overflow:hidden}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-editor-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-color:var(--app-line) transparent;scrollbar-width:thin}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-slots-grid{max-width:none}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-mod-library{flex:0 0 auto;margin:10px 0 0}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .loadout-rail{height:100%}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .mod-library{max-height:none}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .mod-library-grid{grid-auto-columns:190px;grid-template-rows:repeat(2,132px);height:290px;max-height:290px;gap:13px 12px;padding:13px 3px 0;margin-top:-10px}
