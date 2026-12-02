@@ -51,7 +51,7 @@
   let activeScreen = $state('simulation');
   let interfaceScale = $state(1);
   const interfaceCanvas = { width: 1920, height: 1012, minScale: 0.6, maxScale: 1.25 };
-  const isScaledLoadoutScreen = $derived(['primary', 'secondary', 'melee', 'warframe', 'companion', 'focus', 'parazon', 'loadouts'].includes(activeScreen));
+  const isScaledAppScreen = $derived(['simulation', 'primary', 'secondary', 'melee', 'warframe', 'companion', 'focus', 'parazon', 'loadouts'].includes(activeScreen));
   let railCollapsed = $state(true);
   let loadoutWeapons = $state<Record<WeaponSlot, string>>({ primary: 'Braton', secondary: 'Pyrana', melee: 'Arca Titron' });
   let weaponBuilds = $state<Record<string, Slot[]>>({});
@@ -1239,8 +1239,8 @@
 
 <svelte:head><title>Polaria</title><meta name="description" content="Local Warframe weapon build simulator" /></svelte:head>
 
-<div class="scale-viewport" class:scale-active={isScaledLoadoutScreen}>
-<main class:scaled-canvas={isScaledLoadoutScreen} style={isScaledLoadoutScreen ? `--canvas-height:${interfaceCanvas.height}px;zoom:${interfaceScale};width:${interfaceCanvas.width}px;min-height:${interfaceCanvas.height}px` : ''}>
+<div class="scale-viewport" class:scale-active={isScaledAppScreen}>
+<main class:scaled-canvas={isScaledAppScreen} style={isScaledAppScreen ? `--canvas-height:${interfaceCanvas.height}px;zoom:${interfaceScale};width:${interfaceCanvas.width}px;min-height:${interfaceCanvas.height}px` : ''}>
   <header class="topbar">
     <div class="brand"><div class="mark">P</div><div><h1>Polaria</h1></div></div>
     {#if ['primary', 'secondary', 'melee'].includes(activeScreen)}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / {selectedWeaponSlot.toUpperCase()}</div><h2>Weapon & mods</h2></div>
@@ -1913,6 +1913,7 @@
   :global(.scale-viewport.scale-active){position:fixed;z-index:0;inset:0;display:flex;align-items:flex-start;justify-content:center;overflow:auto;overscroll-behavior:contain;background:var(--app-bg)}
   :global(.scale-viewport.scale-active > main.scaled-canvas){flex:none;margin:0;padding:0 12px;max-width:none}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench{height:calc(var(--canvas-height) - 64px);min-height:calc(var(--canvas-height) - 64px)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .layout.sim-layout .right-column{grid-template-columns:minmax(0,1.65fr) minmax(330px,.9fr);gap:14px}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .loadout-rail{height:100%}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .mod-library{max-height:none}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .mod-library-grid{grid-auto-columns:190px;grid-template-rows:repeat(2,132px);height:290px;max-height:290px;gap:13px 12px;padding:13px 3px 0;margin-top:-10px}
