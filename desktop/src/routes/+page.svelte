@@ -74,6 +74,7 @@
   let shards = $state(Array.from({ length: 5 }, () => ({ color: '', effect: 'none', tauforged: false, violetHighEnergy: false })));
   let shardEditorOpen = $state(false);
   let frameArcanes = $state([{ name: 'none', active: false }, { name: 'none', active: false }]);
+  let frameArcaneEditorOpen = $state(false);
   let tenaciousBondActive = $state(false);
   let enemy = $state('Lancer');
   let level = $state(50);
@@ -1515,7 +1516,7 @@
     <section class="panel squad-panel">
       <div class="frame-editor-scroll">
       <label class="field"><span>WARFRAME</span><select use:themedSelect value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select></label>
-      <div class="frame-rank-row"><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label><button type="button" class="incarnon-edit-button" onclick={() => shardEditorOpen = true}>ARCHON SHARDS</button></div>
+      <div class="frame-rank-row"><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label><button type="button" class="incarnon-edit-button" onclick={() => shardEditorOpen = true}>ARCHON SHARDS</button><button type="button" class="incarnon-edit-button" onclick={() => frameArcaneEditorOpen = true}>WARFRAME ARCANES</button></div>
       <div class="frame-loadout-layout">
         <aside class="frame-stats-panel">
           <div class="subsection-heading"><b>WARFRAME STATS</b><small>{warframe}</small></div>
@@ -1579,12 +1580,6 @@
       <div class="ability-config">
         {#each weaponAugments as augment}
           <label class="steel-toggle"><input type="checkbox" checked={Boolean(activeWarframeAugments[augment.slot.mod])} onchange={(e) => { activeWarframeAugments = { ...activeWarframeAugments, [augment.slot.mod]: e.currentTarget.checked }; result = null; }}/><span class="switch"></span><span><b>{augment.slot.mod}</b><small>Active {augment.element} weapon infusion · {frameModStat(augment.slot, `${augment.element} Damage`)}% × Ability Strength</small></span><span class="tag">AUGMENT</span></label>
-        {/each}
-      </div>
-      <div class="subsection-heading"><b>WARFRAME ARCANES</b><small>Turn on only when the buff is active</small></div>
-      <div class="arcane-slots">
-        {#each frameArcanes as arcane, i}
-          <div class="arcane-row"><span class="slot-index">{i + 1}</span><select use:themedSelect aria-label={`Warframe arcane ${i + 1}`} bind:value={arcane.name} onchange={() => result = null}>{#each arcaneChoices as choice}<option value={choice.value}>{choice.label}</option>{/each}</select><label class="shard-tau"><input type="checkbox" bind:checked={arcane.active} disabled={arcane.name === 'none' || arcane.name === 'other'} onchange={() => result = null}/> Buff active</label></div>
         {/each}
       </div>
       <label class="steel-toggle bond-toggle"><input type="checkbox" bind:checked={tenaciousBondActive} onchange={() => result = null}/><span class="switch"></span><span><b>Tenacious Bond</b><small>+1.2× final crit multiplier when companion crit chance is over 50%</small></span><span class="tag">CONDITIONAL</span></label>
@@ -1767,6 +1762,22 @@
       </dialog>
     </div>
   {/if}
+  {#if frameArcaneEditorOpen}
+    <div class="riven-editor-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) frameArcaneEditorOpen = false; }}>
+      <dialog open class="riven-editor frame-arcane-editor" aria-modal="true" aria-label="Configure Warframe Arcanes" onkeydown={(event) => { if (event.key === 'Escape') frameArcaneEditorOpen = false; }}>
+        <header><div><div class="eyebrow">WARFRAME LOADOUT</div><h2>Warframe Arcanes</h2></div><button class="riven-editor-close" aria-label="Close Warframe Arcanes" onclick={() => frameArcaneEditorOpen = false}>×</button></header>
+        <div class="riven-editor-body">
+          <p class="fineprint">Choose up to two Arcanes. Turn on a modeled effect when its buff is active.</p>
+          <div class="arcane-slots frame-arcane-slots">
+            {#each frameArcanes as arcane, i}
+              <div class="arcane-row"><span class="slot-index">{i + 1}</span><select use:themedSelect aria-label={`Warframe arcane ${i + 1}`} bind:value={arcane.name} onchange={() => result = null}>{#each arcaneChoices as choice}<option value={choice.value}>{choice.label}</option>{/each}</select><label class="shard-tau"><input type="checkbox" bind:checked={arcane.active} disabled={arcane.name === 'none' || arcane.name === 'other'} onchange={() => result = null}/> Buff active</label></div>
+            {/each}
+          </div>
+        </div>
+        <footer><span>Changes apply to this Warframe loadout.</span><button class="riven-editor-done" onclick={() => frameArcaneEditorOpen = false}>Done</button></footer>
+      </dialog>
+    </div>
+  {/if}
   {#if abilityEditorSlot !== null}
     {@const editorEffect = activeAbilities[abilityEditorSlot]}
     {@const editorNativeAbility = baseAbilitySlots[abilityEditorSlot]}
@@ -1933,6 +1944,7 @@
   @media(max-width:550px){.brand h1{font-size:12px}.brand{gap:7px}.catalog-search-row select{display:none}}
   .riven-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:end;margin:10px 0}.riven-meta label,.riven-trait label{display:grid;gap:4px;color:#929995;font-size:8px;letter-spacing:.6px}.riven-meta input,.riven-meta select,.riven-trait input,.riven-trait select{min-width:0;width:100%;box-sizing:border-box;padding:7px;background:var(--app-control);border:1px solid var(--app-line);border-radius:var(--app-radius);color:var(--app-text);font-size:10px}.riven-drain{font-size:9px;color:var(--app-muted);white-space:nowrap}.riven-drain b{color:var(--app-accent);margin-left:4px}.riven-trait{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(100px,.7fr) auto 28px;gap:8px;align-items:end;margin:6px 0}.riven-sign{font-size:9px;color:var(--app-muted);white-space:nowrap;padding-bottom:7px}.riven-actions{display:flex;gap:7px;margin:9px 0}.riven-actions button:disabled{opacity:.45;cursor:default}
   .shard-editor{width:min(760px,94vw);height:min(430px,80vh)}
+  .frame-arcane-editor{width:min(620px,92vw);height:min(300px,72vh)}.frame-arcane-slots{gap:10px}.frame-arcane-slots .arcane-row{padding:9px;border:1px solid var(--app-line-soft);background:var(--app-control);border-radius:var(--app-radius)}.frame-arcane-slots .arcane-row .slot-index{flex:none;height:30px}
   .shard-editor .shard-slots{gap:9px}.shard-editor .shard-row{display:grid;grid-template-columns:minmax(110px,.75fr) minmax(300px,1.5fr) auto;gap:8px;align-items:center;padding:8px;border:1px solid var(--app-line-soft);background:var(--app-control);border-radius:var(--app-radius)}.shard-editor .shard-row>select{width:100%;height:34px;padding:0 9px}.shard-editor .shard-tau{padding:7px 8px;white-space:nowrap}.shard-editor .shard-tau input{display:block;position:absolute;width:1px;height:1px;margin:0;opacity:0}.shard-editor .shard-tau .switch{flex:none}.shard-editor .shard-tau input:checked+.switch{background:color-mix(in srgb,var(--app-accent) 30%,var(--app-bg))}.shard-editor .shard-tau input:checked+.switch:after{left:13px;background:var(--app-accent)}.shard-editor .shard-tau input:focus-visible+.switch{outline:2px solid var(--app-focus);outline-offset:2px}.shard-editor .shard-tau b{font-size:10px}.shard-editor .shard-energy{grid-column:1/-1;display:flex;align-items:center;gap:6px;color:var(--app-muted);font-size:10px}.shard-editor .shard-energy input{accent-color:var(--app-accent)}
   @media(max-width:700px){.shard-editor .shard-row{grid-template-columns:minmax(108px,1fr) minmax(180px,1.5fr)}.shard-editor .shard-tau{grid-column:1/-1;justify-self:start}.shard-editor .shard-energy{grid-column:1/-1}}
   :global(.polaria-shard-color-menu .polaria-select-option span){white-space:nowrap;overflow-wrap:normal}
