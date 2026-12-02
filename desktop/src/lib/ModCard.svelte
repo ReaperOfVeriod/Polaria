@@ -191,13 +191,13 @@
   /* Galvanized source frames have much wider transparent side margins than standard rarity frames. */
   .family-galvanized .shelf-frame-top{top:1%;left:50%;width:210%;transform:translateX(-50%)}.family-galvanized .shelf-frame-bottom{left:50%;bottom:-25%;width:210%;transform:translateX(-50%)}
   .shelf-equipped{position:absolute;z-index:7;right:5px;bottom:5px;padding:2px 4px;background:#091018e8;border:1px solid #73808b;color:#d4dde5;font-size:7px;letter-spacing:.3px}
-  .equipped{width:100%;height:auto;aspect-ratio:190 / 102;overflow:visible}
+  .equipped{width:min(190px,100%);height:auto;aspect-ratio:190 / 102;align-self:center;overflow:visible}
   .expanded-mod-preview{position:fixed;inset:auto;margin:0;z-index:9999;display:block;width:var(--popup-width);height:var(--popup-height);overflow:visible;padding:0;background:transparent;border:0;filter:drop-shadow(0 8px 12px #000b);pointer-events:none;opacity:0;transform:scale(var(--from-scale-x),var(--from-scale-y));transform-origin:center;transition:opacity .16s ease-out,transform .28s cubic-bezier(.18,.78,.26,1);will-change:transform,opacity}
   .expanded-mod-preview:popover-open{opacity:1;transform:scale(1)}
   @starting-style{.expanded-mod-preview:popover-open{opacity:0;transform:scale(var(--from-scale-x),var(--from-scale-y))}}
   /* The inventory and installed cards follow the game's wide mod-card shape. */
   .library{width:190px;height:102px;overflow:visible}
-  .library .mod-card-face,.equipped .mod-card-face{height:auto;aspect-ratio:190 / 102;border-radius:4px;background:#111720;box-shadow:0 2px 6px #0009}
+  .library .mod-card-face,.equipped .mod-card-face{width:100%;height:auto;aspect-ratio:190 / 102;border-radius:4px;background:#111720;box-shadow:0 2px 6px #0009}
   .library .shelf-copy,.equipped .shelf-copy{z-index:4;top:auto;right:5%;bottom:14%;left:5%;display:block;text-align:center}
   .library .shelf-title,.equipped .shelf-title{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;color:#fff;font-size:10px;line-height:1.05;white-space:normal}
   .library .shelf-backer,.equipped .shelf-backer{top:3%;right:2%;width:18%;height:auto}
