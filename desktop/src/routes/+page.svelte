@@ -1148,6 +1148,7 @@
     menu.className = 'polaria-select-menu';
     if (shardColorControl) menu.classList.add('polaria-shard-color-menu');
     if (shardUpgradeControl) menu.classList.add('polaria-shard-upgrade-menu');
+    if (warframeSelectControl) menu.classList.add('polaria-warframe-select-menu');
     menu.hidden = true;
     const search = document.createElement('input');
     search.className = 'polaria-select-search';
@@ -1187,7 +1188,6 @@
       if (!context) return 0;
       context.font = originalStyle.font;
       const longest = Math.max(0, ...Array.from(select.options)
-        .filter(option => option.value && !option.disabled)
         .map(option => context.measureText(option.textContent?.trim() ?? '').width));
       return Math.ceil(longest + (Number.parseFloat(originalStyle.paddingLeft) || 0) + 32);
     })();
@@ -1995,6 +1995,7 @@
   @media(max-width:700px){.shard-editor .shard-row{grid-template-columns:minmax(108px,1fr) minmax(180px,1.5fr)}.shard-editor .shard-tau{grid-column:1/-1;justify-self:start}.shard-editor .shard-energy{grid-column:1/-1}}
   :global(.polaria-shard-color-menu .polaria-select-option span){white-space:nowrap;overflow-wrap:normal}
   :global(.polaria-shard-upgrade-menu .polaria-select-option span){white-space:nowrap;overflow-wrap:normal}
+  :global(.polaria-warframe-select-menu .polaria-select-option span){white-space:nowrap;overflow-wrap:normal}
   .riven-editor-backdrop{position:fixed;z-index:1100;inset:0;display:grid;place-items:center;padding:20px;background:#03070bd9;backdrop-filter:blur(7px)}.riven-editor{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(760px,94vw);height:min(620px,86vh);max-width:none;max-height:none;margin:0;padding:0;color:var(--app-text);border:1px solid var(--app-line);background:#0b1119;box-shadow:0 24px 80px #000d}.riven-editor>header,.riven-editor>footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border-bottom:1px solid var(--app-line-soft)}.riven-editor h2{margin:4px 0 0;font-size:18px}.riven-editor-close{width:34px;height:34px;border:1px solid var(--app-line);background:transparent;color:var(--app-text);font-size:22px;cursor:pointer}.riven-editor-body{overflow:auto;padding:16px 18px}.riven-editor .riven-meta{margin:0 0 15px}.riven-editor .riven-trait{grid-template-columns:minmax(0,1.4fr) minmax(120px,.7fr) auto 28px;padding:8px 0;border-top:1px solid var(--app-line-soft)}.riven-editor .fineprint{font-size:10px}.riven-editor>footer{border-top:1px solid var(--app-line-soft);border-bottom:0;color:var(--app-muted);font-size:10px}.riven-editor-done{height:34px;padding:0 18px;border:1px solid var(--app-focus);background:var(--app-focus);color:#06101a;font-weight:750;cursor:pointer}
   .adversary-config{margin:14px 0;padding:12px;border:1px solid var(--app-line-soft);background:color-mix(in srgb,var(--app-accent) 4%,var(--ed-panel));border-radius:var(--app-radius)}.adversary-fields{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px}.adversary-config .fineprint{margin:6px 0}.adversary-summary{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin-top:8px;padding:10px;border:1px solid var(--app-line-soft);background:var(--app-control);font-size:10px}.adversary-summary b{color:var(--app-text)}.adversary-summary span{color:var(--app-accent);text-align:right}.adversary-summary small{grid-column:1/-1;color:var(--app-muted)}
   @media(max-width:700px){.riven-meta{grid-template-columns:1fr 1fr}.riven-trait{grid-template-columns:1fr 100px 28px}.riven-sign{grid-column:1/3}}
