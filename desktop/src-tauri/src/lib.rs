@@ -203,11 +203,33 @@ fn weapon_profile(weapon: String, state: State<'_, AppState>) -> Result<Value, S
 
 #[tauri::command]
 fn build_result(request: BuildRequest, state: State<'_, AppState>) -> Result<Value, String> {
+    let case = prepare_weapon_case(&request, &state.database_path)?;
+    let simulation =
+        polaria_engine::simulate_batch(&case, request.samples.clamp(1, 100), 20261130)?;
+    Ok(json!({ "case": case, "simulation": simulation }))
+}
+
+#[tauri::command]
+fn preview_weapon_stats(
+    request: BuildRequest,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    let case = prepare_weapon_case(&request, &state.database_path)?;
+    case["weaponStats"]
+        .as_array()
+        .and_then(|stats| stats.first())
+        .cloned()
+        .ok_or_else(|| "engine produced no weapon stats".into())
+}
+
+fn prepare_weapon_case(
+    request: &BuildRequest,
+    database_path: &std::path::Path,
+) -> Result<Value, String> {
     if request.level == 0 || request.level > 999 {
         return Err("Enemy level must be between 1 and 999".into());
     }
-    let profile =
-        polaria_engine::data::weapon_attack_profile_db(&state.database_path, &request.weapon)?;
+    let profile = polaria_engine::data::weapon_attack_profile_db(database_path, &request.weapon)?;
     let selected_incarnon_mode =
         profile["attackModes"]
             .as_array()
@@ -236,7 +258,7 @@ fn build_result(request: BuildRequest, state: State<'_, AppState>) -> Result<Val
         request.valence_bonus_pct,
     );
     let mut case = polaria_engine::data::make_weapon_case_for_attack_with_valence_db(
-        &state.database_path,
+        database_path,
         &request.weapon,
         &request.enemy,
         request.level,
@@ -249,7 +271,17 @@ fn build_result(request: BuildRequest, state: State<'_, AppState>) -> Result<Val
         valence_bonus_pct,
         &mod_specs,
     )?;
-    let mut loadout_bonuses = request.loadout_bonuses;
+    let mut loadout_bonuses = request
+        .loadout_bonuses
+        .iter()
+        .map(|bonus| LoadoutBonus {
+            source: bonus.source.clone(),
+            kind: bonus.kind.clone(),
+            value: bonus.value,
+            element: bonus.element.clone(),
+            chance: bonus.chance,
+        })
+        .collect::<Vec<_>>();
     if request.target_primed {
         loadout_bonuses.push(LoadoutBonus {
             source: "Target primed by Molecular Prime".into(),
@@ -264,7 +296,7 @@ fn build_result(request: BuildRequest, state: State<'_, AppState>) -> Result<Val
         &loadout_bonuses,
         request.enemy_armor_reduction_pct,
     )?;
-    case["loadoutContext"] = request.loadout_context;
+    case["loadoutContext"] = request.loadout_context.clone();
     let headshot_bonus = {
         let stats = case["weaponStats"]
             .as_array_mut()
@@ -292,9 +324,7 @@ fn build_result(request: BuildRequest, state: State<'_, AppState>) -> Result<Val
     case["simulationParams"]["headshotChance"] = json!(if is_headshot { 1.0 } else { 0.0 });
     case["generateDebugLog"] = json!(true);
     case["simulationParams"]["maxTime"] = json!(request.simulation_seconds.clamp(0.1, 60.0));
-    let simulation =
-        polaria_engine::simulate_batch(&case, request.samples.clamp(1, 100), 20261130)?;
-    Ok(json!({ "case": case, "simulation": simulation }))
+    Ok(case)
 }
 
 fn apply_loadout_effects(
@@ -619,6 +649,7 @@ pub fn run() {
             mods_for_warframe,
             weapon_profile,
             build_result,
+            preview_weapon_stats,
             saved_loadouts,
             save_loadout,
             load_loadout,

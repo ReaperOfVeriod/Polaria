@@ -739,6 +739,7 @@ struct ModBonuses {
     status_chance_pct: f64,
     multishot_pct: f64,
     fire_rate_pct: f64,
+    reload_speed_pct: f64,
     ordered_element_pct: Vec<(String, f64)>,
     equipped: Vec<Value>,
 }
@@ -771,6 +772,14 @@ fn parse_percent_effect(stat: &str) -> Result<(f64, String), String> {
         .parse::<f64>()
         .map_err(|_| format!("unsupported mod percentage in {stat:?}"))?;
     Ok((pct, clean_mod_label(label)))
+}
+
+fn reload_time_after_speed_bonus(base_reload: f64, reload_speed_pct: f64) -> Result<f64, String> {
+    let multiplier = 1.0 + reload_speed_pct / 100.0;
+    if multiplier <= 0.0 {
+        return Err("reload speed bonuses reduce reload speed below zero".into());
+    }
+    Ok(base_reload / multiplier)
 }
 
 pub fn mod_fits_weapon(weapon: &Value, item: &Value) -> bool {
@@ -1004,6 +1013,7 @@ fn add_mod_effect(bonuses: &mut ModBonuses, stat: &str) -> Result<(), String> {
         "status chance" => bonuses.status_chance_pct += pct,
         "multishot" => bonuses.multishot_pct += pct,
         "fire rate" | "melee attack speed" => bonuses.fire_rate_pct += pct,
+        "reload speed" => bonuses.reload_speed_pct += pct,
         _ => {
             let element = [
                 "Heat",
@@ -1608,6 +1618,8 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
         .get("reloadTime")
         .and_then(Value::as_f64)
         .unwrap_or_else(|| weapon["reloadTime"].as_f64().unwrap_or(0.0));
+    let final_reload_time =
+        reload_time_after_speed_bonus(mode_reload, bonuses.reload_speed_pct)?;
     let stats = json!({
         "mode_name": mode_name,
         "base_damage": modified_total,
@@ -1628,7 +1640,7 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
         "finalMultishot": mode_multishot * (1.0 + bonuses.multishot_pct / 100.0),
         "magazineSize": mode_magazine,
         "realMagazineSize": mode_magazine,
-        "reloadTime": mode_reload,
+        "reloadTime": final_reload_time,
         "ammoConsumption": weapon["ammoCostPerAttack"].as_f64().unwrap_or(1.0)
     });
     let manifest: Value = if source_root.join("data/normalized/manifest.json").exists() {
@@ -2102,4 +2114,23 @@ fn weapon_attack_profile_from_catalog(
 
 pub fn root_from_executable() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fast_hands_reload_speed_updates_reload_time() {
+        let mut bonuses = ModBonuses::default();
+        add_mod_effect(&mut bonuses, "+30% Reload Speed").unwrap();
+
+        assert_eq!(bonuses.reload_speed_pct, 30.0);
+        assert!((reload_time_after_speed_bonus(2.0, bonuses.reload_speed_pct).unwrap() - 1.5384615385).abs() < 1e-9);
+    }
+
+    #[test]
+    fn reload_speed_cannot_reduce_reload_time_below_zero() {
+        assert!(reload_time_after_speed_bonus(2.0, -100.0).is_err());
+    }
 }

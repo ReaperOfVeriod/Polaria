@@ -91,6 +91,9 @@
   const rivenCardIndex = $derived(slots.findIndex(slot => isRivenMod(slot.mod)));
   const virtualRivenSlot = $derived(currentRiven.enabled && rivenCardIndex < 0);
   let result = $state<Result | null>(null);
+  let previewWeaponStats = $state<Record<string, any> | null>(null);
+  let previewWeaponStatsError = $state('');
+  let statsPreviewGeneration = 0;
   let savedLoadouts = $state<SavedLoadout[]>([]);
   let selectedSavedLoadout = $state('');
   let savedLoadoutName = $state('');
@@ -941,16 +944,9 @@
     extraBuffs = [...extraBuffs, { ...newBuff, source: newBuff.source.trim(), value: Number(newBuff.value) }];
     result = null;
   }
-  async function calculate() {
-    if (!data) return;
-    if (weaponProfile?.adversary && !currentAdversaryWeaponConfig.element) {
-      error = `Set the ${weaponProfile.adversary.family} weapon's bonus element before calculating.`;
-      return;
-    }
-    loading = true; error = ''; result = null;
-    try {
-      const request = {
-          weapon, enemy, level: Number(level), steelPath, hitZone, critMode: critMode === 'both' ? 'noncrit' : critMode, targetPrimed, headshotMultiplier: Number(headMultiplier), samples: 30, simulationSeconds: Number(simulationSeconds), attackMode,
+  function makeBuildRequest(requestedCritMode = critMode === 'both' ? 'noncrit' : critMode) {
+    return {
+          weapon, enemy, level: Number(level), steelPath, hitZone, critMode: requestedCritMode, targetPrimed, headshotMultiplier: Number(headMultiplier), samples: 30, simulationSeconds: Number(simulationSeconds), attackMode,
           incarnonAdapterInstalled: currentIncarnonConfig.adapterInstalled,
           valenceElement: currentAdversaryWeaponConfig.element || null,
           valenceBonusPct: weaponProfile?.adversary ? Number(currentAdversaryWeaponConfig.bonusPct) : 0,
@@ -966,6 +962,16 @@
             includeFrameMods, includeAbilities, includeAuras, includeShards, includeArcanes, includeCompanionEffects,
           },
         };
+  }
+  async function calculate() {
+    if (!data) return;
+    if (weaponProfile?.adversary && !currentAdversaryWeaponConfig.element) {
+      error = `Set the ${weaponProfile.adversary.family} weapon's bonus element before calculating.`;
+      return;
+    }
+    loading = true; error = ''; result = null;
+    try {
+      const request = makeBuildRequest();
       if (critMode === 'both') {
         const nonCrit = await invoke<Result>('build_result', { request });
         const critical = await invoke<Result>('build_result', { request: { ...request, critMode: 'crit' } });
@@ -979,6 +985,26 @@
     } catch (e) { error = String(e); }
     finally { loading = false; }
   }
+  $effect(() => {
+    if (!data || !weaponProfile) return;
+    const request = makeBuildRequest('normal');
+    const generation = ++statsPreviewGeneration;
+    const timer = window.setTimeout(async () => {
+      try {
+        const stats = await invoke<Record<string, any>>('preview_weapon_stats', { request });
+        if (generation === statsPreviewGeneration) {
+          previewWeaponStats = stats;
+          previewWeaponStatsError = '';
+        }
+      } catch (e) {
+        if (generation === statsPreviewGeneration) {
+          previewWeaponStats = null;
+          previewWeaponStatsError = String(e);
+        }
+      }
+    }, 90);
+    return () => window.clearTimeout(timer);
+  });
   function recalculateVisibleResult() {
     if (result) void calculate();
   }
@@ -1263,20 +1289,25 @@
       <div class="catalyst-toggle"><label>WEAPON RANK <input type="number" min="0" max={weaponProfile?.adversary?.maximumRank ?? 30} bind:value={weaponRank}/></label><label>MASTERY RANK <input type="number" min="0" max="30" bind:value={masteryRank}/></label><label class="catalyst-check"><input type="checkbox" bind:checked={catalyst}/><span class="switch" aria-hidden="true"></span><span>Orokin Catalyst</span></label><label class="catalyst-check arcane-adapter-check"><input type="checkbox" checked={currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ adapterInstalled: e.currentTarget.checked })}/><span class="switch" aria-hidden="true"></span><span>Arcane Adapter</span></label><label class="catalyst-check exilus-adapter-check"><input type="checkbox" checked={currentWeaponExilusAdapterInstalled} onchange={(e) => { weaponExilusAdapters = { ...weaponExilusAdapters, [weapon]: e.currentTarget.checked }; result = null; }}/><span class="switch" aria-hidden="true"></span><span>Exilus Adapter</span></label>{#if weaponProfile?.incarnon}{#if weaponProfile.incarnon.requiresAdapter}<label class="catalyst-check incarnon-genesis-check"><input type="checkbox" checked={currentIncarnonConfig.adapterInstalled} onchange={(e) => { updateIncarnonConfig({ adapterInstalled: e.currentTarget.checked }); if (!e.currentTarget.checked) incarnonEditorOpen = false; }}/><span class="switch" aria-hidden="true"></span><span>Incarnon Genesis</span></label>{:else}<span class="incarnon-native-label">Native Incarnon</span>{/if}{#if !weaponProfile?.incarnon?.requiresAdapter || currentIncarnonConfig.adapterInstalled}<label class="incarnon-mode-control"><span>{weaponProfile?.isMelee ? 'ATTACK' : 'MODE'}</span><select use:themedSelect class="incarnon-mode-dropdown" aria-label={weaponProfile?.isMelee ? 'Melee attack mode' : 'Fire mode'} value={attackMode} onchange={(event) => setAttackMode(event.currentTarget.value)}>{#each weaponProfile.attackModes.filter(mode => !mode.isIncarnon || !weaponProfile?.incarnon?.requiresAdapter || currentIncarnonConfig.adapterInstalled) as mode}<option value={mode.id}>{mode.label}</option>{/each}</select></label><button class="incarnon-edit-button" onclick={() => incarnonEditorOpen = true}>EDIT</button>{/if}{/if}<div class="capacity-input"><b>{totalDrain} <i>/ {capacity}</i></b><span class="tag">CAPACITY</span></div></div>
       <div class="weapon-slot-layout">
         <aside class="weapon-stats-panel">
-          <div class="subsection-heading"><b>WEAPON STATS</b><small>Base · {weaponProfile?.name ?? weapon}</small></div>
-          {#if weaponProfile}
-            <div class="weapon-stats-damage"><span>BASE DAMAGE</span><b>{(weaponProfile.baseDamageTotal ?? 0).toFixed(1)}</b></div>
-            {#each Object.entries(weaponProfile.baseDamageByType ?? {}).filter(([, amount]) => amount > 0) as [kind, amount]}
-              <div class="weapon-stat-row"><span>{kind}</span><b>{amount.toFixed(1)}</b></div>
-            {/each}
-            <div class="weapon-stats-divider"></div>
-            <div class="weapon-stat-row"><span>Critical chance</span><b>{((weaponProfile.criticalChance ?? 0) * 100).toFixed(1)}%</b></div>
-            <div class="weapon-stat-row"><span>Critical multiplier</span><b>{(weaponProfile.criticalMultiplier ?? 1).toFixed(2)}×</b></div>
-            <div class="weapon-stat-row"><span>Status chance</span><b>{((weaponProfile.statusChance ?? 0) * 100).toFixed(1)}%</b></div>
-            <div class="weapon-stat-row"><span>{weaponProfile.isMelee ? 'Attack speed' : 'Fire rate'}</span><b>{(weaponProfile.fireRate ?? 0).toFixed(2)}/s</b></div>
-            {#if !weaponProfile.isMelee}<div class="weapon-stat-row"><span>Multishot</span><b>{(weaponProfile.multishot ?? 1).toFixed(2)}×</b></div><div class="weapon-stat-row"><span>Magazine</span><b>{weaponProfile.magazineSize ?? '—'}</b></div><div class="weapon-stat-row"><span>Reload</span><b>{(weaponProfile.reloadTime ?? 0).toFixed(2)} s</b></div>{/if}
-            {#if weaponProfile.isMelee}<div class="weapon-stats-divider"></div><div class="weapon-stat-row"><span>Range</span><b>{weaponProfile.range ? `${weaponProfile.range.toFixed(1)} m` : '—'}</b></div><div class="weapon-stat-row"><span>Follow-through</span><b>{weaponProfile.followThrough?.toFixed(2) ?? '—'}</b></div>{/if}
-          {/if}
+            <div class="subsection-heading"><b>WEAPON STATS</b><small>Modded · {weaponProfile?.name ?? weapon}</small></div>
+            <div class="weapon-stats-scroll">
+              {#if previewWeaponStatsError}<p class="weapon-stats-error">Mod preview unavailable: {previewWeaponStatsError}</p>{/if}
+              {#if weaponProfile}
+                {@const stats = previewWeaponStats}
+                {@const damageTypes = stats?.finalDamageTypes ?? weaponProfile.baseDamageByType ?? {}}
+                <div class="weapon-stats-damage"><span>MODDED DAMAGE</span><b>{Number(stats?.totalFinalDamage ?? weaponProfile.baseDamageTotal ?? 0).toFixed(1)}</b></div>
+                {#each Object.entries(damageTypes).filter(([, amount]) => Number(amount) > 0) as [kind, amount]}
+                  <div class="weapon-stat-row"><span>{kind}</span><b>{Number(amount).toFixed(1)}</b></div>
+                {/each}
+                <div class="weapon-stats-divider"></div>
+                <div class="weapon-stat-row"><span>Critical chance</span><b>{Number(stats?.finalCritChance ?? ((weaponProfile.criticalChance ?? 0) * 100)).toFixed(1)}%</b></div>
+                <div class="weapon-stat-row"><span>Critical multiplier</span><b>{Number(stats?.finalCritMultiplier ?? weaponProfile.criticalMultiplier ?? 1).toFixed(2)}×</b></div>
+                <div class="weapon-stat-row"><span>Status chance</span><b>{Number(stats?.finalStatusChance ?? ((weaponProfile.statusChance ?? 0) * 100)).toFixed(1)}%</b></div>
+                <div class="weapon-stat-row"><span>{weaponProfile.isMelee ? 'Attack speed' : 'Fire rate'}</span><b>{Number(stats?.finalFireRate ?? weaponProfile.fireRate ?? 0).toFixed(2)}/s</b></div>
+                {#if !weaponProfile.isMelee}<div class="weapon-stat-row"><span>Multishot</span><b>{Number(stats?.finalMultishot ?? weaponProfile.multishot ?? 1).toFixed(2)}×</b></div><div class="weapon-stat-row"><span>Magazine</span><b>{stats?.magazineSize ?? weaponProfile.magazineSize ?? '—'}</b></div><div class="weapon-stat-row"><span>Reload</span><b>{Number(stats?.reloadTime ?? weaponProfile.reloadTime ?? 0).toFixed(2)} s</b></div>{/if}
+                {#if weaponProfile.isMelee}<div class="weapon-stats-divider"></div><div class="weapon-stat-row"><span>Range</span><b>{weaponProfile.range ? `${weaponProfile.range.toFixed(1)} m` : '—'}</b></div><div class="weapon-stat-row"><span>Follow-through</span><b>{weaponProfile.followThrough?.toFixed(2) ?? '—'}</b></div>{/if}
+              {/if}
+            </div>
         </aside>
         <div class="slots weapon-slots-grid">
           {#each slots.slice(0, virtualRivenSlot ? 7 : 8) as slot, i}
@@ -1837,5 +1868,12 @@
   .weapon-picker-control{position:relative;flex:1;min-width:0}.weapon-picker-trigger{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:40px;padding:8px 11px;background:var(--app-control);border:1px solid var(--app-line);border-radius:3px;color:var(--app-text);font-size:11px;text-align:left;cursor:pointer}.weapon-picker-trigger:hover,.weapon-picker-trigger[aria-expanded="true"]{border-color:var(--app-focus);box-shadow:0 0 0 1px color-mix(in srgb,var(--app-focus) 24%,transparent)}.weapon-picker-trigger i{font-style:normal;color:var(--app-muted)}.weapon-picker-menu{position:absolute;z-index:80;top:calc(100% + 4px);left:0;width:100%;min-width:min(420px,80vw);max-height:min(58vh,470px);display:flex;flex-direction:column;overflow:hidden;background:#0b1119;border:1px solid var(--app-focus);border-radius:4px;box-shadow:0 16px 42px #000c}.weapon-picker-search{display:flex;align-items:center;gap:8px;flex:0 0 auto;padding:8px 10px;border-bottom:1px solid var(--app-line-soft);color:var(--app-muted)}.weapon-picker-search input{width:100%;min-width:0;padding:7px 8px;background:#101923;border:1px solid var(--app-line-soft);border-radius:3px;color:var(--app-text);font-size:11px;outline:none}.weapon-picker-search input:focus{border-color:var(--app-focus)}.weapon-picker-options{overflow:auto;padding:4px;scrollbar-color:var(--app-line) #0b1119}.weapon-picker-options button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:31px;padding:6px 9px;border:1px solid transparent;border-radius:2px;background:transparent;color:var(--app-text);font-size:11px;text-align:left;cursor:pointer}.weapon-picker-options button:hover,.weapon-picker-options button.chosen{border-color:color-mix(in srgb,var(--app-focus) 60%,transparent);background:color-mix(in srgb,var(--app-focus) 15%,#101923)}.weapon-picker-options button span{color:var(--app-accent)}.weapon-picker-empty{margin:12px;padding:8px;color:var(--app-muted);font-size:10px}
 
   :global(.polaria-select){position:relative;display:flex;align-items:stretch;box-sizing:border-box;min-width:0;max-width:100%}:global(.polaria-select-trigger){position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;box-sizing:border-box;width:100%;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;text-align:left}:global(.polaria-select-trigger:hover),:global(.polaria-select-trigger[aria-expanded="true"]){border-color:var(--app-focus)!important;box-shadow:0 0 0 1px color-mix(in srgb,var(--app-focus) 24%,transparent)}:global(.polaria-select-trigger:disabled){opacity:.5;cursor:not-allowed}:global(.polaria-select-trigger i){flex:0 0 auto;color:var(--app-muted);font-style:normal}:global(.polaria-select-value){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}:global(.polaria-polarity-icon){display:block;flex:0 0 16px;width:16px;height:16px;object-fit:contain}:global(.polaria-select-trigger .polaria-polarity-icon){width:14px;height:14px;flex-basis:14px}:global(.polaria-select-menu){position:fixed;z-index:120;top:calc(100% + 3px);left:0;max-width:min(440px,85vw);max-height:min(52vh,420px);display:flex;flex-direction:column;overflow:hidden;background:#0b1119;border:1px solid var(--app-focus);border-radius:3px;box-shadow:0 14px 36px #000c}:global(.polaria-select-menu[hidden]){display:none}:global(.polaria-select-search[hidden]){display:none}:global(.polaria-select-search){flex:0 0 auto;margin:5px;padding:8px 9px;background:#101923;border:1px solid var(--app-line-soft);border-radius:2px;color:var(--app-text);font:inherit;font-size:10px;outline:none}:global(.polaria-select-search:focus){border-color:var(--app-focus)}:global(.polaria-select-options){overflow:auto;padding:3px;scrollbar-color:var(--app-line) #0b1119}:global(.polaria-select-option){display:flex;align-items:center;gap:8px;width:100%;min-height:28px;padding:6px 9px;border:1px solid transparent;border-radius:2px;background:transparent;color:var(--app-text);font:inherit;font-size:10px;text-align:left;cursor:pointer}:global(.polaria-select-option:hover),:global(.polaria-select-option.selected){border-color:color-mix(in srgb,var(--app-focus) 60%,transparent);background:color-mix(in srgb,var(--app-focus) 15%,#101923)}:global(.polaria-select-option:disabled){opacity:.42;cursor:not-allowed}:global(.polaria-select-option span){min-width:0;overflow-wrap:anywhere}:global(.polaria-select-empty){padding:12px;color:var(--app-muted);font-size:10px}
+
+  .weapon-stats-panel{height:396px;max-height:396px;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}
+  .weapon-stats-panel>.subsection-heading{flex:0 0 auto}
+  .weapon-stats-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:3px;scrollbar-width:none}
+  :global(.weapon-stats-scroll::-webkit-scrollbar){display:none}
+  .weapon-stats-error{margin:0 0 7px;padding:6px;color:#e49b86;background:#271915;border:1px solid #63362b;font-size:9px;overflow-wrap:anywhere}
+  @media(max-width:1280px){.weapon-stats-panel{grid-column:1/-1;display:flex;grid-template-columns:none}.weapon-stats-scroll{width:100%}}
 
 </style>
