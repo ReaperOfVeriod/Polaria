@@ -75,7 +75,6 @@
   let shardEditorOpen = $state(false);
   let frameArcanes = $state([{ name: 'none', active: false }, { name: 'none', active: false }]);
   let frameArcaneEditorOpen = $state(false);
-  let tenaciousBondActive = $state(false);
   let enemy = $state('Lancer');
   let level = $state(50);
   let steelPath = $state(false);
@@ -326,7 +325,6 @@
       if (passiveEffect?.reloadSpeedPct && rank === maxRank) bonuses.push({ source: `${arcane.name} (passive)`, kind: 'reloadSpeedPct', value: passiveEffect.reloadSpeedPct });
       if (passiveEffect?.headshotDamagePct && rank === maxRank && hitZone === 'head') bonuses.push({ source: `${arcane.name} (headshot bonus)`, kind: 'headshotDamagePct', value: passiveEffect.headshotDamagePct });
     }
-    if (includeCompanionEffects && tenaciousBondActive) bonuses.push({ source: 'Tenacious Bond (active)', kind: 'critDamageFlat', value: 1.2 });
     if (includeAbilities) for (const effect of activeAbilities) {
       if (!effect.active || effect.kind === 'none') continue;
       const base = abilityStrength / 100;
@@ -961,7 +959,7 @@
       incarnonConfigs, adversaryWeaponConfigs, slamCharges, heavyComboMultiplier,
       warframe, warframeBuilds, warframeSlots, warframeExilus, warframeRank, warframeForma,
       auraSlot, activeAbilities, activeWarframeAugments, companion, focusSchool, parazon,
-      shards, frameArcanes, tenaciousBondActive, enemy, level, steelPath,
+      shards, frameArcanes, enemy, level, steelPath,
       targetPrimed, hitZone, critMode, simulationSeconds, headMultiplier, slots, rivenBuilds,
       weaponRank, masteryRank, catalyst, includeFrameMods, includeAbilities, includeAuras,
       includeShards, includeArcanes, includeCompanionEffects, growingPowerActive,
@@ -995,7 +993,7 @@
       warframeExilus = build.warframeExilus; warframeRank = build.warframeRank; warframeForma = build.warframeForma;
       auraSlot = build.auraSlot; activeAbilities = build.activeAbilities; activeWarframeAugments = build.activeWarframeAugments;
       companion = build.companion; focusSchool = build.focusSchool; parazon = build.parazon;
-      shards = normalizeShards(build.shards); frameArcanes = build.frameArcanes; tenaciousBondActive = build.tenaciousBondActive;
+      shards = normalizeShards(build.shards); frameArcanes = build.frameArcanes;
       enemy = build.enemy; level = build.level; steelPath = build.steelPath;
       targetPrimed = build.targetPrimed; hitZone = build.hitZone; critMode = build.critMode;
       simulationSeconds = build.simulationSeconds; headMultiplier = build.headMultiplier; slots = build.slots;
@@ -1032,7 +1030,7 @@
       warframe, warframeRank, warframeForma, warframeCapacity, warframeDrain,
       warframeMods: [...warframeSlots, warframeExilus, auraSlot], abilityStrength, activeAbilities, activeWarframeAugments, targetPrimed, incarnonConfig: currentIncarnonConfig,
       weapons: loadoutWeapons, selectedWeaponSlot, companion, focusSchool, parazon, adversaryWeapon: currentAdversaryWeaponConfig,
-            aura, shards, frameArcanes, tenaciousBondActive, riven: currentRiven,
+            aura, shards, frameArcanes, riven: currentRiven,
             includeFrameMods, includeAbilities, includeAuras, includeShards, includeArcanes, includeCompanionEffects,
           },
         };
@@ -1576,13 +1574,11 @@
           </div>
         </aside>
       </div>
-      <div class="subsection-heading"><b>ABILITY AUGMENTS</b><small>Weapon infusions provided by equipped mods</small></div>
       <div class="ability-config">
         {#each weaponAugments as augment}
           <label class="steel-toggle"><input type="checkbox" checked={Boolean(activeWarframeAugments[augment.slot.mod])} onchange={(e) => { activeWarframeAugments = { ...activeWarframeAugments, [augment.slot.mod]: e.currentTarget.checked }; result = null; }}/><span class="switch"></span><span><b>{augment.slot.mod}</b><small>Active {augment.element} weapon infusion · {frameModStat(augment.slot, `${augment.element} Damage`)}% × Ability Strength</small></span><span class="tag">AUGMENT</span></label>
         {/each}
       </div>
-      <label class="steel-toggle bond-toggle"><input type="checkbox" bind:checked={tenaciousBondActive} onchange={() => result = null}/><span class="switch"></span><span><b>Tenacious Bond</b><small>+1.2× final crit multiplier when companion crit chance is over 50%</small></span><span class="tag">CONDITIONAL</span></label>
       </div>
       <section class="mod-library frame-mod-library" aria-label="Available Warframe mods">
         <div class="subsection-heading"><b>MOD COLLECTION</b><small>{availableFrameMods.length} available · click or drag to equip</small></div>
@@ -1597,7 +1593,7 @@
     </section>
     </div>
     {:else if activeScreen === 'companion'}
-    <div class="build-column"><section class="panel"><label class="field"><span>COMPANION</span><select use:themedSelect bind:value={companion} onchange={() => result = null}><option value="">None equipped</option>{#each data?.companions ?? [] as item}<option>{item}</option>{/each}</select></label><div class="subsection-heading"><b>COMPANION EFFECTS</b><small>Conditional effects must be active in the scenario</small></div><label class="steel-toggle"><input type="checkbox" bind:checked={tenaciousBondActive} onchange={() => result = null}/><span class="switch"></span><span><b>Tenacious Bond active</b><small>Companion critical chance must exceed 50%.</small></span><span class="tag">+1.2× CRIT</span></label><p class="fineprint">Companion weapons and precepts are currently recorded as loadout context; their attack damage and other conditional effects are not simulated yet.</p></section></div>
+    <div class="build-column"><section class="panel"><label class="field"><span>COMPANION</span><select use:themedSelect bind:value={companion} onchange={() => result = null}><option value="">None equipped</option>{#each data?.companions ?? [] as item}<option>{item}</option>{/each}</select></label><div class="subsection-heading"><b>COMPANION EFFECTS</b><small>Modeled automatically as companion support is added</small></div><p class="fineprint">Companion weapons, mods, and conditional effects will be modeled here as the companion loadout is built out.</p></section></div>
     {:else if activeScreen === 'focus'}
     <div class="build-column"><section class="panel"><label class="field"><span>ACTIVE SCHOOL</span><select use:themedSelect bind:value={focusSchool} onchange={() => result = null}>{#each focusSchools as school}<option>{school}</option>{/each}</select></label><p class="fineprint">School selection is stored with the scenario. Focus passives and active effects will be modeled as explicit toggles once their weapon interactions are defined.</p></section></div>
     {:else if activeScreen === 'parazon'}
@@ -1889,7 +1885,7 @@
   .attack-meta{display:flex;flex-wrap:wrap;gap:12px;margin:-8px 0 15px;color:#aab1ad;font-size:10px}.attack-meta span{letter-spacing:.7px}.attack-meta b{color:var(--app-accent);font-weight:600;margin-left:4px}
   main{width:100%;max-width:none;margin:0;padding:0 12px}.workbench{display:grid;grid-template-columns:220px minmax(0,1fr);gap:17px;align-items:start}.layout{grid-template-columns:1fr;min-width:0}.layout.sim-layout{grid-template-columns:1fr}.right-column{grid-template-columns:1fr 1fr;align-items:start}.loadout-rail{position:sticky;top:14px;display:grid;gap:6px;padding:12px;background:var(--ed-panel);border:1px solid var(--app-line-soft);border-radius:5px}.rail-heading{display:flex;justify-content:space-between;align-items:center;padding:2px 3px 7px}.rail-heading>span{font-size:8px;color:#9da4a0;border:1px solid #363b3d;padding:4px 6px;border-radius:3px}.rail-item{width:100%;display:grid;grid-template-columns:35px minmax(0,1fr) 12px;gap:8px;align-items:center;text-align:left;background:var(--app-control);border:1px solid var(--app-line-soft);border-radius:3px;padding:7px;color:#e5e9e5;cursor:pointer}.rail-item:hover,.rail-item.rail-active{border-color:var(--app-focus);background:color-mix(in srgb, var(--app-accent) 8%, var(--app-bg))}.rail-icon{width:32px;height:32px;display:grid;place-items:center;border:1px solid #2c3949;color:#779de2;font-size:17px}.rail-icon.frame-icon{color:#f06bd4;border-color:#60365e}.rail-item b{display:block;font-size:9px;letter-spacing:.8px}.rail-item small{display:block;margin-top:3px;color:#a9b0ad;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rail-item i{font-style:normal;color:#a6b0ab}.rail-divider{height:1px;background:var(--app-line-soft);margin:5px 0}.rail-simulate{display:flex;align-items:center;gap:8px;width:100%;padding:10px 8px;background:var(--app-accent);border:0;border-radius:3px;color:#171a0d;font-size:9px;font-weight:850;letter-spacing:.6px;text-align:left;cursor:pointer}.rail-simulate span{font-size:16px}.rail-simulate i{margin-left:auto;font-style:normal;font-size:14px}.weapon-select-row{display:flex;gap:8px;align-items:center;min-width:0;margin:6px 0}.weapon-select-row>span{font-size:9px;letter-spacing:.8px;color:#a8afac;font-weight:800}.frame-rank-row label{display:flex;align-items:center;gap:4px;color:#9ea6a2;font-size:8px;letter-spacing:.5px;white-space:nowrap}.frame-rank-row input{width:42px;padding:5px;background:var(--app-control);border:1px solid #414749;color:#f0f2ed;border-radius:3px;font-size:10px}.frame-rank-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:8px 0}.frame-rank-row>b{margin-left:auto;color:#aeb5b1;font-size:9px;letter-spacing:.7px}.frame-rank-row strong,.frame-capacity>b{color:var(--app-accent)}.frame-capacity{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--app-line-soft);border-bottom:1px solid var(--app-line-soft)}.frame-capacity>span{font-size:9px;letter-spacing:.8px;color:#a6abaa;font-weight:800}.frame-capacity>b{margin-left:auto;font-size:12px}.frame-capacity>small{flex:0 0 100%;font-size:9px;color:#949b97}.ability-config{display:grid;gap:8px}.include-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:11px 0 14px}.include-grid label{display:flex;gap:6px;align-items:center;color:#c1c6c3;font-size:10px}.include-grid input{accent-color:var(--app-accent)}.right-column{display:grid;gap:17px;min-width:0}.build-column{display:grid;gap:17px;min-width:0}
   .mechanic-field{margin:-3px 0 15px}.mechanic-field small{color:#a6abaa;font-size:10px;margin-top:-3px}.proc-readout{font-size:11px;color:var(--app-accent);margin-top:5px}.crit-comparison{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--ui-divider);border-bottom:1px solid var(--ui-divider);margin:7px 0 10px}.crit-comparison>div{padding:10px 9px}.crit-comparison>div+div{border-left:1px solid var(--ui-divider)}.crit-comparison span{display:block;color:var(--app-muted);font-size:9px;font-weight:750;letter-spacing:.8px}.crit-comparison b{display:flex;align-items:baseline;gap:6px;color:var(--app-accent);font-size:30px;line-height:1.2}.crit-comparison small{color:var(--app-muted);font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
-  .build-column{display:grid;gap:17px;min-width:0}.subsection-heading{display:flex;justify-content:space-between;gap:8px;margin:17px 0 8px;color:#a8afac;font-size:9px;letter-spacing:.8px}.subsection-heading small{font-size:9px;letter-spacing:0;font-weight:500;color:#989f9c}.shard-slots,.arcane-slots{display:grid;gap:6px}.shard-row,.arcane-row{display:flex;gap:7px;align-items:center;min-width:0}.shard-row>select,.arcane-row>select{flex:1;min-width:0;padding:7px;background:var(--app-control);border:1px solid var(--app-line);color:#eff1ed;border-radius:3px;font-size:10px}.shard-tau{display:flex;align-items:center;gap:4px;color:#b8bfbb;font-size:9px;white-space:nowrap}.shard-tau input{accent-color:var(--app-accent)}.bond-toggle{margin-top:12px}
+  .build-column{display:grid;gap:17px;min-width:0}.subsection-heading{display:flex;justify-content:space-between;gap:8px;margin:17px 0 8px;color:#a8afac;font-size:9px;letter-spacing:.8px}.subsection-heading small{font-size:9px;letter-spacing:0;font-weight:500;color:#989f9c}.shard-slots,.arcane-slots{display:grid;gap:6px}.shard-row,.arcane-row{display:flex;gap:7px;align-items:center;min-width:0}.shard-row>select,.arcane-row>select{flex:1;min-width:0;padding:7px;background:var(--app-control);border:1px solid var(--app-line);color:#eff1ed;border-radius:3px;font-size:10px}.shard-tau{display:flex;align-items:center;gap:4px;color:#b8bfbb;font-size:9px;white-space:nowrap}.shard-tau input{accent-color:var(--app-accent)}
 
   @media(max-width:850px){main{padding:0 20px}.layout{grid-template-columns:1fr}.status{font-size:0}.status .pulse{font-size:initial}}
   @media(max-width:650px){.shard-row,.arcane-row{flex-wrap:wrap}}
