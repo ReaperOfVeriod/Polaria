@@ -1452,8 +1452,9 @@
     <div class="build-column">
     <section class="panel squad-panel">
       <div class="frame-editor-scroll">
-      <label class="weapon-select-row frame-select-row"><span>WARFRAME</span><select use:themedSelect value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select></label>
-      <div class="catalyst-toggle frame-control-row"><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label><span class="frame-strength-control">ABILITY STRENGTH <b>{abilityStrength}%</b></span><div class="capacity-input"><b>{warframeDrain} <i>/ {warframeCapacity}</i></b><span class="tag">CAPACITY</span></div></div>
+      <label class="field"><span>WARFRAME</span><select use:themedSelect value={warframe} onchange={(e) => changeWarframe(e.currentTarget.value)}><option value="">Choose a Warframe</option>{#each data?.warframes ?? [] as frame}<option value={frame}>{frame}</option>{/each}</select></label>
+      <div class="frame-rank-row"><label>FRAME RANK <input type="number" min="0" max="30" bind:value={warframeRank} onchange={() => result = null}/></label><label>FORMA COUNT <input type="number" min="0" max="100" bind:value={warframeForma} onchange={() => result = null}/></label><b>ABILITY STRENGTH <strong>{abilityStrength}%</strong></b></div>
+      <div class="frame-capacity"><span>MOD CAPACITY</span><b>{warframeDrain} / {warframeCapacity}</b><small>Aura mod polarity changes available capacity. Slot polarity cost is shown as a preview.</small></div>
       <div class="frame-loadout-layout">
         <aside class="frame-stats-panel">
           <div class="subsection-heading"><b>WARFRAME STATS</b><small>{warframe}</small></div>
@@ -1984,14 +1985,6 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas) .layout.sim-layout .panel{min-height:0;overflow-y:auto;overscroll-behavior:contain}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .squad-panel{display:flex;height:100%;min-height:0;flex-direction:column;overflow:hidden}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-editor-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-color:var(--app-line) transparent;scrollbar-width:thin}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-select-row{margin:6px 0}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-select-row :global(.polaria-select){flex:1;min-width:0}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-select-row :global(.polaria-select-trigger){height:28px;min-height:28px;padding:4px 9px;font-size:10px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-control-row{height:28px;min-height:28px;gap:12px;margin:0 0 8px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-control-row>label{font-size:8px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-control-row>label input[type=number]{width:38px;padding:4px;font-size:10px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-strength-control{display:flex;align-items:center;gap:5px;color:#818686;font-size:8px;letter-spacing:.6px;white-space:nowrap}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-strength-control b{color:var(--app-accent);font-size:10px}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-loadout-layout{display:grid;grid-template-columns:minmax(245px,1.15fr) minmax(520px,3fr) minmax(225px,.8fr);gap:12px;align-items:start}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel{align-self:stretch;display:flex;height:100%;min-height:100%;flex-direction:column;box-sizing:border-box;padding:11px;border:1px solid var(--app-line-soft);background:linear-gradient(180deg,#0d151e,#0a0f15);border-radius:var(--app-radius)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel .subsection-heading{margin:2px 0 12px}
