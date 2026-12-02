@@ -15,6 +15,7 @@ Polaria keeps reusable frame components under `desktop/static/mod-assets/`. The 
 - Weapon Exilus, Warframe Aura, standard, and Exilus slots use the same card presentation. Utility mods can be placed in Exilus slots when the adapter is installed.
 - Common, Uncommon, Rare, Legendary, Galvanized, Amalgam, and Riven families use the Warframe Maker asset set and proportions. Unsupported or newer families fall back to their exported rarity tier.
 - The portrait face composes the family's background, compatibility tab, mod artwork, side lights, drain backer, top frame, text, and active rank pips. A `ResizeObserver` keeps the artwork cutoff aligned to the actual text block as fonts and card dimensions change. The source layout reference is [Warframe Maker](https://warframemaker.com/); the compositing reference is the [WARFRAME Wiki Mod Assets page](https://wiki.warframe.com/w/Mod/Assets).
+- The Warframe stats rail contains a two-by-two ability tile grid below the passive. Each tile retains its ability replacement and modeled buff controls, and displays the selected ability's white in-game icon. The supplied Nova icons are bundled under `desktop/static/ability-icons/`; other ability IDs use the Wiki's `Icon(xWhite).png` thumbnail naming convention and hide the image if that file is unavailable. The bundled 50 px thumbnails come from the Wiki's Null Star, Antimatter Drop, Wormhole, and Molecular Prime image files.
 
 ## Card attributes and source data
 
