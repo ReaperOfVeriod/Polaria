@@ -1461,7 +1461,6 @@
           <div class="weapon-stat-row"><span>Ability strength</span><b>{abilityStrength}%</b></div>
           <div class="weapon-stat-row"><span>Installed mods</span><b>{warframeSlots.filter(slot => slot.mod).length + Number(Boolean(warframeExilus.mod)) + Number(Boolean(auraSlot.mod))} / 10</b></div>
           <div class="weapon-stat-row"><span>Forma applied</span><b>{warframeForma}</b></div>
-          <div class="subsection-heading frame-abilities-heading"><b>PASSIVE &amp; ABILITIES</b><small>Hover for details · click an ability to configure</small></div>
           <div class="frame-ability-grid">
             <div class="frame-ability-tile passive-tile" role="img" tabindex="0" aria-label={`Warframe passive: ${currentPassive}`}>
               <span class="frame-ability-icon passive-ability-icon" aria-hidden="true">✦</span>
@@ -1987,10 +1986,9 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas) .squad-panel{display:flex;height:100%;min-height:0;flex-direction:column;overflow:hidden}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-editor-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-color:var(--app-line) transparent;scrollbar-width:thin}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-loadout-layout{display:grid;grid-template-columns:minmax(245px,1.15fr) minmax(520px,3fr) minmax(225px,.8fr);gap:12px;align-items:start}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel{align-self:stretch;padding:11px;border:1px solid var(--app-line-soft);background:linear-gradient(180deg,#0d151e,#0a0f15);border-radius:var(--app-radius)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel{align-self:stretch;display:flex;height:100%;min-height:100%;flex-direction:column;box-sizing:border-box;padding:11px;border:1px solid var(--app-line-soft);background:linear-gradient(180deg,#0d151e,#0a0f15);border-radius:var(--app-radius)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel .subsection-heading{margin:2px 0 12px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel .frame-abilities-heading{margin:14px 0 7px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:8px}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:auto;padding-top:14px}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile{position:relative;z-index:1;display:grid;place-items:center;aspect-ratio:1/1;min-width:0;padding:3px;border:1px solid var(--app-line-soft);border-radius:2px;background:linear-gradient(145deg,#101923,#0a1016);color:var(--app-text);cursor:pointer}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:hover,:global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:focus-visible{z-index:20;border-color:var(--app-focus);outline:none;box-shadow:0 0 0 1px color-mix(in srgb,var(--app-focus) 28%,transparent)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-icon{position:relative;display:grid;place-items:center;width:100%;height:100%;overflow:hidden;background:radial-gradient(circle,color-mix(in srgb,var(--app-accent) 9%,#111923),#080d13 72%)}
