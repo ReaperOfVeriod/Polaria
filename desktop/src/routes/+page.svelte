@@ -99,6 +99,7 @@
   let previewWeaponStats = $state<Record<string, any> | null>(null);
   let previewWeaponStatsError = $state('');
   let statsPreviewGeneration = 0;
+  let weaponLoadGeneration = 0;
   let savedLoadouts = $state<SavedLoadout[]>([]);
   let selectedSavedLoadout = $state('');
   let savedLoadoutName = $state('');
@@ -787,7 +788,7 @@
     saveCurrentWeaponBuild();
     selectedWeaponSlot = slot;
     weapon = loadoutWeapons[slot];
-    try { await loadMods(weapon); activeScreen = 'simulation'; }
+    try { await loadMods(weapon); }
     catch (e) { error = String(e); mods = []; }
   }
   function removeMod(index: number) { const wasRiven = isRivenMod(slots[index].mod); slots[index] = { ...slots[index], mod: '', rank: 0 }; if (wasRiven) updateRiven({ enabled: false }); saveCurrentWeaponBuild(); result = null; }
@@ -859,10 +860,20 @@
     return 'ACTIVE STACKS';
   }
   async function loadMods(forWeapon: string) {
-    const [weaponMods, profile] = await Promise.all([
-      invoke<ModChoice[]>('mods_for_weapon', { weapon: forWeapon }),
-      invoke<WeaponProfile>('weapon_profile', { weapon: forWeapon }),
-    ]);
+    const request = ++weaponLoadGeneration;
+    let loaded: [ModChoice[], WeaponProfile];
+    try {
+      loaded = await Promise.all([
+        invoke<ModChoice[]>('mods_for_weapon', { weapon: forWeapon }),
+        invoke<WeaponProfile>('weapon_profile', { weapon: forWeapon }),
+      ]);
+    } catch (e) {
+      // Ignore failures from requests superseded by a more recent selection.
+      if (request !== weaponLoadGeneration || forWeapon !== weapon) return;
+      throw e;
+    }
+    if (request !== weaponLoadGeneration || forWeapon !== weapon) return;
+    const [weaponMods, profile] = loaded;
     mods = weaponMods;
     weaponProfile = profile;
     if (weaponExilusBuilds[forWeapon] && !weaponMods.some(mod => mod.isUtility && mod.name === weaponExilusBuilds[forWeapon].mod)) {
@@ -876,12 +887,14 @@
     if (profile.name !== 'Arca Titron') slamCharges = 0;
     heavyComboMultiplier = 1;
     const saved = weaponBuilds[forWeapon] ?? Array.from({ length: 8 }, () => ({ mod: '', rank: 0, polarity: '' }));
-    slots = saved.map(slot => {
+    const seenMods = new Set<string>();
+    slots = saved.slice(0, 8).map(slot => {
       const compatible = mods.find(mod => mod.name === slot.mod);
-      return compatible
-        ? { ...slot, rank: Math.min(compatible.maxRank, Math.max(0, Number(slot.rank) || 0)) }
-        : { ...slot, mod: '', rank: 0 };
+      if (!compatible || seenMods.has(slot.mod)) return { ...slot, mod: '', rank: 0 };
+      seenMods.add(slot.mod);
+      return { ...slot, rank: Math.min(compatible.maxRank, Math.max(0, Number(slot.rank) || 0)) };
     });
+    while (slots.length < 8) slots.push({ mod: '', rank: 0, polarity: '' });
     weaponBuilds = { ...weaponBuilds, [forWeapon]: slots.map(slot => ({ ...slot })) };
     result = null;
   }
@@ -988,6 +1001,60 @@
       includeShards, includeArcanes, includeCompanionEffects, growingPowerActive,
     }));
   }
+  function isPlainRecord(value: unknown): value is Record<string, any> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  }
+  function isSavedSlot(value: unknown): value is Slot {
+    return isPlainRecord(value)
+      && typeof value.mod === 'string'
+      && typeof value.polarity === 'string'
+      && Number.isInteger(value.rank)
+      && value.rank >= 0;
+  }
+  function isSavedSlotList(value: unknown, length: number): value is Slot[] {
+    return Array.isArray(value) && value.length === length && value.every(isSavedSlot);
+  }
+  function validateLoadoutSnapshot(value: unknown): Record<string, any> {
+    if (!isPlainRecord(value) || value.version !== 1) throw new Error('This saved loadout version or format is not supported.');
+    const build = { ...value };
+    const savedFrame = isPlainRecord(build.warframeBuilds) && typeof build.warframe === 'string'
+      ? build.warframeBuilds[build.warframe]
+      : null;
+    const defaults: Record<string, unknown> = {
+      weaponModes: {}, weaponExilusBuilds: {}, weaponExilusAdapters: {}, weaponArcaneConfigs: {},
+      incarnonConfigs: {}, adversaryWeaponConfigs: {}, activeWarframeAugments: {}, rivenBuilds: {},
+      slamCharges: 0, heavyComboMultiplier: 1, auraSlot2: isPlainRecord(savedFrame) ? savedFrame.aura2 ?? { mod: '', rank: 0, polarity: '' } : { mod: '', rank: 0, polarity: '' },
+      activeAbilities: isPlainRecord(savedFrame) && Array.isArray(savedFrame.abilities) ? savedFrame.abilities : createAbilitySlots(String(build.warframe ?? '')),
+      shards: [], frameArcanes: [{ name: 'none', active: false }, { name: 'none', active: false }],
+      steelPath: false, targetPrimed: false, catalyst: true, growingPowerActive: false,
+      includeFrameMods: true, includeAbilities: true, includeAuras: true, includeShards: true,
+      includeArcanes: true, includeCompanionEffects: true,
+      level: 50, simulationSeconds: 10, headMultiplier: 3, hitZone: 'body', critMode: 'normal',
+      weaponRank: 30, masteryRank: 0, warframeRank: 30, warframeForma: 0,
+    };
+    for (const [key, fallback] of Object.entries(defaults)) if (build[key] == null) build[key] = fallback;
+    const requiredStrings = ['weapon', 'warframe', 'companion', 'focusSchool', 'parazon', 'enemy', 'hitZone', 'critMode'];
+    if (requiredStrings.some(key => typeof build[key] !== 'string')) throw new Error('This saved loadout is missing required selections.');
+    if (!['primary', 'secondary', 'melee'].includes(build.selectedWeaponSlot)) throw new Error('This saved loadout has an invalid weapon slot.');
+    if (!isPlainRecord(build.loadoutWeapons) || ['primary', 'secondary', 'melee'].some(key => typeof build.loadoutWeapons[key] !== 'string')) throw new Error('This saved loadout has invalid equipped weapons.');
+    const requiredRecords = ['weaponBuilds', 'weaponModes', 'warframeBuilds', 'activeWarframeAugments'];
+    if (requiredRecords.some(key => !isPlainRecord(build[key]))) throw new Error('This saved loadout has invalid build data.');
+    if (!isSavedSlotList(build.slots, 8) || !isSavedSlotList(build.warframeSlots, 8)) throw new Error('This saved loadout has an invalid mod-slot layout.');
+    if (!isSavedSlot(build.warframeExilus) || !isSavedSlot(build.auraSlot) || (build.auraSlot2 != null && !isSavedSlot(build.auraSlot2))) throw new Error('This saved loadout has invalid Aura or Exilus slot data.');
+    if (!Array.isArray(build.activeAbilities) || build.activeAbilities.length !== 4 || build.activeAbilities.some((item: any) => !isPlainRecord(item) || typeof item.kind !== 'string' || typeof item.active !== 'boolean' || typeof item.subsumed !== 'boolean' || !Number.isFinite(item.stacks))) throw new Error('This saved loadout has invalid ability settings.');
+    if (!Number.isFinite(build.level) || !Number.isFinite(build.simulationSeconds) || !Number.isFinite(build.headMultiplier) || !Number.isFinite(build.weaponRank) || !Number.isFinite(build.masteryRank) || !Number.isFinite(build.warframeRank) || !Number.isFinite(build.warframeForma) || !Number.isFinite(build.slamCharges) || !Number.isFinite(build.heavyComboMultiplier)) throw new Error('This saved loadout has invalid numeric settings.');
+    const requiredFlags = ['steelPath', 'targetPrimed', 'catalyst', 'includeFrameMods', 'includeAbilities', 'includeAuras', 'includeShards', 'includeArcanes', 'includeCompanionEffects'];
+    if (requiredFlags.some(key => typeof build[key] !== 'boolean') || typeof build.growingPowerActive !== 'boolean') throw new Error('This saved loadout has invalid calculation settings.');
+    for (const [weaponName, weaponSlots] of Object.entries(build.weaponBuilds)) {
+      if (!weaponName || !isSavedSlotList(weaponSlots, 8)) throw new Error('This saved loadout has invalid saved weapon mods.');
+    }
+    for (const frameBuild of Object.values(build.warframeBuilds)) {
+      if (!isPlainRecord(frameBuild) || !isSavedSlotList(frameBuild.slots, 8) || !isSavedSlot(frameBuild.exilus) || !isSavedSlot(frameBuild.aura) || (frameBuild.aura2 != null && !isSavedSlot(frameBuild.aura2)) || !Array.isArray(frameBuild.abilities) || frameBuild.abilities.length !== 4 || frameBuild.abilities.some((item: any) => !isPlainRecord(item) || typeof item.kind !== 'string' || typeof item.active !== 'boolean' || typeof item.subsumed !== 'boolean' || !Number.isFinite(item.stacks))) throw new Error('This saved loadout has invalid saved Warframe mods or abilities.');
+    }
+    if (!Array.isArray(build.frameArcanes) || build.frameArcanes.length !== 2 || build.frameArcanes.some((item: any) => !isPlainRecord(item) || typeof item.name !== 'string' || typeof item.active !== 'boolean')) throw new Error('This saved loadout has invalid Warframe Arcane settings.');
+    if (!isPlainRecord(build.rivenBuilds) || Object.values(build.rivenBuilds).some((item: any) => !isPlainRecord(item) || typeof item.enabled !== 'boolean' || !Number.isInteger(item.rank) || typeof item.modPolarity !== 'string' || typeof item.slotPolarity !== 'string' || !Array.isArray(item.traits) || item.traits.some((trait: any) => !isPlainRecord(trait) || typeof trait.statId !== 'string' || !Number.isFinite(trait.value) || typeof trait.negative !== 'boolean'))) throw new Error('This saved loadout has invalid Riven settings.');
+    return build;
+  }
   async function refreshSavedLoadouts() {
     savedLoadouts = await invoke<SavedLoadout[]>('saved_loadouts');
   }
@@ -1005,18 +1072,17 @@
   async function loadNamedLoadout(name: string) {
     if (!name) return;
     try {
-      const build = await invoke<Record<string, any>>('load_loadout', { name });
-      if (build.version !== 1) throw new Error('This saved loadout version is not supported.');
+      const build = validateLoadoutSnapshot(await invoke<unknown>('load_loadout', { name }));
       weapon = build.weapon; selectedWeaponSlot = build.selectedWeaponSlot; activeScreen = 'simulation';
       loadoutWeapons = build.loadoutWeapons; weaponBuilds = build.weaponBuilds; weaponModes = build.weaponModes;
       weaponExilusBuilds = build.weaponExilusBuilds ?? {}; weaponExilusAdapters = build.weaponExilusAdapters ?? {}; weaponArcaneConfigs = build.weaponArcaneConfigs ?? {};
-      incarnonConfigs = build.incarnonConfigs; adversaryWeaponConfigs = build.adversaryWeaponConfigs;
+      incarnonConfigs = build.incarnonConfigs ?? {}; adversaryWeaponConfigs = build.adversaryWeaponConfigs ?? {};
       slamCharges = build.slamCharges; heavyComboMultiplier = build.heavyComboMultiplier;
       warframe = build.warframe; warframeBuilds = build.warframeBuilds; warframeSlots = build.warframeSlots;
       warframeExilus = build.warframeExilus; warframeRank = build.warframeRank; warframeForma = build.warframeForma;
       auraSlot = build.auraSlot; auraSlot2 = build.auraSlot2 ?? build.warframeBuilds?.[build.warframe]?.aura2 ?? { mod: '', rank: 0, polarity: '' }; activeAbilities = build.activeAbilities; activeWarframeAugments = build.activeWarframeAugments;
       companion = build.companion; focusSchool = build.focusSchool; parazon = build.parazon;
-      shards = normalizeShards(build.shards); frameArcanes = build.frameArcanes;
+      shards = normalizeShards(build.shards); frameArcanes = build.frameArcanes ?? [{ name: 'none', active: false }, { name: 'none', active: false }];
       enemy = build.enemy; level = build.level; steelPath = build.steelPath;
       targetPrimed = build.targetPrimed; hitZone = build.hitZone; critMode = build.critMode;
       simulationSeconds = build.simulationSeconds; headMultiplier = build.headMultiplier; slots = build.slots;
@@ -2099,7 +2165,7 @@
   :global(.mod-library-grid::-webkit-scrollbar){display:none}
   .slot-dropzone{display:flex;flex-direction:column;align-items:center;justify-content:center}
   .topbar{position:relative}
-  .topbar-page-title{position:absolute;left:clamp(170px,15vw,250px);top:50%;transform:translateY(-50%);white-space:nowrap}
+  .topbar-page-title{position:absolute;left:clamp(170px,15vw,250px);top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;white-space:nowrap}
   .topbar-page-title .eyebrow{font-size:9px;letter-spacing:1.2px}
   .topbar-page-title h2{margin:2px 0 0;color:var(--app-text);font-size:14px;font-weight:600;line-height:1.15}
   @media(max-width:650px){.workbench{height:auto;min-height:0}.layout:not(.sim-layout),.layout:not(.sim-layout) .build-column,.layout:not(.sim-layout) .build-panel{height:auto}.layout:not(.sim-layout) .build-panel{display:block}.layout:not(.sim-layout) .mod-library{margin-top:12px}}

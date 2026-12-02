@@ -46,8 +46,19 @@ struct RunResult {
     ttk: String,
     shots: u64,
     debug_log: Option<Vec<Event>>,
+    debug_log_truncated: bool,
     model: &'static str,
     limitations: Vec<&'static str>,
+}
+const MAX_DEBUG_EVENTS_PER_RUN: usize = 10_000;
+const MAX_DEBUG_LOG_BATCH_RUNS: usize = 100;
+
+fn record_debug_event(events: &mut Vec<Event>, event: Event, truncated: &mut bool) {
+    if events.len() < MAX_DEBUG_EVENTS_PER_RUN {
+        events.push(event);
+    } else {
+        *truncated = true;
+    }
 }
 #[derive(Clone)]
 struct Dot {
@@ -554,6 +565,8 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     let mut rng = SplitMix64::new(seed);
     let mut dots: Vec<Dot> = Vec::new();
     let mut events = Vec::new();
+    let generate_debug_log = input.get("generateDebugLog").and_then(Value::as_bool) == Some(true);
+    let mut debug_log_truncated = false;
     let mut total_damage = 0.0;
     let mut raw_sum = 0.0;
     let mut dot_sum = 0.0;
@@ -598,13 +611,19 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                 }
                 total_damage += dealt;
                 dot_sum += dealt;
-                events.push(Event {
-                    time: d.next_tick,
-                    kind: format!("{} DoT", d.status),
-                    damage: dealt,
-                    crit_tier: 0,
-                    status: Some(d.status.clone()),
-                });
+                if generate_debug_log {
+                    record_debug_event(
+                        &mut events,
+                        Event {
+                            time: d.next_tick,
+                            kind: format!("{} DoT", d.status),
+                            damage: dealt,
+                            crit_tier: 0,
+                            status: Some(d.status.clone()),
+                        },
+                        &mut debug_log_truncated,
+                    );
+                }
                 d.next_tick += 1.0;
             }
             if d.next_tick <= d.end + 1e-9 {
@@ -747,13 +766,19 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                     if first_hit_status_damage == 0.0 {
                         first_hit_status_damage = status_display;
                     }
-                    events.push(Event {
-                        time,
-                        kind: "Forced Electricity proc".into(),
-                        damage: instant,
-                        crit_tier,
-                        status: Some(status.into()),
-                    });
+                    if generate_debug_log {
+                        record_debug_event(
+                            &mut events,
+                            Event {
+                                time,
+                                kind: "Forced Electricity proc".into(),
+                                damage: instant,
+                                crit_tier,
+                                status: Some(status.into()),
+                            },
+                            &mut debug_log_truncated,
+                        );
+                    }
                     dots.push(Dot {
                         status: status.into(),
                         next_tick: time + 1.0,
@@ -773,20 +798,24 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             };
             let proc_types = roll_status_types(&mut rng, merged_status_chance, &damage_types);
             let first_proc = proc_types.first().cloned();
-            if input.get("generateDebugLog").and_then(Value::as_bool) == Some(true) {
-                events.push(Event {
-                    time,
-                    kind: if is_continuous_beam {
-                        "Continuous Beam Tick".into()
-                    } else if noncrit_proc {
-                        "Projectile Hit · Incarnon non-critical damage proc".into()
-                    } else {
-                        "Projectile Hit".into()
+            if generate_debug_log {
+                record_debug_event(
+                    &mut events,
+                    Event {
+                        time,
+                        kind: if is_continuous_beam {
+                            "Continuous Beam Tick".into()
+                        } else if noncrit_proc {
+                            "Projectile Hit · Incarnon non-critical damage proc".into()
+                        } else {
+                            "Projectile Hit".into()
+                        },
+                        damage: dealt,
+                        crit_tier,
+                        status: first_proc,
                     },
-                    damage: dealt,
-                    crit_tier,
-                    status: first_proc,
-                });
+                    &mut debug_log_truncated,
+                );
             }
             for status in &proc_types {
                 apply_status_stack(&mut target, status, time);
@@ -832,14 +861,18 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                         });
                     }
                 }
-                if input.get("generateDebugLog").and_then(Value::as_bool) == Some(true) {
-                    events.push(Event {
-                        time,
-                        kind: "Status Proc".into(),
-                        damage: 0.0,
-                        crit_tier,
-                        status: Some(status.clone()),
-                    });
+                if generate_debug_log {
+                    record_debug_event(
+                        &mut events,
+                        Event {
+                            time,
+                            kind: "Status Proc".into(),
+                            damage: 0.0,
+                            crit_tier,
+                            status: Some(status.clone()),
+                        },
+                        &mut debug_log_truncated,
+                    );
                 }
             }
         }
@@ -879,11 +912,12 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             .map(|t| format!("{t:.3}s"))
             .unwrap_or_else(|| format!("> {seconds:.3}s")),
         shots,
-        debug_log: if input.get("generateDebugLog").and_then(Value::as_bool) == Some(true) {
+        debug_log: if generate_debug_log {
             Some(events)
         } else {
             None
         },
+        debug_log_truncated,
         model: "polaria-mvp-0.1",
         limitations: vec![
             "models weapon damage quantization, current base armor reduction, per-type armored-health minimum damage, Toxin shield bypass, and the faction modifiers listed in docs/DAMAGE_MODEL.md; enemy-specific exceptions and hit-zone profiles are not modeled",
@@ -898,6 +932,13 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
 
 /// Run a deterministic batch using the same simulation path as the CLI.
 pub fn simulate_batch(input: &Value, count: usize, base_seed: u64) -> Result<Value, String> {
+    if input.get("generateDebugLog").and_then(Value::as_bool) == Some(true)
+        && count > MAX_DEBUG_LOG_BATCH_RUNS
+    {
+        return Err(format!(
+            "Debug logging is limited to {MAX_DEBUG_LOG_BATCH_RUNS} runs per batch"
+        ));
+    }
     let n = count.clamp(1, 10000);
     let runs = (0..n)
         .map(|i| simulate(input, base_seed.wrapping_add(i as u64)))

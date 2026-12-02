@@ -512,12 +512,19 @@ fn apply_loadout_effects(
             let previous = types.get(kind).and_then(Value::as_f64).unwrap_or(0.0);
             types.insert(kind.clone(), json!((previous + added).max(0.0)));
         }
+        // Negative Riven or loadout elemental values can reduce a type, but
+        // damage types cannot contribute negative damage to totals or proc rolls.
+        for value in types.values_mut() {
+            if let Some(amount) = value.as_f64() {
+                *value = json!(amount.max(0.0));
+            }
+        }
         if extra_hit_pct != 0.0 {
             let total_weapon_damage = types.values().filter_map(Value::as_f64).sum::<f64>();
             let xata_damage = total_weapon_damage * extra_hit_pct / 100.0
                 * (1.0 + extra_faction_damage_pct / 100.0);
             let previous = types.get("Void").and_then(Value::as_f64).unwrap_or(0.0);
-            types.insert("Void".into(), json!(previous + xata_damage));
+            types.insert("Void".into(), json!((previous + xata_damage).max(0.0)));
         }
     }
     stats["moddedBaseDamage"] = json!(current_base * weapon_damage_ratio);

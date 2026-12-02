@@ -91,9 +91,55 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     fs::rename(&temp, path).map_err(|e| format!("rename {}: {e}", path.display()))
 }
 
+fn staging_directory(output: &Path) -> Result<PathBuf, String> {
+    let parent = output
+        .parent()
+        .ok_or_else(|| format!("{} has no parent directory", output.display()))?;
+    fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    let name = output.file_name().unwrap_or_default().to_string_lossy();
+    let staging = parent.join(format!(".{name}-stage-{}-{stamp}", std::process::id()));
+    fs::create_dir(&staging)
+        .map_err(|e| format!("create staging directory {}: {e}", staging.display()))?;
+    Ok(staging)
+}
+
+/// Publish a complete prepared data directory, restoring the prior snapshot if
+/// the final rename fails. Download and parse failures happen before this point.
+fn publish_staged_directory(staging: &Path, output: &Path) -> Result<(), String> {
+    let parent = output
+        .parent()
+        .ok_or_else(|| format!("{} has no parent directory", output.display()))?;
+    let staging_name = staging.file_name().unwrap_or_default().to_string_lossy();
+    let backup = parent.join(format!("{staging_name}-previous"));
+    let had_previous = output.exists();
+    if had_previous {
+        fs::rename(output, &backup)
+            .map_err(|e| format!("stage previous {}: {e}", output.display()))?;
+    }
+    if let Err(publish_error) = fs::rename(staging, output) {
+        if had_previous {
+            if let Err(restore_error) = fs::rename(&backup, output) {
+                return Err(format!(
+                    "publish {} failed: {publish_error}; restoring previous snapshot also failed: {restore_error}",
+                    output.display()
+                ));
+            }
+        }
+        return Err(format!("publish {}: {publish_error}", output.display()));
+    }
+    if had_previous {
+        let _ = fs::remove_dir_all(backup);
+    }
+    Ok(())
+}
+
 pub fn update_public_export(root: &Path) -> Result<Value, String> {
     let out = root.join("data/public-export");
-    fs::create_dir_all(&out).map_err(|e| format!("create {}: {e}", out.display()))?;
+    let staging = staging_directory(&out)?;
 
     let compressed = read_http(INDEX_URL)?;
     let mut index_bytes = Vec::new();
@@ -101,8 +147,8 @@ pub fn update_public_export(root: &Path) -> Result<Value, String> {
         .map_err(|e| format!("decompress Public Export index: {e}"))?;
     let index = String::from_utf8(index_bytes)
         .map_err(|e| format!("Public Export index is not UTF-8: {e}"))?;
-    write_atomic(&out.join("index_en.txt.lzma"), &compressed)?;
-    write_atomic(&out.join("index_en.txt"), index.as_bytes())?;
+    write_atomic(&staging.join("index_en.txt.lzma"), &compressed)?;
+    write_atomic(&staging.join("index_en.txt"), index.as_bytes())?;
 
     let mut assets = serde_json::Map::new();
     for line in index.lines().map(str::trim).filter(|s| !s.is_empty()) {
@@ -114,7 +160,7 @@ pub fn update_public_export(root: &Path) -> Result<Value, String> {
         let bytes = read_http(&url)?;
         serde_json::from_slice::<Value>(&bytes)
             .map_err(|e| format!("{logical_name} from {url} is not valid JSON: {e}"))?;
-        write_atomic(&out.join(logical_name), &bytes)?;
+        write_atomic(&staging.join(logical_name), &bytes)?;
         assets.insert(
             logical_name.to_string(),
             json!({
@@ -142,7 +188,8 @@ pub fn update_public_export(root: &Path) -> Result<Value, String> {
         ]
     });
     let bytes = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
-    write_atomic(&out.join("manifest.json"), &bytes)?;
+    write_atomic(&staging.join("manifest.json"), &bytes)?;
+    publish_staged_directory(&staging, &out)?;
     Ok(manifest)
 }
 
@@ -267,7 +314,7 @@ fn normalize_mod(item: &Value, texture_locations: &HashMap<String, String>) -> V
 pub fn normalize_public_export(root: &Path) -> Result<Value, String> {
     let upstream = root.join("data/public-export");
     let out = root.join("data/normalized");
-    fs::create_dir_all(&out).map_err(|e| format!("create {}: {e}", out.display()))?;
+    let staging = staging_directory(&out)?;
     let weapons_raw: Value = serde_json::from_slice(
         &fs::read(upstream.join("ExportWeapons_en.json")).map_err(|e| e.to_string())?,
     )
@@ -397,7 +444,7 @@ pub fn normalize_public_export(root: &Path) -> Result<Value, String> {
     });
     let catalog_bytes = serde_json::to_vec_pretty(&catalog).map_err(|e| e.to_string())?;
     let catalog_bytes = [catalog_bytes.as_slice(), b"\n"].concat();
-    write_atomic(&out.join("catalog.json"), &catalog_bytes)?;
+    write_atomic(&staging.join("catalog.json"), &catalog_bytes)?;
 
     let enemy_records = enemies_raw.get("enemies").cloned().unwrap_or(json!([]));
     let enemy_catalog = json!({
@@ -413,7 +460,7 @@ pub fn normalize_public_export(root: &Path) -> Result<Value, String> {
     });
     let enemy_bytes = serde_json::to_vec_pretty(&enemy_catalog).map_err(|e| e.to_string())?;
     let enemy_bytes = [enemy_bytes.as_slice(), b"\n"].concat();
-    write_atomic(&out.join("enemies.json"), &enemy_bytes)?;
+    write_atomic(&staging.join("enemies.json"), &enemy_bytes)?;
 
     let upstream_manifest = fs::read(upstream.join("manifest.json"))
         .map_err(|e| format!("missing upstream manifest; fetch data first: {e}"))?;
@@ -452,9 +499,10 @@ pub fn normalize_public_export(root: &Path) -> Result<Value, String> {
         }
     });
     write_atomic(
-        &out.join("manifest.json"),
+        &staging.join("manifest.json"),
         &serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?,
     )?;
+    publish_staged_directory(&staging, &out)?;
     Ok(manifest)
 }
 
@@ -691,7 +739,7 @@ fn parse_enemy_module(xml: &str, module: &str) -> Result<(Vec<Value>, Value), St
 
 pub fn update_enemy_wiki(root: &Path) -> Result<Value, String> {
     let out = root.join("data/enemy-wiki");
-    fs::create_dir_all(&out).map_err(|e| format!("create {}: {e}", out.display()))?;
+    let staging = staging_directory(&out)?;
     let mut records = Vec::new();
     let mut files = serde_json::Map::new();
     for module in ENEMY_WIKI_MODULES {
@@ -708,7 +756,7 @@ pub fn update_enemy_wiki(root: &Path) -> Result<Value, String> {
         }
         records.append(&mut parsed);
         let filename = format!("ModuleEnemies_{module}.xml");
-        write_atomic(&out.join(&filename), &bytes)?;
+        write_atomic(&staging.join(&filename), &bytes)?;
         files.insert(module.to_string(), json!({"url":url,"file":filename,"revisionId":metadata["revisionId"],"revisionTimestamp":metadata["revisionTimestamp"],"bytes":bytes.len(),"sha256":sha256(&bytes)}));
     }
     let manifest = json!({
@@ -720,14 +768,15 @@ pub fn update_enemy_wiki(root: &Path) -> Result<Value, String> {
         "notes":["Base health, shields, armor, overguard, and base level are sourced from the wiki modules.","Level-scaled values are computed separately from the published Enemy Level Scaling formulas.","Special mission modifiers, bosses with damage attenuation, and exceptional enemy variants may need additional scenario-specific rules."]
     });
     write_atomic(
-        &out.join("enemies.json"),
+        &staging.join("enemies.json"),
         &serde_json::to_vec_pretty(&json!({"sourceManifest":manifest,"enemies":records}))
             .map_err(|e| e.to_string())?,
     )?;
     write_atomic(
-        &out.join("manifest.json"),
+        &staging.join("manifest.json"),
         &serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?,
     )?;
+    publish_staged_directory(&staging, &out)?;
     Ok(manifest)
 }
 
