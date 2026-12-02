@@ -1986,7 +1986,7 @@
   :global(.scale-viewport:not(.scale-active)){display:contents}
   :global(.scale-viewport.scale-active){position:fixed;z-index:0;inset:0;display:flex;align-items:flex-start;justify-content:center;overflow:auto;overscroll-behavior:contain;background:var(--app-bg)}
   :global(.scale-viewport.scale-active > main.scaled-canvas){flex:none;margin:0;padding:0 12px;max-width:none}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench{height:calc(var(--canvas-height) - 64px);min-height:calc(var(--canvas-height) - 64px)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench{height:calc(var(--canvas-height) - 72px);min-height:calc(var(--canvas-height) - 72px)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .layout.sim-layout .right-column{grid-template-columns:minmax(0,1.65fr) minmax(330px,.9fr);gap:14px}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .layout.sim-layout{height:100%;min-height:0;align-items:stretch}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .layout.sim-layout .right-column{height:100%;min-height:0;align-items:stretch}
