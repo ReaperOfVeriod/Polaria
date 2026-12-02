@@ -127,6 +127,12 @@
     if (dragClickTimer) clearTimeout(dragClickTimer);
     dragClickTimer = setTimeout(() => suppressActivateUntil = 0, 275);
   }
+
+  function removeWithContextMenu(event: MouseEvent) {
+    if (variant !== 'equipped' || !onRemove) return;
+    event.preventDefault();
+    onRemove();
+  }
 </script>
 
 <div
@@ -137,6 +143,7 @@
   onmouseleave={closePreview}
   onfocusin={showPreview}
   onfocusout={focusout}
+  oncontextmenu={removeWithContextMenu}
 >
   <button
     type="button"
