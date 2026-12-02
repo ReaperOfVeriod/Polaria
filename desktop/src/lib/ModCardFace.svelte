@@ -156,7 +156,7 @@
   .card-side-light{z-index:3;width:var(--side-width);top:11%}.card-side-right{right:0}.card-side-left{left:0;transform:scaleX(-1)}
   .card-top-right-backer{z-index:4;width:18%;top:4.3%;right:2.2%;transform:scaleX(1.05) scaleY(1)}
   .card-frame-top{z-index:5;width:111.5%;top:-1.5%;left:50%;transform:translateX(-50%)}
-  .card-cost{position:absolute;top:7.9%;right:10.5%;transform:translateY(-50%);z-index:6;font-size:6.85cqw;line-height:1;font-weight:510;color:var(--card-text-color);text-shadow:0 1px 2px #000}
+  .card-cost{position:absolute;top:7.9%;right:10.5%;transform:translateY(-50%);z-index:6;font-size:6.85cqw;line-height:1;font-weight:510;color:#fff;text-shadow:0 1px 2px #000}
   .polarity{top:7.8%;right:3.5%;transform:translateY(-50%);width:6.5%;z-index:6;filter:brightness(0) invert(1)}
   .card-body-text{position:absolute;bottom:18.5%;left:50%;transform:translateX(-50%);width:85%;display:flex;flex-direction:column;align-items:center;text-align:center;z-index:6}
   .card-name{width:100%;color:var(--card-text-color);font-size:8.95cqw;font-weight:500;letter-spacing:.5px;line-height:1;overflow-wrap:anywhere}
