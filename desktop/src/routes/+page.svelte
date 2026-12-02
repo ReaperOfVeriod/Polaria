@@ -10,7 +10,6 @@
   type WeaponArcaneConfig = { adapterInstalled: boolean; name: string; rank: number; stacks: number; conditionActive?: boolean };
   type WeaponSlot = 'primary' | 'secondary' | 'melee';
   type SavedLoadout = { name: string; updatedAt: string };
-  type LoadoutBuff = { source: string; kind: string; value: number; element: string; active: boolean };
   type RivenStat = { id: string; name: string; kind: string; element?: string; valueUnit: string; supported: boolean; negativeAllowed?: boolean };
   type RivenTrait = { statId: string; value: number; negative: boolean };
   type RivenBuild = { enabled: boolean; rank: number; modPolarity: string; slotPolarity: string; traits: RivenTrait[] };
@@ -76,8 +75,6 @@
   let shardEditorOpen = $state(false);
   let frameArcanes = $state([{ name: 'none', active: false }, { name: 'none', active: false }]);
   let tenaciousBondActive = $state(false);
-  let extraBuffs = $state<LoadoutBuff[]>([]);
-  let newBuff = $state<LoadoutBuff>({ source: '', kind: 'damagePct', value: 0, element: 'Electricity', active: true });
   let enemy = $state('Lancer');
   let level = $state(50);
   let steelPath = $state(false);
@@ -241,21 +238,6 @@
   const compatibleWeaponArcanes = $derived(weaponArcaneDefinitions.filter(arcane => arcane.weaponSlot === selectedWeaponSlot && weaponArcaneFitsWeapon(arcane, weaponProfile?.weaponClass, weaponProfile?.weaponUniqueName)));
   const currentWeaponArcaneDefinition = $derived(weaponArcaneDefinitions.find(arcane => arcane.name === currentWeaponArcane.name));
   const previewWeaponArcane = $derived(compatibleWeaponArcanes.find(arcane => arcane.name === arcanePreviewName));
-  const buffKinds = [
-    { value: 'damagePct', label: 'Weapon damage · additive %' },
-    { value: 'factionDamagePct', label: 'Faction damage · %' },
-    { value: 'targetDamageVulnerabilityPct', label: 'Target damage vulnerability · %' },
-    { value: 'multiplicativeDamagePct', label: 'Weapon damage · multiplicative %' },
-    { value: 'critChanceFlat', label: 'Critical chance · percentage points' },
-    { value: 'critDamagePct', label: 'Critical damage · %' },
-    { value: 'critDamageFlat', label: 'Critical multiplier · flat ×' },
-    { value: 'initialComboPoints', label: 'Initial melee combo · points' },
-    { value: 'elementalPct', label: 'Elemental damage · %' },
-    { value: 'statusChancePct', label: 'Status chance · %' },
-    { value: 'fireRatePct', label: 'Fire / attack rate · %' },
-    { value: 'multishotPct', label: 'Multishot · %' },
-  ];
-
   function updateInterfaceScale() {
     const fitScale = Math.min(window.innerWidth / interfaceCanvas.width, window.innerHeight / interfaceCanvas.height);
     interfaceScale = Math.max(interfaceCanvas.minScale, Math.min(interfaceCanvas.maxScale, fitScale));
@@ -376,10 +358,6 @@
         bonuses.push({ source: `Archon Shard ${index + 1}`, kind: 'critDamagePct', value });
       });
     }
-    for (const buff of extraBuffs) {
-      if (!buff.active || !buff.source.trim() || !Number.isFinite(Number(buff.value)) || Number(buff.value) === 0 || buff.kind === 'initialComboPoints') continue;
-      bonuses.push({ source: buff.source.trim(), kind: buff.kind, value: Number(buff.value), ...(buff.kind === 'elementalPct' ? { element: buff.element } : {}) });
-    }
     if (currentRiven.enabled) for (const trait of currentRiven.traits) {
       const stat = rivenStats.find(item => item.id === trait.statId);
       const value = Number(trait.value) * (trait.negative ? -1 : 1);
@@ -389,7 +367,7 @@
     return bonuses;
   });
   const initialComboPoints = $derived(
-    (includeAuras ? auraComboPoints() : 0) + extraBuffs.filter(buff => buff.active && buff.kind === 'initialComboPoints').reduce((sum, buff) => sum + Math.max(0, Number(buff.value) || 0), 0),
+    includeAuras ? auraComboPoints() : 0,
   );
   const effectiveComboMultiplier = $derived(
     Math.max(Number(heavyComboMultiplier), Math.min(12, Math.floor(initialComboPoints / 20) + 1)),
@@ -982,7 +960,7 @@
       incarnonConfigs, adversaryWeaponConfigs, slamCharges, heavyComboMultiplier,
       warframe, warframeBuilds, warframeSlots, warframeExilus, warframeRank, warframeForma,
       auraSlot, activeAbilities, activeWarframeAugments, companion, focusSchool, parazon,
-      shards, frameArcanes, tenaciousBondActive, extraBuffs, enemy, level, steelPath,
+      shards, frameArcanes, tenaciousBondActive, enemy, level, steelPath,
       targetPrimed, hitZone, critMode, simulationSeconds, headMultiplier, slots, rivenBuilds,
       weaponRank, masteryRank, catalyst, includeFrameMods, includeAbilities, includeAuras,
       includeShards, includeArcanes, includeCompanionEffects, growingPowerActive,
@@ -1017,7 +995,7 @@
       auraSlot = build.auraSlot; activeAbilities = build.activeAbilities; activeWarframeAugments = build.activeWarframeAugments;
       companion = build.companion; focusSchool = build.focusSchool; parazon = build.parazon;
       shards = normalizeShards(build.shards); frameArcanes = build.frameArcanes; tenaciousBondActive = build.tenaciousBondActive;
-      extraBuffs = build.extraBuffs; enemy = build.enemy; level = build.level; steelPath = build.steelPath;
+      enemy = build.enemy; level = build.level; steelPath = build.steelPath;
       targetPrimed = build.targetPrimed; hitZone = build.hitZone; critMode = build.critMode;
       simulationSeconds = build.simulationSeconds; headMultiplier = build.headMultiplier; slots = build.slots;
       rivenBuilds = build.rivenBuilds; weaponRank = build.weaponRank; masteryRank = build.masteryRank;
@@ -1039,11 +1017,6 @@
       if (savedLoadoutName.toLowerCase() === name.toLowerCase()) savedLoadoutName = '';
     } catch (e) { savedLoadoutMessage = String(e); }
   }
-  function addExtraBuff() {
-    if (!newBuff.source.trim() || !Number.isFinite(Number(newBuff.value)) || Number(newBuff.value) === 0) return;
-    extraBuffs = [...extraBuffs, { ...newBuff, source: newBuff.source.trim(), value: Number(newBuff.value) }];
-    result = null;
-  }
   function makeBuildRequest(requestedCritMode = critMode === 'both' ? 'noncrit' : critMode) {
     return {
           weapon, enemy, level: Number(level), steelPath, hitZone, critMode: requestedCritMode, targetPrimed, headshotMultiplier: Number(headMultiplier), samples: 30, simulationSeconds: Number(simulationSeconds), attackMode,
@@ -1058,7 +1031,7 @@
       warframe, warframeRank, warframeForma, warframeCapacity, warframeDrain,
       warframeMods: [...warframeSlots, warframeExilus, auraSlot], abilityStrength, activeAbilities, activeWarframeAugments, targetPrimed, incarnonConfig: currentIncarnonConfig,
       weapons: loadoutWeapons, selectedWeaponSlot, companion, focusSchool, parazon, adversaryWeapon: currentAdversaryWeaponConfig,
-            aura, shards, frameArcanes, tenaciousBondActive, extraBuffs, riven: currentRiven,
+            aura, shards, frameArcanes, tenaciousBondActive, riven: currentRiven,
             includeFrameMods, includeAbilities, includeAuras, includeShards, includeArcanes, includeCompanionEffects,
           },
         };
@@ -1615,14 +1588,6 @@
         {/each}
       </div>
       <label class="steel-toggle bond-toggle"><input type="checkbox" bind:checked={tenaciousBondActive} onchange={() => result = null}/><span class="switch"></span><span><b>Tenacious Bond</b><small>+1.2× final crit multiplier when companion crit chance is over 50%</small></span><span class="tag">CONDITIONAL</span></label>
-      <div class="subsection-heading"><b>OTHER ACTIVE BUFFS</b><small>Enter the effective in-mission value</small></div>
-      <div class="extra-buffs">
-        {#each extraBuffs as buff, i}
-          <div class="extra-buff-row"><input aria-label="Buff source" placeholder="Source (e.g. ability)" bind:value={buff.source} onchange={() => result = null}/><select use:themedSelect aria-label="Buff effect" bind:value={buff.kind} onchange={() => result = null}>{#each buffKinds as kind}<option value={kind.value}>{kind.label}</option>{/each}</select><input aria-label="Buff amount" type="number" step="0.1" bind:value={buff.value} onchange={() => result = null}/>{#if buff.kind === 'elementalPct'}<select use:themedSelect aria-label="Element" bind:value={buff.element} onchange={() => result = null}>{#each ['Heat','Cold','Electricity','Toxin','Blast','Corrosive','Gas','Magnetic','Radiation','Viral','Void'] as element}<option value={element}>{element}</option>{/each}</select>{/if}<label class="buff-active"><input type="checkbox" bind:checked={buff.active} onchange={() => result = null}/> Active</label><button class="clear" aria-label="Remove buff" onclick={() => { extraBuffs = extraBuffs.filter((_, index) => index !== i); result = null; }}>×</button></div>
-        {/each}
-        <div class="extra-buff-row add-buff-row"><input aria-label="New buff source" placeholder="Buff source" bind:value={newBuff.source}/><select use:themedSelect aria-label="New buff effect" bind:value={newBuff.kind}>{#each buffKinds as kind}<option value={kind.value}>{kind.label}</option>{/each}</select><input aria-label="New buff amount" type="number" step="0.1" bind:value={newBuff.value}/>{#if newBuff.kind === 'elementalPct'}<select use:themedSelect aria-label="New buff element" bind:value={newBuff.element}>{#each ['Heat','Cold','Electricity','Toxin','Blast','Corrosive','Gas','Magnetic','Radiation','Viral','Void'] as element}<option value={element}>{element}</option>{/each}</select>{/if}<button class="add-buff" onclick={addExtraBuff}>Add</button></div>
-      </div>
-      <p class="fineprint">Supported direct effects update the hit calculation. Other shard and arcane choices can be recorded in the loadout but are not counted unless entered as an active buff above.</p>
       </div>
       <section class="mod-library frame-mod-library" aria-label="Available Warframe mods">
         <div class="subsection-heading"><b>MOD COLLECTION</b><small>{availableFrameMods.length} available · click or drag to equip</small></div>
@@ -1913,10 +1878,10 @@
   .attack-meta{display:flex;flex-wrap:wrap;gap:12px;margin:-8px 0 15px;color:#aab1ad;font-size:10px}.attack-meta span{letter-spacing:.7px}.attack-meta b{color:var(--app-accent);font-weight:600;margin-left:4px}
   main{width:100%;max-width:none;margin:0;padding:0 12px}.workbench{display:grid;grid-template-columns:220px minmax(0,1fr);gap:17px;align-items:start}.layout{grid-template-columns:1fr;min-width:0}.layout.sim-layout{grid-template-columns:1fr}.right-column{grid-template-columns:1fr 1fr;align-items:start}.loadout-rail{position:sticky;top:14px;display:grid;gap:6px;padding:12px;background:var(--ed-panel);border:1px solid var(--app-line-soft);border-radius:5px}.rail-heading{display:flex;justify-content:space-between;align-items:center;padding:2px 3px 7px}.rail-heading>span{font-size:8px;color:#9da4a0;border:1px solid #363b3d;padding:4px 6px;border-radius:3px}.rail-item{width:100%;display:grid;grid-template-columns:35px minmax(0,1fr) 12px;gap:8px;align-items:center;text-align:left;background:var(--app-control);border:1px solid var(--app-line-soft);border-radius:3px;padding:7px;color:#e5e9e5;cursor:pointer}.rail-item:hover,.rail-item.rail-active{border-color:var(--app-focus);background:color-mix(in srgb, var(--app-accent) 8%, var(--app-bg))}.rail-icon{width:32px;height:32px;display:grid;place-items:center;border:1px solid #2c3949;color:#779de2;font-size:17px}.rail-icon.frame-icon{color:#f06bd4;border-color:#60365e}.rail-item b{display:block;font-size:9px;letter-spacing:.8px}.rail-item small{display:block;margin-top:3px;color:#a9b0ad;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rail-item i{font-style:normal;color:#a6b0ab}.rail-divider{height:1px;background:var(--app-line-soft);margin:5px 0}.rail-simulate{display:flex;align-items:center;gap:8px;width:100%;padding:10px 8px;background:var(--app-accent);border:0;border-radius:3px;color:#171a0d;font-size:9px;font-weight:850;letter-spacing:.6px;text-align:left;cursor:pointer}.rail-simulate span{font-size:16px}.rail-simulate i{margin-left:auto;font-style:normal;font-size:14px}.weapon-select-row{display:flex;gap:8px;align-items:center;min-width:0;margin:6px 0}.weapon-select-row>span{font-size:9px;letter-spacing:.8px;color:#a8afac;font-weight:800}.frame-rank-row label{display:flex;align-items:center;gap:4px;color:#9ea6a2;font-size:8px;letter-spacing:.5px;white-space:nowrap}.frame-rank-row input{width:42px;padding:5px;background:var(--app-control);border:1px solid #414749;color:#f0f2ed;border-radius:3px;font-size:10px}.frame-rank-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:8px 0}.frame-rank-row>b{margin-left:auto;color:#aeb5b1;font-size:9px;letter-spacing:.7px}.frame-rank-row strong,.frame-capacity>b{color:var(--app-accent)}.frame-capacity{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--app-line-soft);border-bottom:1px solid var(--app-line-soft)}.frame-capacity>span{font-size:9px;letter-spacing:.8px;color:#a6abaa;font-weight:800}.frame-capacity>b{margin-left:auto;font-size:12px}.frame-capacity>small{flex:0 0 100%;font-size:9px;color:#949b97}.ability-config{display:grid;gap:8px}.include-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:11px 0 14px}.include-grid label{display:flex;gap:6px;align-items:center;color:#c1c6c3;font-size:10px}.include-grid input{accent-color:var(--app-accent)}.right-column{display:grid;gap:17px;min-width:0}.build-column{display:grid;gap:17px;min-width:0}
   .mechanic-field{margin:-3px 0 15px}.mechanic-field small{color:#a6abaa;font-size:10px;margin-top:-3px}.proc-readout{font-size:11px;color:var(--app-accent);margin-top:5px}.crit-comparison{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--ui-divider);border-bottom:1px solid var(--ui-divider);margin:7px 0 10px}.crit-comparison>div{padding:10px 9px}.crit-comparison>div+div{border-left:1px solid var(--ui-divider)}.crit-comparison span{display:block;color:var(--app-muted);font-size:9px;font-weight:750;letter-spacing:.8px}.crit-comparison b{display:flex;align-items:baseline;gap:6px;color:var(--app-accent);font-size:30px;line-height:1.2}.crit-comparison small{color:var(--app-muted);font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
-  .build-column{display:grid;gap:17px;min-width:0}.subsection-heading{display:flex;justify-content:space-between;gap:8px;margin:17px 0 8px;color:#a8afac;font-size:9px;letter-spacing:.8px}.subsection-heading small{font-size:9px;letter-spacing:0;font-weight:500;color:#989f9c}.shard-slots,.arcane-slots{display:grid;gap:6px}.shard-row,.arcane-row{display:flex;gap:7px;align-items:center;min-width:0}.shard-row>select,.arcane-row>select{flex:1;min-width:0;padding:7px;background:var(--app-control);border:1px solid var(--app-line);color:#eff1ed;border-radius:3px;font-size:10px}.shard-tau{display:flex;align-items:center;gap:4px;color:#b8bfbb;font-size:9px;white-space:nowrap}.shard-tau input,.buff-active input{accent-color:var(--app-accent)}.bond-toggle{margin-top:12px}.extra-buffs{display:grid;gap:6px}.extra-buff-row{display:flex;align-items:center;gap:5px;min-width:0}.extra-buff-row input,.extra-buff-row select{min-width:0;padding:7px 6px;background:var(--app-control);border:1px solid var(--app-line);color:#eff1ed;border-radius:3px;font-size:9px}.extra-buff-row input:first-child{flex:1.3}.extra-buff-row select{flex:1}.extra-buff-row input[type=number]{width:60px;flex:0 0 60px}.buff-active{display:flex;align-items:center;gap:3px;color:#adb4b0;font-size:9px;white-space:nowrap}.add-buff{border:1px solid var(--app-line);background:color-mix(in srgb, var(--app-accent) 10%, var(--app-bg));color:var(--app-accent);border-radius:3px;padding:6px 8px;font-size:9px;cursor:pointer}
+  .build-column{display:grid;gap:17px;min-width:0}.subsection-heading{display:flex;justify-content:space-between;gap:8px;margin:17px 0 8px;color:#a8afac;font-size:9px;letter-spacing:.8px}.subsection-heading small{font-size:9px;letter-spacing:0;font-weight:500;color:#989f9c}.shard-slots,.arcane-slots{display:grid;gap:6px}.shard-row,.arcane-row{display:flex;gap:7px;align-items:center;min-width:0}.shard-row>select,.arcane-row>select{flex:1;min-width:0;padding:7px;background:var(--app-control);border:1px solid var(--app-line);color:#eff1ed;border-radius:3px;font-size:10px}.shard-tau{display:flex;align-items:center;gap:4px;color:#b8bfbb;font-size:9px;white-space:nowrap}.shard-tau input{accent-color:var(--app-accent)}.bond-toggle{margin-top:12px}
 
   @media(max-width:850px){main{padding:0 20px}.layout{grid-template-columns:1fr}.status{font-size:0}.status .pulse{font-size:initial}}
-  @media(max-width:650px){.shard-row,.arcane-row{flex-wrap:wrap}.extra-buff-row{flex-wrap:wrap}.extra-buff-row input:first-child{min-width:40%}}
+  @media(max-width:650px){.shard-row,.arcane-row{flex-wrap:wrap}}
   @media(max-width:480px){main{padding:0 12px}.topbar{height:70px}.panel{padding:15px}.target-grid{grid-template-columns:1fr 100px}.catalyst-toggle{gap:5px}}
   @media(max-width:900px){main{padding:0 18px}.workbench{grid-template-columns:178px minmax(0,1fr);gap:12px}.right-column{grid-template-columns:1fr}}
   @media(max-width:650px){.target-grid{grid-template-columns:1fr 1fr}.workbench{grid-template-columns:1fr}.loadout-rail{position:static;grid-template-columns:repeat(2,minmax(0,1fr))}.rail-heading,.rail-divider,.rail-simulate{grid-column:1/-1}.layout.sim-layout .right-column{grid-template-columns:1fr}.include-grid{grid-template-columns:1fr 1fr}}
