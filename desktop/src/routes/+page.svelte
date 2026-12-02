@@ -1332,7 +1332,7 @@
               <div class="slot-content">
                 {#if slot.mod}
                   {@const equippedMod = mods.find(mod => mod.name === slot.mod)}
-                  {#if equippedMod}<ModCard mod={equippedMod} rank={slot.rank} variant="equipped" displayStats={isRivenMod(equippedMod.name) ? currentRivenDisplayStats : undefined} maxRankOverride={isRivenMod(equippedMod.name) ? 8 : undefined} drainOverride={isRivenMod(equippedMod.name) ? 10 + slot.rank : undefined} onRemove={() => removeMod(i)}/>{/if}
+                  {#if equippedMod}<ModCard mod={equippedMod} rank={slot.rank} variant="equipped" equipped displayStats={isRivenMod(equippedMod.name) ? currentRivenDisplayStats : undefined} maxRankOverride={isRivenMod(equippedMod.name) ? 8 : undefined} drainOverride={isRivenMod(equippedMod.name) ? 10 + slot.rank : undefined} onRemove={() => removeMod(i)}/>{/if}
                 {:else}
                   <div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty mod slot</b><small>Drop a mod here</small></div>
                 {/if}
@@ -1385,7 +1385,7 @@
             <div class="slot-content">
               {#if currentWeaponExilus.mod}
                 {@const weaponExilusMod = weaponExilusMods.find(mod => mod.name === currentWeaponExilus.mod)}
-                {#if weaponExilusMod}<ModCard mod={weaponExilusMod} rank={currentWeaponExilus.rank} variant="equipped" onRemove={() => updateWeaponExilusMod('')}/>{/if}
+                {#if weaponExilusMod}<ModCard mod={weaponExilusMod} rank={currentWeaponExilus.rank} variant="equipped" equipped onRemove={() => updateWeaponExilusMod('')}/>{/if}
               {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty mod slot</b><small>Drop an Exilus mod here</small></div>{/if}
               <div class="slot-options"><select use:themedSelect aria-label="Exilus slot polarity" value={currentWeaponExilus.polarity} disabled={!currentWeaponExilusAdapterInstalled} onchange={(e) => updateWeaponExilus({ polarity: e.currentTarget.value })}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if currentWeaponExilus.mod}<label class="rank-control">RANK <input type="number" min="0" max={weaponExilusMods.find(m => m.name === currentWeaponExilus.mod)?.maxRank ?? 0} value={currentWeaponExilus.rank} onchange={(e) => updateWeaponExilus({ rank: Math.max(0, Math.min(weaponExilusMods.find(m => m.name === currentWeaponExilus.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)) })}/></label>{/if}</div>
               {#if currentWeaponExilus.mod && !isWeaponExilusDamageSupported()}<p class="fineprint">This Exilus mod is saved and its effect is not supported by the damage model yet.</p>{/if}
@@ -1427,7 +1427,7 @@
         <span class="slot-index">A</span>
         {#if auraSlot.mod}
           {@const auraMod = auraMods.find(mod => mod.name === auraSlot.mod)}
-          {#if auraMod}<ModCard mod={auraMod} rank={auraSlot.rank} variant="equipped" onRemove={() => setAuraMod('')}/>{/if}
+          {#if auraMod}<ModCard mod={auraMod} rank={auraSlot.rank} variant="equipped" equipped onRemove={() => setAuraMod('')}/>{/if}
         {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty aura slot</b><small>Drop an Aura mod</small></div>{/if}
         <div class="slot-options"><select use:themedSelect aria-label="Aura polarity" bind:value={auraSlot.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if auraSlot.mod}<label class="rank-control">RANK <input aria-label="Aura mod rank" type="number" min="0" max={auraMods.find(m => m.name === auraSlot.mod)?.maxRank ?? 0} value={auraSlot.rank} onchange={(e) => { auraSlot = { ...auraSlot, rank: Math.max(0, Math.min(auraMods.find(m => m.name === auraSlot.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)) }; saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
       </div>
@@ -1439,7 +1439,7 @@
             <div class="slot-index">{String(i + 1).padStart(2, '0')}</div><div class="slot-content">
               {#if slot.mod}
                 {@const frameMod = normalFrameMods.find(mod => mod.name === slot.mod)}
-                {#if frameMod}<ModCard mod={frameMod} rank={slot.rank} variant="equipped" onRemove={() => setWarframeMod(i, '')}/>{/if}
+                {#if frameMod}<ModCard mod={frameMod} rank={slot.rank} variant="equipped" equipped onRemove={() => setWarframeMod(i, '')}/>{/if}
               {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty Warframe slot</b><small>Drop a mod here</small></div>{/if}
               <div class="slot-options"><select use:themedSelect aria-label={`Warframe polarity ${i + 1}`} bind:value={slot.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if slot.mod}<label class="rank-control">RANK <input aria-label={`Rank for ${slot.mod}`} type="number" min="0" max={normalFrameMods.find(m => m.name === slot.mod)?.maxRank ?? 0} value={slot.rank} onchange={(e) => { slot.rank = Math.max(0, Math.min(normalFrameMods.find(m => m.name === slot.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
             </div>
@@ -1451,7 +1451,7 @@
         <span class="slot-index">E</span>
         {#if warframeExilus.mod}
           {@const frameExilusMod = exilusMods.find(mod => mod.name === warframeExilus.mod)}
-          {#if frameExilusMod}<ModCard mod={frameExilusMod} rank={warframeExilus.rank} variant="equipped" onRemove={() => setExilusMod('')}/>{/if}
+          {#if frameExilusMod}<ModCard mod={frameExilusMod} rank={warframeExilus.rank} variant="equipped" equipped onRemove={() => setExilusMod('')}/>{/if}
         {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty Exilus slot</b><small>Drop an Exilus mod</small></div>{/if}
         <div class="slot-options"><select use:themedSelect aria-label="Exilus polarity" bind:value={warframeExilus.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if warframeExilus.mod}<label class="rank-control">RANK <input aria-label="Warframe Exilus rank" type="number" min="0" max={exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0} value={warframeExilus.rank} onchange={(e) => { warframeExilus.rank = Math.max(0, Math.min(exilusMods.find(m => m.name === warframeExilus.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
       </div>
