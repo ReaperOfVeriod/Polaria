@@ -1063,6 +1063,7 @@
       AP_POWER: '/mod-assets/polarities/zenurik.png',
       AP_UNIVERSAL: '/mod-assets/polarities/universal.png'
     } as Record<string, string>)[value];
+    const hasPolarityIcons = Array.from(select.options).some(option => Boolean(polarityIcon(option.value)));
     const addPolarityIcon = (target: HTMLElement, value: string) => {
       const src = polarityIcon(value);
       if (!src) return;
@@ -1075,10 +1076,12 @@
     };
     const copyDimensions = () => {
       const style = getComputedStyle(select);
-      wrapper.style.width = rowFlex ? (growsInRow ? '0px' : `${originalWidth}px`) : '100%';
+      const wrapperWidth = hasPolarityIcons ? Math.max(originalWidth, 88) : originalWidth;
+      wrapper.style.width = rowFlex ? (growsInRow ? '0px' : `${wrapperWidth}px`) : '100%';
       wrapper.style.height = `${originalHeight || Number.parseFloat(style.height) || 30}px`;
       wrapper.style.flex = style.flex;
-      wrapper.style.minWidth = style.minWidth;
+      wrapper.style.minWidth = hasPolarityIcons ? '88px' : style.minWidth;
+      if (hasPolarityIcons) wrapper.style.flexShrink = '0';
       wrapper.style.maxWidth = style.maxWidth;
       trigger.style.height = '100%';
       trigger.style.width = '100%';
