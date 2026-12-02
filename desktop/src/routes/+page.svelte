@@ -1383,7 +1383,7 @@
               {#if currentWeaponExilus.mod}
                 {@const weaponExilusMod = weaponExilusMods.find(mod => mod.name === currentWeaponExilus.mod)}
                 {#if weaponExilusMod}<ModCard mod={weaponExilusMod} rank={currentWeaponExilus.rank} variant="equipped" equipped onRemove={() => updateWeaponExilusMod('')}/>{/if}
-              {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty mod slot</b><small>Drop an Exilus mod here</small></div>{/if}
+              {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty Exilus slot</b><small>Drop an Exilus mod here</small></div>{/if}
               <div class="slot-options"><select use:themedSelect aria-label="Exilus slot polarity" value={currentWeaponExilus.polarity} disabled={!currentWeaponExilusAdapterInstalled} onchange={(e) => updateWeaponExilus({ polarity: e.currentTarget.value })}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if currentWeaponExilus.mod}<label class="rank-control">RANK <input type="number" min="0" max={weaponExilusMods.find(m => m.name === currentWeaponExilus.mod)?.maxRank ?? 0} value={currentWeaponExilus.rank} onchange={(e) => updateWeaponExilus({ rank: Math.max(0, Math.min(weaponExilusMods.find(m => m.name === currentWeaponExilus.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)) })}/></label>{/if}</div>
               {#if currentWeaponExilus.mod && !isWeaponExilusDamageSupported()}<p class="fineprint">This Exilus mod is saved and its effect is not supported by the damage model yet.</p>{/if}
             </div>
