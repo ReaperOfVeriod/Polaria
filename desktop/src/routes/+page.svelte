@@ -1914,6 +1914,9 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas){flex:none;margin:0;padding:0 12px;max-width:none}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .workbench{height:calc(var(--canvas-height) - 64px);min-height:calc(var(--canvas-height) - 64px)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .layout.sim-layout .right-column{grid-template-columns:minmax(0,1.65fr) minmax(330px,.9fr);gap:14px}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .layout.sim-layout{height:100%;min-height:0;align-items:stretch}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .layout.sim-layout .right-column{height:100%;min-height:0;align-items:stretch}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .layout.sim-layout .panel{min-height:0;overflow-y:auto;overscroll-behavior:contain}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .loadout-rail{height:100%}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .mod-library{max-height:none}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .mod-library-grid{grid-auto-columns:190px;grid-template-rows:repeat(2,132px);height:290px;max-height:290px;gap:13px 12px;padding:13px 3px 0;margin-top:-10px}
