@@ -1539,7 +1539,7 @@
           </div>
         </aside>
         <div class="frame-main-mods">
-          <div class="subsection-heading"><b>WARFRAME MODS</b><small>Eight standard slots</small></div>
+          <div class="subsection-heading"><b>WARFRAME MODS</b></div>
           <div class="slots weapon-slots-grid frame-slots-grid">
             {#each warframeSlots as slot, i}
               <div class="slot-row" role="group" aria-label={`Warframe mod slot ${i + 1}; drop a mod here`} ondragover={allowModDrop} ondrop={(event) => dropFrameMod(event, i)}>
