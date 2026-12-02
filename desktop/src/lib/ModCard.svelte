@@ -44,12 +44,8 @@
   } as Record<string, string>)[mod.rarity.toUpperCase()] ?? 'Gold');
   const specialFamily = $derived(mod.name.startsWith('Galvanized ') ? 'Galvanized' : mod.name.startsWith('Amalgam ') ? 'Amalgam' : '');
   const assetFamily = $derived(specialFamily || (isRivenMod ? 'Riven' : rarityTier));
-  const familyBackground = $derived(`${assetFamily}Background.png`);
   const familyTop = $derived(`${assetFamily}FrameTop.png`);
   const familyBottom = $derived(`${assetFamily === 'Riven' ? 'Silver' : assetFamily}FrameBottom.png`);
-  const familySide = $derived(`${assetFamily}SideLight.png`);
-  const cornerTier = $derived(assetFamily === 'Amalgam' ? 'Amalgam' : assetFamily === 'Riven' || assetFamily === 'Galvanized' ? 'Silver' : assetFamily);
-  const familyCorners = $derived(specialFamily === 'Galvanized' ? 'GalvanizedBottomLight.png' : `${cornerTier}CornerLights.png`);
   const familyBacker = $derived(`${assetFamily === 'Amalgam' || assetFamily === 'Galvanized' ? 'Silver' : assetFamily}TopRightBacker.png`);
   const familyTab = $derived(`${assetFamily === 'Galvanized' || assetFamily === 'Amalgam' ? 'Silver' : assetFamily}LowerTab.png`);
   const polarityFile = $derived(({
@@ -154,46 +150,18 @@
     ondragend={finishDrag}
     onclick={(event) => activate(event)}
   >
-    {#if variant === 'library'}
-      <span class="shelf-art"><img src={mod.imageUrl} alt="" loading="lazy" onerror={(event) => (event.currentTarget as HTMLImageElement).hidden = true}/></span>
-      <img class="shelf-tab" src={`/mod-assets/${familyTab}`} alt=""/>
-      <span class="shelf-copy">
-        <span class="shelf-title">{mod.name}</span>
-        <span class="shelf-stat">{stats.join(' · ') || 'No listed stat'}</span>
-        <span class="shelf-rarity">{mod.rarity}</span>
-      </span>
-      <img class="shelf-backer" src={`/mod-assets/${familyBacker}`} alt=""/>
-      <span class="shelf-drain">{drainText}</span>
-      {#if polarityFile}<img class="shelf-polarity" src={`/mod-assets/polarities/${polarityFile}.png`} alt=""/>{/if}
-      {#if equipped}<span class="shelf-equipped">EQUIPPED</span>{/if}
-    {:else}
-      <img class="installed-background" src={`/mod-assets/${familyBackground}`} alt=""/>
-      <span class="installed-art"><img src={mod.imageUrl} alt="" loading="lazy" onerror={(event) => (event.currentTarget as HTMLImageElement).hidden = true}/></span>
-      <span class="installed-title">{mod.name}</span>
-      <span class="installed-stats">{stats.join(' · ')}</span>
-      <img class="installed-back" src={`/mod-assets/${familyBacker}`} alt=""/>
-      <span class="installed-drain">{drain}</span>
-      {#if polarityFile}<img class="installed-polarity" src={`/mod-assets/polarities/${polarityFile}.png`} alt=""/>{/if}
-      <img class="installed-side left" src={`/mod-assets/${familySide}`} alt=""/>
-      <img class="installed-side right" src={`/mod-assets/${familySide}`} alt=""/>
-      <img class="installed-top" src={`/mod-assets/${familyTop}`} alt=""/>
-      <img class="installed-bottom" src={`/mod-assets/${familyBottom}`} alt=""/>
-      <img class="installed-corner left" src={`/mod-assets/${familyCorners}`} alt=""/>
-      <img class="installed-corner right" src={`/mod-assets/${familyCorners}`} alt=""/>
-      {#if pips.length && rank >= mod.maxRank}<img class="installed-complete-line" src="/mod-assets/RankCompleteLine.png" alt=""/>{/if}
-      <img class="installed-tab" src={`/mod-assets/${familyTab}`} alt=""/>
-      <span class="installed-compat">{mod.compatibility}</span>
-      <span class="installed-pips">
-        {#each pips as pip}<img class:active={pip < rank} src={`/mod-assets/RankSlot${pip < rank ? 'Active' : 'Empty'}.png`} alt=""/>{/each}
-      </span>
-    {/if}
+    <span class="shelf-art"><img src={mod.imageUrl} alt="" loading="lazy" onerror={(event) => (event.currentTarget as HTMLImageElement).hidden = true}/></span>
+    <img class="shelf-tab" src={`/mod-assets/${familyTab}`} alt=""/>
+    <span class="shelf-copy"><span class="shelf-title">{mod.name}</span></span>
+    <img class="shelf-backer" src={`/mod-assets/${familyBacker}`} alt=""/>
+    <span class="shelf-drain">{drainText}</span>
+    {#if polarityFile}<img class="shelf-polarity" src={`/mod-assets/polarities/${polarityFile}.png`} alt=""/>{/if}
+    {#if variant === 'library' && equipped}<span class="shelf-equipped">EQUIPPED</span>{/if}
   </button>
 
-  {#if variant === 'library'}
-    <span class="shelf-pips">{#each pips as pip}<img class:active={pip < rank} src={`/mod-assets/RankSlot${pip < rank ? 'Active' : 'Empty'}.png`} alt=""/>{/each}</span>
-    <img class="shelf-frame-top" src={`/mod-assets/${familyTop}`} alt=""/>
-    <img class="shelf-frame-bottom" src={`/mod-assets/${familyBottom}`} alt=""/>
-  {/if}
+  <span class="shelf-pips">{#each pips as pip}<img class:active={pip < rank} src={`/mod-assets/RankSlot${pip < rank ? 'Active' : 'Empty'}.png`} alt=""/>{/each}</span>
+  <img class="shelf-frame-top" src={`/mod-assets/${familyTop}`} alt=""/>
+  <img class="shelf-frame-bottom" src={`/mod-assets/${familyBottom}`} alt=""/>
 
   {#if previewOpen}
     <div class="expanded-mod-preview" bind:this={previewElement} popover="manual" style={previewStyle} aria-hidden="true">
@@ -223,44 +191,18 @@
   /* Galvanized source frames have much wider transparent side margins than standard rarity frames. */
   .family-galvanized .shelf-frame-top{top:1%;left:50%;width:210%;transform:translateX(-50%)}.family-galvanized .shelf-frame-bottom{left:50%;bottom:-25%;width:210%;transform:translateX(-50%)}
   .shelf-equipped{position:absolute;z-index:7;right:5px;bottom:5px;padding:2px 4px;background:#091018e8;border:1px solid #73808b;color:#d4dde5;font-size:7px;letter-spacing:.3px}
-  .equipped{width:88px;height:164px;overflow:visible}.equipped .mod-card-face{background:#0b1017;border:1px solid color-mix(in srgb,var(--tier) 70%,#1d252c);box-shadow:0 2px 8px #0008}
-  .installed-background{position:absolute;z-index:0;inset:0;width:100%;height:100%;object-fit:fill}
-  .installed-art{position:absolute;inset:16% 4% 29%;display:block;overflow:hidden;background:#101820}.installed-art img{width:100%;height:100%;object-fit:cover;filter:brightness(.83) saturate(.8)}
-  .installed-title{position:absolute;z-index:2;top:61%;left:6%;right:6%;overflow:hidden;color:#f5f2ea;font-size:8px;line-height:1.05;font-weight:700;text-align:center;text-shadow:0 1px 3px #000;white-space:nowrap;text-overflow:ellipsis}
-  .installed-stats{position:absolute;z-index:2;top:66%;left:8%;right:8%;overflow:hidden;color:#fff;font-size:7px;line-height:1.05;text-align:center;text-shadow:0 1px 3px #000;white-space:nowrap;text-overflow:ellipsis}
-  .installed-back{position:absolute;z-index:4;top:13%;right:3%;width:35%;height:10%;object-fit:fill}.installed-drain{position:absolute;z-index:5;top:14%;right:15%;width:13%;color:#fff;font-size:8px;font-weight:800;text-align:center;text-shadow:0 1px 2px #000}.installed-polarity{position:absolute;z-index:5;top:14%;right:4%;width:10%;height:8%;object-fit:contain;filter:brightness(0) invert(1)}
-  .installed-side{position:absolute;z-index:3;top:21%;height:44%;width:6%;object-fit:fill;opacity:.85;pointer-events:none}.installed-side.left{left:0}.installed-side.right{right:0;transform:scaleX(-1)}
-  .installed-top{position:absolute;z-index:4;top:14%;left:0;width:100%;height:13%;object-fit:fill;pointer-events:none}.installed-bottom{position:absolute;z-index:4;bottom:15%;left:0;width:100%;height:25%;object-fit:fill;pointer-events:none}
-  .installed-corner{position:absolute;z-index:5;bottom:20%;width:26%;height:18%;object-fit:contain;pointer-events:none}.installed-corner.left{left:0;transform:scaleX(-1)}.installed-corner.right{right:0}.installed-complete-line{position:absolute;z-index:5;bottom:14%;left:0;width:100%;height:2%;object-fit:fill}
-  .installed-tab{position:absolute;z-index:5;bottom:13%;left:18%;width:64%;height:6%;object-fit:fill}.installed-compat{position:absolute;z-index:6;bottom:14%;left:20%;right:20%;overflow:hidden;color:#fff;font-size:6px;font-weight:800;text-align:center;text-shadow:0 1px 2px #000;white-space:nowrap}
-  .installed-pips{position:absolute;z-index:6;bottom:4%;left:20%;right:20%;display:flex;justify-content:center;gap:1px;height:4%}.installed-pips img{width:8%;height:100%;object-fit:contain}.installed-pips img.active{filter:drop-shadow(0 0 2px #41caff)}
+  .equipped{width:100%;height:auto;aspect-ratio:190 / 102;overflow:visible}
   .expanded-mod-preview{position:fixed;inset:auto;margin:0;z-index:9999;display:block;width:var(--popup-width);height:var(--popup-height);overflow:visible;padding:0;background:transparent;border:0;filter:drop-shadow(0 8px 12px #000b);pointer-events:none;opacity:0;transform:scale(var(--from-scale-x),var(--from-scale-y));transform-origin:center;transition:opacity .16s ease-out,transform .28s cubic-bezier(.18,.78,.26,1);will-change:transform,opacity}
   .expanded-mod-preview:popover-open{opacity:1;transform:scale(1)}
   @starting-style{.expanded-mod-preview:popover-open{opacity:0;transform:scale(var(--from-scale-x),var(--from-scale-y))}}
   /* The inventory and installed cards follow the game's wide mod-card shape. */
   .library{width:190px;height:102px;overflow:visible}
-  .library .mod-card-face{height:102px;border-radius:4px;background:#111720;box-shadow:0 2px 6px #0009}
-  .library .shelf-copy{top:auto;right:5%;bottom:14%;left:5%;display:block;text-align:center}
-  .library .shelf-copy{z-index:4}
-  .library .shelf-title{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;color:#fff;font-size:10px;line-height:1.05;white-space:normal}
-  .library .shelf-stat,.library .shelf-rarity{display:none}
-  .library .shelf-backer{top:3px;right:4px;width:33px;height:18px}
-  .library .shelf-drain{top:6px;right:25px;width:12px;font-size:8px}
-  .library .shelf-polarity{top:5px;right:6px;width:12px;height:12px}
-  .library .shelf-pips{right:18%;bottom:14px;left:18%;height:10px;gap:2px}
-  .equipped{width:100%;height:88px;overflow:visible}
-  .equipped .mod-card-face{height:88px;border-radius:4px;background:#111720}
-  .equipped .installed-background{opacity:.88}
-  .equipped .installed-art{inset:0;background:#111720}
-  .equipped .installed-art img{opacity:.58;filter:brightness(.72) saturate(.8)}
-  .equipped .installed-title{top:29%;left:7%;right:7%;font-size:12px;white-space:normal;line-height:1.08}
-  .equipped .installed-stats{top:53%;left:7%;right:7%;font-size:9px;white-space:normal;line-height:1.05}
-  .equipped .installed-back{top:4%;right:3%;width:21%;height:18%}
-  .equipped .installed-drain{top:6%;right:10%;width:8%;font-size:10px}
-  .equipped .installed-polarity{top:5%;right:3%;width:7%;height:16%}
-  .equipped .installed-side{display:none}
-  .equipped .installed-top{top:0;height:18%}
-  .equipped .installed-bottom{bottom:0;height:18%}
-  .equipped .installed-corner,.equipped .installed-tab,.equipped .installed-compat,.equipped .installed-pips{display:none}
+  .library .mod-card-face,.equipped .mod-card-face{height:auto;aspect-ratio:190 / 102;border-radius:4px;background:#111720;box-shadow:0 2px 6px #0009}
+  .library .shelf-copy,.equipped .shelf-copy{z-index:4;top:auto;right:5%;bottom:14%;left:5%;display:block;text-align:center}
+  .library .shelf-title,.equipped .shelf-title{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;color:#fff;font-size:10px;line-height:1.05;white-space:normal}
+  .library .shelf-backer,.equipped .shelf-backer{top:3%;right:2%;width:18%;height:auto}
+  .library .shelf-drain,.equipped .shelf-drain{top:6%;right:13%;width:7%;font-size:8px}
+  .library .shelf-polarity,.equipped .shelf-polarity{top:5%;right:3%;width:7%;height:auto}
+  .library .shelf-pips,.equipped .shelf-pips{right:18%;bottom:14%;left:18%;height:10px;gap:2px}
   @media(prefers-reduced-motion:reduce){.expanded-mod-preview{transition:none}}
 </style>
