@@ -4,7 +4,7 @@ The app loads the project's pinned snapshots into a local SQLite database at sta
 
 ## What is indexed
 
-The global search covers normalized weapons, mods, Warframes and abilities, companions, Wiki enemy records, Incarnon profiles and evolution perks, exported companion items, all rank-stat Arcane records (including Primary, Secondary, and Melee Arcanes), relics, Focus upgrades, regions, Railjack weapons, mod sets, avionics, and the raw Warframe export entries. Payloads are retained as JSON so the full source-backed fields can be inspected from a result. Weapon Arcane choices load their rank stats from this SQLite index. The December 1, 2026 snapshot builds 9,721 searchable records before the indexer reclassifies the rank-stat Arcane records that were previously counted as relics.
+The global search covers normalized weapons, mods, Warframes and abilities, companions, Wiki enemy records, Incarnon profiles and evolution perks, exported companion items, all rank-stat Arcane records (including Primary, Secondary, and Melee Arcanes), relics, Focus upgrades, regions, Railjack weapons, mod sets, avionics, and the raw Warframe export entries. Payloads are retained as JSON so the full source-backed fields can be inspected from a result. Weapon Arcane choices load their rank stats from this SQLite index. Slot compatibility is assigned by the app from the Arcane collection/type: Primary (15 records, including Bow-only and Shotgun-only entries), Secondary (17, including Cascadia and Conjunction entries), and Melee (12). The December 1, 2026 snapshot builds 9,721 searchable records before the indexer reclassifies the rank-stat Arcane records that were previously counted as relics.
 
 ## Where it lives
 

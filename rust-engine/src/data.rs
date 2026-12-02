@@ -2036,6 +2036,9 @@ fn weapon_attack_profile_from_catalog(
     Ok(json!({
         "name": weapon["name"],
         "isMelee": is_melee,
+        "weaponCategory": weapon["category"],
+        "weaponClass": weapon["weaponClass"],
+        "weaponUniqueName": weapon["uniqueName"],
         "adversary": adversary_variant_info(&string_field(weapon, "name")),
         "incarnon": incarnon_profile.map(|profile| json!({
             "adapterName": profile["adapterName"],

@@ -217,12 +217,51 @@ fn weapon_arcane_records_and_rank_stats_are_loaded_from_sqlite() {
                 .contains(expected_effect)
         );
     }
+    let expected_counts = [("primary", 15), ("secondary", 17), ("melee", 12)];
+    for (slot, count) in expected_counts {
+        let options = database::weapon_arcane_options(path, slot).unwrap();
+        assert_eq!(options.len(), count, "unexpected {slot} Arcane inventory");
+    }
+    let primary = database::weapon_arcane_options(path, "primary").unwrap();
+    let bow_arcane = primary
+        .iter()
+        .find(|arcane| arcane["name"] == "Longbow Sharpshot")
+        .expect("Bow-only Primary Arcane is indexed");
+    assert_eq!(bow_arcane["weaponCompatibility"], "bow");
+    let shotgun_arcane = primary
+        .iter()
+        .find(|arcane| arcane["name"] == "Shotgun Vendetta")
+        .expect("Shotgun-only Primary Arcane is indexed");
+    assert_eq!(shotgun_arcane["weaponCompatibility"], "shotgun");
+    let secondary = database::weapon_arcane_options(path, "secondary").unwrap();
+    assert!(
+        secondary
+            .iter()
+            .any(|arcane| arcane["name"] == "Cascadia Flare")
+    );
+    assert!(
+        secondary
+            .iter()
+            .any(|arcane| arcane["name"] == "Conjunction Voltage")
+    );
     let indexed = database::search(path, "Primary Merciless", Some("arcane"), 10).unwrap();
     assert!(
         indexed
             .iter()
             .any(|entry| entry.name == "Primary Merciless")
     );
+}
+
+#[test]
+fn weapon_profiles_include_category_metadata_for_subtype_arcane_compatibility() {
+    let path = indexed_db();
+    let paris = data::weapon_attack_profile_db(path, "Paris Prime").unwrap();
+    assert_eq!(paris["weaponClass"], "Bow");
+    assert!(paris["weaponUniqueName"].as_str().unwrap().contains("Bows"));
+    let cedo = data::weapon_attack_profile_db(path, "Cedo").unwrap();
+    assert_eq!(cedo["weaponClass"], "Shotgun");
+    let plasmor = data::weapon_attack_profile_db(path, "Tenet Arca Plasmor").unwrap();
+    assert_eq!(plasmor["weaponClass"], "Shotgun");
 }
 
 #[test]

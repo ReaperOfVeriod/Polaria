@@ -651,25 +651,22 @@ pub fn catalog(db_path: &Path) -> Result<Value, String> {
     }))
 }
 
-/// Return rank-specific weapon Arcane data from the indexed Public Export.
-/// The UI may present only mechanics it currently models, but the values and
-/// rank tables come from the SQLite record rather than a duplicated table.
+/// Return rank-specific data for every Arcane compatible with this weapon slot.
+/// Compatibility and calculation coverage are separate: unsupported effects
+/// remain visible to the loadout UI and are explicitly marked there.
 pub fn weapon_arcane_options(db_path: &Path, slot: &str) -> Result<Vec<Value>, String> {
-    let prefix = match slot {
-        "primary" => "Primary ",
-        "secondary" => "Secondary ",
-        "melee" => "Melee ",
-        _ => return Err(format!("unknown weapon slot {slot:?}")),
-    };
+    if !matches!(slot, "primary" | "secondary" | "melee") {
+        return Err(format!("unknown weapon slot {slot:?}"));
+    }
     let conn = open(db_path)?;
     records_for(&conn, "arcane")?
         .into_iter()
-        .filter(|record| {
-            record["name"]
-                .as_str()
-                .is_some_and(|name| name.starts_with(prefix))
+        .filter_map(|record| {
+            let name = record["name"].as_str()?;
+            let compatibility = weapon_arcane_compatibility(name)?;
+            (compatibility.0 == slot).then_some((record, compatibility.1))
         })
-        .map(|mut record| {
+        .map(|(mut record, compatibility)| {
             let ranks = record["levelStats"]
                 .as_array()
                 .into_iter()
@@ -685,10 +682,33 @@ pub fn weapon_arcane_options(db_path: &Path, slot: &str) -> Result<Vec<Value>, S
                 })
                 .collect::<Vec<_>>();
             record["weaponSlot"] = json!(slot);
+            record["weaponCompatibility"] = json!(compatibility);
             record["rankStats"] = json!(ranks);
             Ok(record)
         })
         .collect()
+}
+
+/// Slot compatibility is maintained separately from display names because
+/// several weapon Arcanes are named by their collection (Cascadia) or weapon
+/// subtype (Longbow, Shotgun), rather than by Primary/Secondary/Melee.
+fn weapon_arcane_compatibility(name: &str) -> Option<(&'static str, &'static str)> {
+    if name.starts_with("Primary ") {
+        Some(("primary", "all"))
+    } else if name.starts_with("Secondary ")
+        || name.starts_with("Cascadia ")
+        || name == "Conjunction Voltage"
+    {
+        Some(("secondary", "all"))
+    } else if name.starts_with("Melee ") {
+        Some(("melee", "all"))
+    } else if name == "Longbow Sharpshot" {
+        Some(("primary", "bow"))
+    } else if name == "Shotgun Vendetta" {
+        Some(("primary", "shotgun"))
+    } else {
+        None
+    }
 }
 
 pub fn enemy_catalog(db_path: &Path) -> Result<Value, String> {

@@ -6,6 +6,7 @@ Run the calculator regression suite from the repository root:
 cargo test --manifest-path rust-engine/Cargo.toml
 cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib
 cd desktop && npm run check
+cd desktop && npm run test:arcanes
 ```
 
 The Rust weapon scenarios build cases through the SQLite-backed catalog, using the checked-in normalized data and source snapshots. This catches accidental differences between direct JSON access and the database path used by the app. Simulation assertions use fixed seeds; the same source snapshot and engine should produce the same result each time.
@@ -18,7 +19,7 @@ The Rust weapon scenarios build cases through the SQLite-backed catalog, using t
 | Elemental status combinations | Braton with each pair of Heat, Cold, Electricity, and Toxin mods | All six pairs produce Blast, Radiation, Gas, Magnetic, Viral, or Corrosive; the source primary types are consumed. |
 | Elemental slot hierarchy | Amprex with Stormbringer, Cryo Rounds, and Hellfire in that order | Innate Electricity moves to the position of its matching mod, then combines with Cold as Magnetic; Heat stays separate. |
 | Combined-element status selection | Braton with Cryo Rounds + Infected Clip and forced 100% status chance | Proc log contains no separate Cold or Toxin procs once those damage types combine into Viral. |
-| Weapon Arcane SQLite records | Primary Merciless, Secondary Deadhead, Melee Exposure | Slot-filtered data lookup returns indexed rank rows for all three weapon categories; search categorizes them as Arcanes. |
+| Weapon Arcane SQLite records and compatibility | Primary Merciless, Secondary Deadhead, Melee Exposure, Cascadia Flare, Conjunction Voltage, Longbow Sharpshot, Shotgun Vendetta | The slot lookup returns all 15 Primary, 17 Secondary, and 12 Melee Arcanes with rank rows and bow/shotgun subtype metadata. Weapon profiles expose Bow/Shotgun class metadata for UI filtering. |
 | Tenet, separate valence element | Tenet Flux Rifle + Toxin | Valence damage is 60% of attack base and remains a separate damage type. |
 | Tenet beam, innate element combination | Tenet Glaxion + Toxin | Innate Cold and Toxin become 54.4 Viral; beam identity and 0.5 ammo cost are retained; status rolls are Viral and create no Toxin DoT. |
 | Beam multishot | Tenet Glaxion + Split Chamber | The beam profile stays continuous and the installed mod changes the configured copy count. |
@@ -31,7 +32,7 @@ The Rust weapon scenarios build cases through the SQLite-backed catalog, using t
 
 These are regression checks for local implementation behavior and pinned data. They are **not** claims of full game parity. The values come from the snapshot identified in `rust-engine/data/normalized/manifest.json` and `rust-engine/data/weapon-wiki/manifest.json`; update those snapshots deliberately, then review any expected-value changes against sources or controlled game observations.
 
-Weapon Arcane controls currently model configured active stacks for Primary/Secondary Merciless, Deadhead, and Dexterity, plus Melee Exposure and heavy-attack Melee Animosity. The configured stack count is held constant over a simulation; kill triggers, stack timers/decay, and Arcane effects outside these direct damage stats are not yet simulated. Add regression scenarios for each new Arcane effect before expanding this set.
+Weapon Arcane damage snapshots currently cover Primary/Secondary Merciless, Deadhead, and Dexterity; Primary Frostbite, Blight, and Crux; Cascadia Flare, Accuracy, and Overcharge; Secondary Shiver; and Melee Exposure, Animosity, Retaliation, Careen, and Assimilation. `npm run test:arcanes` checks the rank-text-to-effect parsing for these newer stat families and ensures unknown effects are not guessed. Values and rank tables come from SQLite. Active stacks or conditions are held constant over a simulation; kill/status/ability triggers, stack timers/decay, and additional utility lines are not fully simulated. The complete inventory and remaining model gaps are tracked in [WEAPON_ARCANES.md](WEAPON_ARCANES.md). Add damage regression scenarios with each Arcane mechanic, rather than relying on the inventory test alone.
 
 ## Adding a regression scenario
 

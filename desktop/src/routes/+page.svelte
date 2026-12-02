@@ -1,12 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
+  import { weaponArcaneEffects, weaponArcaneFitsWeapon, type WeaponArcaneDefinition, type WeaponArcaneEffect } from '$lib/weapon-arcanes';
 
   type ModChoice = { name: string; polarity: string; baseDrain: number; maxRank: number; kind: string; isUtility: boolean; rankStats: string[][]; compatibility: string };
   type Slot = { mod: string; rank: number; polarity: string };
-  type WeaponArcaneConfig = { adapterInstalled: boolean; name: string; rank: number; stacks: number };
-  type WeaponArcaneDefinition = { weaponSlot: WeaponSlot; name: string; rankStats: string[][] };
-  type WeaponArcaneEffect = { kind: string; perStack: number; maxStacks: number; element?: string; heavyAttackOnly?: boolean; reloadSpeedPct?: number; headshotDamagePct?: number };
+  type WeaponArcaneConfig = { adapterInstalled: boolean; name: string; rank: number; stacks: number; conditionActive?: boolean };
   type WeaponSlot = 'primary' | 'secondary' | 'melee';
   type SavedLoadout = { name: string; updatedAt: string };
   type LoadoutBuff = { source: string; kind: string; value: number; element: string; active: boolean };
@@ -23,7 +22,7 @@
   type InitialData = { weapons: string[]; primaryWeapons: string[]; secondaryWeapons: string[]; meleeWeapons: string[]; enemies: string[]; warframes: string[]; warframeAbilities: Record<string, WarframeAbility[]>; companions: string[]; indexedRecords: number };
   type CatalogHit = { id: string; category: string; name: string; summary: string; source: string; payload: Record<string, any>; score: number };
   type AttackMode = { id: string; label: string; baseDamage: number; radius: number; windUp: number; isSlam: boolean; isHeavyAttack: boolean; isIncarnon?: boolean; isContinuousBeam?: boolean; forcedProcs?: string[]; shotType?: string; isArea?: boolean };
-  type WeaponProfile = { name: string; isMelee: boolean; attackModes: AttackMode[]; baseDamageTotal?: number; baseDamageByType?: Record<string, number>; adversary?: AdversaryWeaponProfile | null; incarnon?: { adapterName: string; requiresAdapter: boolean; naturalIncarnon: boolean; evolutions: Record<string, string[]>; evolutionOptions: Record<string, EvolutionOption[]>; notes: string[]; sourceUrls: string[]; hasFormModes?: boolean } | null; slamCapacitor?: { maxCharges: number; damageBonusPerCharge: number; rangeBonusPerCharge: number; forcedStatus: string } | null; range?: number; followThrough?: number; comboDuration?: number };
+  type WeaponProfile = { name: string; isMelee: boolean; weaponCategory?: string; weaponClass?: string; weaponUniqueName?: string; attackModes: AttackMode[]; baseDamageTotal?: number; baseDamageByType?: Record<string, number>; adversary?: AdversaryWeaponProfile | null; incarnon?: { adapterName: string; requiresAdapter: boolean; naturalIncarnon: boolean; evolutions: Record<string, string[]>; evolutionOptions: Record<string, EvolutionOption[]>; notes: string[]; sourceUrls: string[]; hasFormModes?: boolean } | null; slamCapacitor?: { maxCharges: number; damageBonusPerCharge: number; rangeBonusPerCharge: number; forcedStatus: string } | null; range?: number; followThrough?: number; comboDuration?: number };
   type Result = { case: any; simulation: any; critComparison?: { nonCrit: number; critical: number } };
   const polarities = [
     { key: '', label: 'No polarity' }, { key: 'AP_ATTACK', label: 'Madurai (V)' },
@@ -51,7 +50,7 @@
   let weaponExilusAdapters = $state<Record<string, boolean>>({});
   let weaponArcaneConfigs = $state<Record<string, WeaponArcaneConfig>>({});
   let weaponArcaneDefinitions = $state<WeaponArcaneDefinition[]>([]);
-  const defaultWeaponArcane: WeaponArcaneConfig = { adapterInstalled: false, name: 'none', rank: 5, stacks: 0 };
+  const defaultWeaponArcane: WeaponArcaneConfig = { adapterInstalled: false, name: 'none', rank: 5, stacks: 0, conditionActive: false };
   const currentWeaponExilus = $derived(weaponExilusBuilds[weapon] ?? { mod: '', rank: 0, polarity: '' });
   const currentWeaponArcane = $derived(weaponArcaneConfigs[weapon] ?? defaultWeaponArcane);
   let warframe = $state('Nova Prime');
@@ -147,7 +146,7 @@
     { value: 'arcaneAvenger', label: 'Arcane Avenger · +45% critical chance' },
     { value: 'other', label: 'Other arcane · tracked only' },
   ];
-  const compatibleWeaponArcanes = $derived(weaponArcaneDefinitions.filter(arcane => arcane.weaponSlot === selectedWeaponSlot && isSupportedWeaponArcane(arcane)));
+  const compatibleWeaponArcanes = $derived(weaponArcaneDefinitions.filter(arcane => arcane.weaponSlot === selectedWeaponSlot && weaponArcaneFitsWeapon(arcane, weaponProfile?.weaponClass, weaponProfile?.weaponUniqueName)));
   const currentWeaponArcaneDefinition = $derived(weaponArcaneDefinitions.find(arcane => arcane.name === currentWeaponArcane.name));
   const buffKinds = [
     { value: 'damagePct', label: 'Weapon damage · additive %' },
@@ -220,14 +219,21 @@
       const arcane = currentWeaponArcaneDefinition;
       const maxRank = Math.max(0, arcane.rankStats.length - 1);
       const rank = Math.max(0, Math.min(maxRank, Number(currentWeaponArcane.rank) || 0));
-      const effect = weaponArcaneEffect(arcane, rank);
-      const stacks = Math.max(0, Math.min(effect?.maxStacks ?? 0, Number(currentWeaponArcane.stacks) || 0));
-      if (effect && (!effect.heavyAttackOnly || selectedAttack?.isHeavyAttack)) {
-        const value = effect.perStack * stacks;
-        if (value > 0) bonuses.push({ source: `${arcane.name} · ${stacks} active stacks`, kind: effect.kind, value, element: effect.element });
+      const effects = weaponArcaneEffects(arcane, rank);
+      for (const effect of effects) {
+        const stacks = effect.requiresActive
+          ? (currentWeaponArcane.conditionActive ? 1 : 0)
+          : Math.max(0, Math.min(effect.maxStacks, Number(currentWeaponArcane.stacks) || 0));
+        const conditionMatches = (!effect.heavyAttackOnly || selectedAttack?.isHeavyAttack)
+          && (!effect.headshotOnly || hitZone === 'head');
+        if (conditionMatches && stacks > 0) {
+          const value = effect.perStack * stacks;
+          if (value > 0) bonuses.push({ source: `${arcane.name} · ${stacks} active ${effect.requiresActive ? 'condition' : 'stacks'}`, kind: effect.kind, value, element: effect.element });
+        }
       }
-      if (effect?.reloadSpeedPct && rank === maxRank) bonuses.push({ source: `${arcane.name} (passive)`, kind: 'reloadSpeedPct', value: effect.reloadSpeedPct });
-      if (effect?.headshotDamagePct && rank === maxRank && hitZone === 'head') bonuses.push({ source: `${arcane.name} (headshot bonus)`, kind: 'headshotDamagePct', value: effect.headshotDamagePct });
+      const passiveEffect = effects[0];
+      if (passiveEffect?.reloadSpeedPct && rank === maxRank) bonuses.push({ source: `${arcane.name} (passive)`, kind: 'reloadSpeedPct', value: passiveEffect.reloadSpeedPct });
+      if (passiveEffect?.headshotDamagePct && rank === maxRank && hitZone === 'head') bonuses.push({ source: `${arcane.name} (headshot bonus)`, kind: 'headshotDamagePct', value: passiveEffect.headshotDamagePct });
     }
     if (includeCompanionEffects && tenaciousBondActive) bonuses.push({ source: 'Tenacious Bond (active)', kind: 'critDamageFlat', value: 1.2 });
     if (includeAbilities) for (const effect of activeAbilities) {
@@ -620,34 +626,28 @@
     result = null;
   }
   function weaponArcaneStackLimit(arcane: typeof weaponArcaneDefinitions[number], rankValue: number) {
-    return weaponArcaneEffect(arcane, rankValue)?.maxStacks ?? 0;
+    return weaponArcaneEffects(arcane, rankValue)[0]?.maxStacks ?? 0;
   }
   function isSupportedWeaponArcane(arcane: WeaponArcaneDefinition) {
-    return /(Merciless|Deadhead|Dexterity|Exposure|Animosity)$/.test(arcane.name);
+    return weaponArcaneEffects(arcane, arcane.rankStats.length - 1).length > 0;
   }
-  function weaponArcaneEffect(arcane: WeaponArcaneDefinition, rankValue: number): WeaponArcaneEffect | null {
-    const rank = Math.max(0, Math.min(arcane.rankStats.length - 1, Math.trunc(Number(rankValue) || 0)));
-    const text = (arcane.rankStats[rank] ?? []).join(' ').replace(/<[^>]*>/g, ' ');
-    const kind = arcane.name.endsWith('Exposure') ? 'elementalPct' : arcane.name.endsWith('Animosity') ? 'critChanceFlat' : 'damagePct';
-    const statPattern = kind === 'elementalPct'
-      ? /([\d.]+)%\s*Corrosive Damage/i
-      : kind === 'critChanceFlat'
-        ? /([\d.]+)%\s*Critical Chance/i
-        : /([\d.]+)%\s*Damage/i;
-    const perStack = Number(text.match(statPattern)?.[1] ?? 0);
-    if (!perStack) return null;
-    const stackCount = text.match(/Stacks up to\s+(\d+)x/i);
-    const percentageCap = text.match(/up to\s+([\d.]+)%/i);
-    const maxStacks = stackCount ? Number(stackCount[1]) : percentageCap ? Math.floor(Number(percentageCap[1]) / perStack) : 0;
-    return {
-      kind,
-      perStack,
-      maxStacks,
-      ...(kind === 'elementalPct' ? { element: 'Corrosive' } : {}),
-      ...(arcane.name.endsWith('Animosity') ? { heavyAttackOnly: true } : {}),
-      ...(arcane.name.endsWith('Merciless') ? { reloadSpeedPct: Number(text.match(/([\d.]+)%\s*Reload Speed/i)?.[1] ?? 0) } : {}),
-      ...(arcane.name.endsWith('Deadhead') ? { headshotDamagePct: Number(text.match(/([\d.]+)%\s*(?:to\s+)?Headshot Multiplier/i)?.[1] ?? 0) } : {}),
-    };
+  function weaponArcaneModeled(arcane: WeaponArcaneDefinition) {
+    return isSupportedWeaponArcane(arcane);
+  }
+  function weaponArcaneRequiresCondition(arcane: WeaponArcaneDefinition, rankValue: number) {
+    return weaponArcaneEffects(arcane, rankValue)[0]?.requiresActive ?? false;
+  }
+  function weaponArcaneConditionLabel(name: string) {
+    if (name === 'Cascadia Overcharge') return 'Player Overshields are active';
+    if (name === 'Cascadia Accuracy') return 'Cascadia Accuracy buff is active';
+    if (name === 'Melee Careen') return 'Target is Frozen';
+    if (name === 'Melee Assimilation') return 'Melee Assimilation buff is active';
+    return 'Arcane condition is active';
+  }
+  function weaponArcaneStackLabel(name: string) {
+    if (name === 'Secondary Shiver') return 'TARGET COLD STACKS';
+    if (name === 'Melee Retaliation') return 'ACTIVE 200-SHIELD STEPS';
+    return 'ACTIVE STACKS';
   }
   async function loadMods(forWeapon: string) {
     const [weaponMods, profile] = await Promise.all([
@@ -983,10 +983,15 @@
           <section class="weapon-addon">
             <div class="subsection-heading"><b>WEAPON ARCANE</b><small>One slot</small></div>
             <label class="steel-toggle"><input type="checkbox" checked={currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ adapterInstalled: e.currentTarget.checked })}/><span class="switch"></span><span><b>Arcane Adapter installed</b><small>Unlock this weapon’s Arcane slot</small></span><span class="tag">ARCANE</span></label>
-            <label class="field compact"><span>ARCANE</span><select value={currentWeaponArcane.name} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ name: e.currentTarget.value, stacks: 0 })}><option value="none">Empty Arcane slot</option>{#each compatibleWeaponArcanes as arcane}<option value={arcane.name}>{arcane.name}</option>{/each}</select></label>
+            <label class="field compact"><span>ARCANE</span><select value={currentWeaponArcane.name} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ name: e.currentTarget.value, stacks: 0 })}><option value="none">Empty Arcane slot</option>{#each compatibleWeaponArcanes as arcane}<option value={arcane.name}>{arcane.name}{weaponArcaneModeled(arcane) ? '' : ' · not modeled'}</option>{/each}</select></label>
             {#if currentWeaponArcane.name !== 'none'}
-              <div class="weapon-arcane-fields"><label class="field compact"><span>RANK</span><input type="number" min="0" max={Math.max(0, (currentWeaponArcaneDefinition?.rankStats.length ?? 1) - 1)} value={currentWeaponArcane.rank} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ rank: Math.min(Math.max(0, (currentWeaponArcaneDefinition?.rankStats.length ?? 1) - 1), Math.max(0, Number(e.currentTarget.value) || 0)) })}/></label><label class="field compact"><span>ACTIVE STACKS · 0–{currentWeaponArcaneDefinition ? weaponArcaneStackLimit(currentWeaponArcaneDefinition, currentWeaponArcane.rank) : 0}</span><input type="number" min="0" max={currentWeaponArcaneDefinition ? weaponArcaneStackLimit(currentWeaponArcaneDefinition, currentWeaponArcane.rank) : 0} value={currentWeaponArcane.stacks} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ stacks: Number(e.currentTarget.value) || 0 })}/></label></div>
-              {#if currentWeaponArcane.name.endsWith('Animosity')}<p class="fineprint">The configured critical chance applies only to heavy attacks. Stack count is a scenario snapshot.</p>{:else}<p class="fineprint">Configured stacks are treated as already active for the whole simulation. Kill triggers, timers, and stack decay are not simulated yet.</p>{/if}
+              <label class="field compact"><span>RANK</span><input type="number" min="0" max={Math.max(0, (currentWeaponArcaneDefinition?.rankStats.length ?? 1) - 1)} value={currentWeaponArcane.rank} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ rank: Math.min(Math.max(0, (currentWeaponArcaneDefinition?.rankStats.length ?? 1) - 1), Math.max(0, Number(e.currentTarget.value) || 0)) })}/></label>
+              {#if currentWeaponArcaneDefinition && weaponArcaneModeled(currentWeaponArcaneDefinition)}
+                {#if weaponArcaneRequiresCondition(currentWeaponArcaneDefinition, currentWeaponArcane.rank)}<label class="steel-toggle arcane-condition-toggle"><input type="checkbox" checked={Boolean(currentWeaponArcane.conditionActive)} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ conditionActive: e.currentTarget.checked })}/><span class="switch"></span><span><b>{weaponArcaneConditionLabel(currentWeaponArcane.name)}</b><small>Scenario snapshot; activation and expiration are not simulated.</small></span></label>{:else}<label class="field compact"><span>{weaponArcaneStackLabel(currentWeaponArcane.name)} · 0–{weaponArcaneStackLimit(currentWeaponArcaneDefinition, currentWeaponArcane.rank)}</span><input type="number" min="0" max={weaponArcaneStackLimit(currentWeaponArcaneDefinition, currentWeaponArcane.rank)} value={currentWeaponArcane.stacks} disabled={!currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ stacks: Number(e.currentTarget.value) || 0 })}/></label>{/if}
+                {#if currentWeaponArcane.name.endsWith('Animosity')}<p class="fineprint">Configured stacks are spent on the next Heavy Attack in-game; the calculator treats them as active for the selected attack.</p>{:else if weaponArcaneRequiresCondition(currentWeaponArcaneDefinition, currentWeaponArcane.rank)}<p class="fineprint">This condition is applied only to the selected calculation. Its game trigger, duration, and expiration are not simulated.</p>{:else}<p class="fineprint">Configured stacks are held for the whole simulation. Their game triggers, timers, and decay are not simulated yet.</p>{/if}
+              {:else if currentWeaponArcaneDefinition}
+                <p class="fineprint arcane-model-gap">{currentWeaponArcaneDefinition.rankStats[Math.min(currentWeaponArcane.rank, currentWeaponArcaneDefinition.rankStats.length - 1)]?.join(' ')} This Arcane is saved in the loadout, but its effect is not yet applied to damage results.</p>
+              {/if}
             {/if}
           </section>
           <section class="weapon-addon">
@@ -1293,7 +1298,7 @@
   @media(max-width:700px){.timeline-rows{grid-template-columns:1fr}}
   .loadout-save{height:40px;padding:0 16px;border:1px solid var(--app-line);border-radius:var(--app-radius);background:var(--app-accent);color:var(--ed-bg);font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}.loadout-save span{margin-left:18px;font-size:14px}.loadouts-page{display:grid;align-content:start;gap:14px;width:100%;min-width:0}.loadouts-intro>p{max-width:620px;margin:-5px 0 18px;color:var(--app-muted);font-size:12px;line-height:1.55}.loadout-create-row{display:flex;align-items:end;gap:10px;max-width:780px}.loadout-create-row .field{flex:1;margin:0}.loadout-create-row input{height:40px}.loadout-message{margin-top:12px;color:var(--app-accent);font-size:10px}.saved-list-panel{min-height:260px}.saved-loadout-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:10px}.saved-loadout-card{display:flex;flex-direction:column;justify-content:space-between;gap:22px;min-height:125px;padding:14px;background:var(--app-control);border:1px solid var(--app-line-soft);border-radius:var(--app-radius)}.saved-loadout-card.saved-loadout-active{border-color:var(--app-focus)}.saved-loadout-card-title{display:flex;align-items:flex-start;gap:11px;min-width:0}.saved-loadout-mark{display:grid;place-items:center;flex:0 0 34px;height:34px;border:1px solid var(--app-line);color:var(--app-accent);font-size:17px}.saved-loadout-card h4{margin:0;color:var(--app-text);font-size:13px;font-weight:650;overflow-wrap:anywhere}.saved-loadout-card small{display:block;margin-top:6px;color:var(--app-muted);font-size:9px}.saved-loadout-actions{display:flex;gap:7px}.loadout-open,.loadout-remove{height:32px;padding:0 11px;border:1px solid var(--app-line);border-radius:var(--app-radius);font-size:9px;font-weight:750;cursor:pointer}.loadout-open{flex:1;background:var(--app-accent);color:var(--ed-bg)}.loadout-remove{background:transparent;color:var(--app-muted)}.loadouts-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:190px;padding:25px;border:1px dashed var(--app-line);text-align:center}.loadouts-empty>span{color:var(--app-accent);font-size:25px}.loadouts-empty>b{margin-top:10px;font-size:13px}.loadouts-empty>p{max-width:370px;color:var(--app-muted);font-size:11px;line-height:1.5}
   @media(max-width:700px){.loadout-create-row{align-items:stretch;flex-direction:column}.loadout-create-row .field{width:100%}.loadout-create-row .loadout-save{width:100%;text-align:left}}
-  .weapon-slot-layout{display:grid;grid-template-columns:minmax(0,4fr) minmax(210px,1.15fr);gap:10px;align-items:start}.weapon-slots-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;align-content:start}.weapon-slots-grid .slot-row{display:flex;flex-direction:column;gap:4px;min-width:0}.weapon-slots-grid .slot-index{width:auto;height:16px;justify-content:start;padding:0 6px}.weapon-slots-grid .slot-content{width:100%}.weapon-slots-grid .slot-content>select{min-height:42px;font-size:10px;white-space:normal}.weapon-slots-grid .slot-options{flex-wrap:wrap}.weapon-special-slots{display:grid;gap:10px;min-width:0}.weapon-addon{min-width:0;padding:9px;border:1px solid var(--app-line-soft);background:color-mix(in srgb,var(--app-accent) 3%,var(--ed-panel));border-radius:var(--app-radius)}.weapon-addon .subsection-heading{margin:2px 0 7px}.weapon-addon .steel-toggle{padding:7px;gap:6px}.weapon-addon .steel-toggle b{font-size:10px}.weapon-addon .steel-toggle small{font-size:9px}.weapon-addon .field.compact{margin:9px 0}.weapon-addon .field.compact>span{font-size:9px}.weapon-addon .field.compact input,.weapon-addon .field.compact select,.weapon-exilus-select{width:100%;padding:8px;background:var(--app-control);border:1px solid var(--app-line);border-radius:var(--app-radius);color:var(--app-text);font-size:10px}.weapon-arcane-fields{display:grid;grid-template-columns:75px minmax(0,1fr);gap:7px}.weapon-addon .slot-options{margin-top:5px}.weapon-addon .fineprint{font-size:9px;margin:6px 0 0}.weapon-addon :disabled{opacity:.55}
+  .weapon-slot-layout{display:grid;grid-template-columns:minmax(0,4fr) minmax(210px,1.15fr);gap:10px;align-items:start}.weapon-slots-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;align-content:start}.weapon-slots-grid .slot-row{display:flex;flex-direction:column;gap:4px;min-width:0}.weapon-slots-grid .slot-index{width:auto;height:16px;justify-content:start;padding:0 6px}.weapon-slots-grid .slot-content{width:100%}.weapon-slots-grid .slot-content>select{min-height:42px;font-size:10px;white-space:normal}.weapon-slots-grid .slot-options{flex-wrap:wrap}.weapon-special-slots{display:grid;gap:10px;min-width:0}.weapon-addon{min-width:0;padding:9px;border:1px solid var(--app-line-soft);background:color-mix(in srgb,var(--app-accent) 3%,var(--ed-panel));border-radius:var(--app-radius)}.weapon-addon .subsection-heading{margin:2px 0 7px}.weapon-addon .steel-toggle{padding:7px;gap:6px}.weapon-addon .steel-toggle b{font-size:10px}.weapon-addon .steel-toggle small{font-size:9px}.weapon-addon .field.compact{margin:9px 0}.weapon-addon .field.compact>span{font-size:9px}.weapon-addon .field.compact input,.weapon-addon .field.compact select,.weapon-exilus-select{width:100%;padding:8px;background:var(--app-control);border:1px solid var(--app-line);border-radius:var(--app-radius);color:var(--app-text);font-size:10px}.weapon-addon .slot-options{margin-top:5px}.weapon-addon .fineprint{font-size:9px;margin:6px 0 0}.weapon-addon .arcane-model-gap{padding:7px;border:1px solid #8a6431;background:#241d13;color:#e3c88a}.weapon-addon :disabled{opacity:.55}
   @media(max-width:900px){.weapon-slot-layout{grid-template-columns:1fr}.weapon-special-slots{grid-template-columns:1fr 1fr}}
   @media(max-width:600px){.weapon-slots-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.weapon-special-slots{grid-template-columns:1fr}}
 </style>
