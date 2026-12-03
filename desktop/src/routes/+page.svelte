@@ -10,6 +10,7 @@
   import RichGameText from '$lib/RichGameText.svelte';
   import { plainGameText } from '$lib/mod-stat-text';
   import { emeraldCorrosiveBonuses } from '$lib/loadout-bonuses';
+  import { VULPAPHYLA_ANTIGENS, VULPAPHYLA_DUPLICATE_RESISTANCE_PERCENT, VULPAPHYLA_MUTAGENS, VULPAPHYLA_RESISTANCE_PERCENT } from '$lib/vulpaphyla-genetics';
 
   type ModChoice = { name: string; imageUrl: string; rarity: string; polarity: string; baseDrain: number; maxRank: number; kind: string; isUtility: boolean; rankStats: string[][]; compatibility: string };
   type Slot = { mod: string; rank: number; polarity: string };
@@ -78,7 +79,8 @@
   let warframe = $state('Nova Prime');
   let companion = $state('');
   let companionView = $state<'companion' | 'weapon'>('companion');
-  type CompanionBuild = { slots: Slot[] };
+  type CompanionGenetics = { mutagens: string[]; antigens: string[] };
+  type CompanionBuild = { slots: Slot[]; genetics?: CompanionGenetics };
   type CompanionWeaponBuild = { slots: Slot[]; stance: string };
   let companionBuilds = $state<Record<string, CompanionBuild>>({});
   let companionWeaponBuilds = $state<Record<string, CompanionWeaponBuild>>({});
@@ -88,6 +90,8 @@
   let companionClawMods = $state<ModChoice[]>([]);
   let companionWeaponMods = $state<ModChoice[]>([]);
   let companionProfile = $state<Record<string, any> | null>(null);
+  let companionGenetics = $state<CompanionGenetics>({ mutagens: [], antigens: [] });
+  const companionIsVulpaphyla = $derived(Boolean(companionProfile && /vulpaphyla/i.test(companion)));
   const companionHasClaws = $derived(Boolean(companionProfile && (companionProfile.productCategory === 'KubrowPets' || /venari/i.test(companion))));
   const companionIsRobotic = $derived(Boolean(companionProfile && (companionProfile.productCategory === 'Sentinels' || /\bmoa\b/i.test(companion))));
   const companionHasWeapon = $derived(companionHasClaws || companionIsRobotic);
@@ -1131,14 +1135,20 @@
     result = null;
   }
   function saveCompanionBuild() {
-    if (companion) companionBuilds = { ...companionBuilds, [companion]: { slots: companionSlots.map(slot => ({ ...slot })) } };
+    if (companion) companionBuilds = { ...companionBuilds, [companion]: { slots: companionSlots.map(slot => ({ ...slot })), ...(companionIsVulpaphyla ? { genetics: { mutagens: [...companionGenetics.mutagens], antigens: [...companionGenetics.antigens] } } : {}) } };
+  }
+  function toggleCompanionGene(kind: keyof CompanionGenetics, name: string, checked: boolean) {
+    const values = new Set(companionGenetics[kind]);
+    if (checked) values.add(name); else values.delete(name);
+    companionGenetics = { ...companionGenetics, [kind]: [...values] };
+    saveCompanionBuild();
   }
   function saveCompanionClawBuild() {
     if (companion && companionWeaponName) companionWeaponBuilds = { ...companionWeaponBuilds, [companionWeaponBuildKey]: { slots: companionClawSlots.map(slot => ({ ...slot })), stance: companionHasClaws ? companionClawStance : '' } };
   }
   async function loadCompanion(name: string) {
     if (!name) {
-      companionProfile = null; companionMods = []; companionClawMods = []; companionWeaponMods = []; companionWeaponProfile = null; companionWeaponName = '';
+      companionProfile = null; companionMods = []; companionClawMods = []; companionWeaponMods = []; companionWeaponProfile = null; companionWeaponName = ''; companionGenetics = { mutagens: [], antigens: [] };
       companionSlots = Array.from({ length: 10 }, () => ({ mod: '', rank: 0, polarity: '' }));
       companionClawSlots = Array.from({ length: 8 }, () => ({ mod: '', rank: 0, polarity: '' })); companionClawStance = '';
       return;
@@ -1151,6 +1161,11 @@
     if (name !== companion) return;
     companionProfile = profile; companionMods = petMods; companionClawMods = clawMods;
     companionSlots = companionBuilds[name]?.slots.map(slot => ({ ...slot })) ?? Array.from({ length: 10 }, () => ({ mod: '', rank: 0, polarity: '' }));
+    const savedGenetics = companionBuilds[name]?.genetics;
+    companionGenetics = {
+      mutagens: (savedGenetics?.mutagens ?? []).filter(value => VULPAPHYLA_MUTAGENS.some(item => item.name === value)),
+      antigens: (savedGenetics?.antigens ?? []).filter(value => VULPAPHYLA_ANTIGENS.some(item => item.name === value)),
+    };
     const savedWeapon = companionWeaponSelections[name] ?? (profile.productCategory === 'KubrowPets' || /venari/i.test(name) ? 'Claws' : '');
     companionWeaponName = savedWeapon;
     const hasClaws = profile.productCategory === 'KubrowPets' || /venari/i.test(name);
@@ -1259,6 +1274,14 @@
       }
     }
     return { health: Math.round(totals.health), shield: Math.round(totals.shield), armor: Math.round(totals.armor), recoveryTime: Math.max(0, recoveryTime) };
+  });
+  const companionGeneticResistances = $derived.by(() => {
+    const totals = new Map<string, number>();
+    for (const name of companionGenetics.mutagens) {
+      const mutagen = VULPAPHYLA_MUTAGENS.find(item => item.name === name);
+      for (const damage of mutagen?.resistances ?? []) totals.set(damage, (totals.get(damage) ?? 0) + VULPAPHYLA_RESISTANCE_PERCENT);
+    }
+    return [...totals].map(([damage, percent]) => ({ damage, percent: Math.min(percent, VULPAPHYLA_DUPLICATE_RESISTANCE_PERCENT) }));
   });
   function setAttackMode(mode: string) {
     attackMode = mode;
@@ -2125,6 +2148,21 @@
                 <p class="fineprint">Choose the Sentinel or robotic companion weapon equipped in-game to load its stats and compatible mods.</p>
               {:else if companionProfile}
                 {#if companionStatValues}<div class="frame-vitals-list"><div class="weapon-stat-row"><span>Health</span><b>{companionStatValues.health.toLocaleString()}</b></div><div class="weapon-stat-row"><span>Shield</span><b>{companionStatValues.shield.toLocaleString()}</b></div><div class="weapon-stat-row"><span>Armor</span><b>{companionStatValues.armor.toLocaleString()}</b></div><div class="weapon-stat-row"><span>Recovery Time</span><b>{companionStatValues.recoveryTime}s</b></div></div>{/if}
+                {#if companionIsVulpaphyla}
+                  <section class="companion-genetics" aria-label="Vulpaphyla inherited genetics">
+                    <div class="subsection-heading"><b>VULPAPHYLA GENETICS</b><small>{companionGenetics.mutagens.length === 4 && companionGenetics.antigens.length === 4 ? '4×4' : `${companionGenetics.mutagens.length} mutagens · ${companionGenetics.antigens.length} antigens`}</small></div>
+                    <div class="genetics-columns">
+                      <fieldset><legend>MUTAGENS</legend>{#each VULPAPHYLA_MUTAGENS as item}
+                        <label><input type="checkbox" checked={companionGenetics.mutagens.includes(item.name)} onchange={(event) => toggleCompanionGene('mutagens', item.name, event.currentTarget.checked)}/><span><b>{item.name}</b><small>{item.resistances.join(' + ')} resistance</small></span></label>
+                      {/each}</fieldset>
+                      <fieldset><legend>ANTIGENS</legend>{#each VULPAPHYLA_ANTIGENS as item}
+                        <label><input type="checkbox" checked={companionGenetics.antigens.includes(item.name)} onchange={(event) => toggleCompanionGene('antigens', item.name, event.currentTarget.checked)}/><span><b>{item.name}</b><small>{item.polarity} polarity</small></span></label>
+                      {/each}</fieldset>
+                    </div>
+                    {#if companionGeneticResistances.length}<div class="genetics-resistance"><b>RESISTANCES</b><div>{#each companionGeneticResistances as resistance}<span>{resistance.damage}<strong>{resistance.percent}%</strong></span>{/each}</div></div>{/if}
+                    {#if companionGenetics.antigens.length}<div class="genetics-polarities"><b>INNATE POLARITIES</b><span>{companionGenetics.antigens.map(name => VULPAPHYLA_ANTIGENS.find(item => item.name === name)?.polarity).filter(Boolean).join(' · ')}</span></div>{/if}
+                  </section>
+                {/if}
                 {#if companionProfile.description}<p class="fineprint">{plainGameText(companionProfile.description)}</p>{/if}
               {/if}
             </aside>
@@ -2764,7 +2802,7 @@
   .frame-select-row{display:flex;align-items:center;gap:8px;min-width:0}
   .frame-select-row>span{color:#a8afac;font-size:9px;font-weight:800;letter-spacing:.8px;white-space:nowrap}
   .frame-select-row select{height:40px;padding:8px 11px;background:var(--app-control);border:1px solid var(--app-line);border-radius:3px;color:var(--app-text);font-size:11px}
-  .companion-panel{display:grid;gap:12px}.companion-header{display:flex;align-items:end;justify-content:space-between;gap:18px}.companion-header .field{width:min(420px,46%);margin:0}.companion-screen-label{align-self:center;padding:8px 11px;border:1px solid var(--app-line);color:var(--app-focus);background:color-mix(in srgb,var(--app-focus) 8%,var(--app-control));font-size:9px;font-weight:800;letter-spacing:.7px}.companion-empty{min-height:190px;display:grid;align-content:center;justify-items:center;gap:7px;border:1px dashed var(--app-line-soft);color:var(--app-text)}.companion-empty small{color:var(--app-muted);font-size:10px}.companion-build-layout{display:grid;grid-template-columns:minmax(210px,.95fr) minmax(0,3fr);gap:10px;align-items:stretch}.companion-stats{align-content:start;padding:12px;background:color-mix(in srgb,var(--app-control) 70%,var(--ed-bg))}.companion-stats .subsection-heading{margin:0 0 10px}.companion-stats .frame-vitals-list{display:grid}.companion-equipment{min-width:0}.companion-slot-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;align-content:start}.companion-slot-grid.claw-slots{grid-template-columns:repeat(4,minmax(0,1fr))}.companion-slot{display:flex;min-width:0;min-height:156px;flex-direction:column;gap:4px;padding:5px;border:1px solid var(--app-line-soft);background:linear-gradient(145deg,#0e1720,#0a1016)}.companion-slot .slot-options{min-height:24px;flex-wrap:nowrap}.companion-slot .slot-options select{max-width:118px;padding:4px 6px;font-size:9px}.companion-slot .rank-control{gap:4px;font-size:8px}.companion-slot .rank-control input{width:39px;padding:4px}.companion-slot .slot-dropzone{flex:1;min-height:110px}.companion-slot:has(:global(.mod-card-host.equipped)){justify-content:start}.companion-slot :global(.mod-card-host.equipped){width:100%;height:auto;min-width:0;flex:1}.companion-slot :global(.mod-card-host.equipped .mod-card-face){width:100%;height:100%}.companion-slot.drop-match{border-color:#5bd98c;box-shadow:0 0 0 1px #5bd98c55,inset 0 0 20px #2bcb6d24}.companion-slot.drop-mismatch{border-color:#ee5766;box-shadow:0 0 0 1px #ee576655}.companion-slot.drop-neutral{border-color:var(--app-accent)}.companion-stance{max-width:340px;margin:0 0 10px}.companion-stance :global(.polaria-select){width:100%}.companion-library{position:relative;margin:0;padding:12px;border:1px solid var(--app-line-soft);background:var(--ed-panel);box-shadow:none;backdrop-filter:none}.companion-library .subsection-heading{margin:0 0 8px}.companion-library .search{margin:0 0 10px}.companion-mod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:10px;max-height:360px;overflow:auto;padding:2px 3px 8px;overscroll-behavior:contain}.companion-mod-grid :global(.mod-card-host.library){width:100%;height:112px;min-width:0}.companion-mod-grid :global(.mod-card-face){top:10px;width:100%;height:78px}
+  .companion-panel{display:grid;gap:12px}.companion-header{display:flex;align-items:end;justify-content:space-between;gap:18px}.companion-header .field{width:min(420px,46%);margin:0}.companion-screen-label{align-self:center;padding:8px 11px;border:1px solid var(--app-line);color:var(--app-focus);background:color-mix(in srgb,var(--app-focus) 8%,var(--app-control));font-size:9px;font-weight:800;letter-spacing:.7px}.companion-empty{min-height:190px;display:grid;align-content:center;justify-items:center;gap:7px;border:1px dashed var(--app-line-soft);color:var(--app-text)}.companion-empty small{color:var(--app-muted);font-size:10px}.companion-build-layout{display:grid;grid-template-columns:minmax(210px,.95fr) minmax(0,3fr);gap:10px;align-items:stretch}.companion-stats{align-content:start;padding:12px;background:color-mix(in srgb,var(--app-control) 70%,var(--ed-bg))}.companion-stats .subsection-heading{margin:0 0 10px}.companion-stats .frame-vitals-list{display:grid}.companion-genetics{display:grid;gap:7px;margin-top:12px;padding-top:10px;border-top:1px solid var(--app-line-soft)}.companion-genetics .subsection-heading{margin:0}.genetics-columns{display:grid;grid-template-columns:1fr 1fr;gap:7px}.genetics-columns fieldset{display:grid;gap:5px;min-width:0;margin:0;padding:6px;border:1px solid var(--app-line-soft)}.genetics-columns legend,.genetics-resistance>b,.genetics-polarities>b{padding:0 3px;color:var(--app-muted);font-size:8px;font-weight:800;letter-spacing:.55px}.genetics-columns label{display:flex;align-items:center;gap:5px;min-width:0;color:var(--app-text);font-size:9px;cursor:pointer}.genetics-columns label input{flex:0 0 auto;margin:0;accent-color:var(--app-accent)}.genetics-columns label span{display:grid;min-width:0}.genetics-columns label small{color:var(--app-muted);font-size:8px;white-space:nowrap}.genetics-resistance,.genetics-polarities{display:grid;gap:4px}.genetics-resistance>div{display:flex;flex-wrap:wrap;gap:4px}.genetics-resistance>div span{display:flex;gap:4px;padding:3px 5px;background:var(--app-control);color:var(--app-muted);font-size:8px}.genetics-resistance strong{color:var(--app-text)}.genetics-polarities>span{color:var(--app-text);font-size:9px}.companion-equipment{min-width:0}.companion-slot-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;align-content:start}.companion-slot-grid.claw-slots{grid-template-columns:repeat(4,minmax(0,1fr))}.companion-slot{display:flex;min-width:0;min-height:156px;flex-direction:column;gap:4px;padding:5px;border:1px solid var(--app-line-soft);background:linear-gradient(145deg,#0e1720,#0a1016)}.companion-slot .slot-options{min-height:24px;flex-wrap:nowrap}.companion-slot .slot-options select{max-width:118px;padding:4px 6px;font-size:9px}.companion-slot .rank-control{gap:4px;font-size:8px}.companion-slot .rank-control input{width:39px;padding:4px}.companion-slot .slot-dropzone{flex:1;min-height:110px}.companion-slot:has(:global(.mod-card-host.equipped)){justify-content:start}.companion-slot :global(.mod-card-host.equipped){width:100%;height:auto;min-width:0;flex:1}.companion-slot :global(.mod-card-host.equipped .mod-card-face){width:100%;height:100%}.companion-slot.drop-match{border-color:#5bd98c;box-shadow:0 0 0 1px #5bd98c55,inset 0 0 20px #2bcb6d24}.companion-slot.drop-mismatch{border-color:#ee5766;box-shadow:0 0 0 1px #ee576655}.companion-slot.drop-neutral{border-color:var(--app-accent)}.companion-stance{max-width:340px;margin:0 0 10px}.companion-stance :global(.polaria-select){width:100%}.companion-library{position:relative;margin:0;padding:12px;border:1px solid var(--app-line-soft);background:var(--ed-panel);box-shadow:none;backdrop-filter:none}.companion-library .subsection-heading{margin:0 0 8px}.companion-library .search{margin:0 0 10px}.companion-mod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:10px;max-height:360px;overflow:auto;padding:2px 3px 8px;overscroll-behavior:contain}.companion-mod-grid :global(.mod-card-host.library){width:100%;height:112px;min-width:0}.companion-mod-grid :global(.mod-card-face){top:10px;width:100%;height:78px}
   @media(max-width:850px){.companion-build-layout{grid-template-columns:minmax(0,1fr)}.companion-slot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.companion-slot-grid.claw-slots{grid-template-columns:repeat(2,minmax(0,1fr))}.companion-header{align-items:stretch;flex-direction:column}.companion-header .field{width:100%}.companion-screen-label{align-self:flex-start}}
 
 </style>
