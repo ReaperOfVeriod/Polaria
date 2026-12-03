@@ -12,6 +12,7 @@
 
   type ModChoice = { name: string; imageUrl: string; rarity: string; polarity: string; baseDrain: number; maxRank: number; kind: string; isUtility: boolean; rankStats: string[][]; compatibility: string };
   type Slot = { mod: string; rank: number; polarity: string };
+  type ModDragSource = { area: 'weapon' | 'warframe'; index: number };
   type WeaponArcaneConfig = { adapterInstalled: boolean; name: string; rank: number; stacks: number; conditionActive?: boolean };
   type WeaponSlot = 'primary' | 'secondary' | 'melee';
   type SavedLoadout = { name: string; updatedAt: string };
@@ -141,6 +142,7 @@
   let modPolarityFilter = $state('');
   let modSort = $state<'drain' | 'name'>('drain');
   let draggedModName = $state('');
+  let draggedModSource = $state<ModDragSource | null>(null);
   let catalogQuery = $state('');
   let catalogCategory = $state('');
   let catalogHits = $state<CatalogHit[]>([]);
@@ -608,13 +610,15 @@
     const index = slots.slice(0, virtualRivenSlot ? 7 : 8).findIndex(slot => !slot.mod);
     if (index >= 0) chooseMod(index, name);
   }
-  function startModDrag(event: DragEvent, name: string) {
+  function startModDrag(event: DragEvent, name: string, source: ModDragSource | null = null) {
     draggedModName = name;
+    draggedModSource = source;
     if (event.dataTransfer) {
       event.dataTransfer.clearData();
       event.dataTransfer.setData('application/x-polaria-mod', name);
+      if (source) event.dataTransfer.setData('application/x-polaria-mod-source', JSON.stringify(source));
       event.dataTransfer.setData('text/plain', name);
-      event.dataTransfer.effectAllowed = 'copy';
+      event.dataTransfer.effectAllowed = source ? 'move' : 'copy';
     }
   }
   function allowModDrop(event: DragEvent) {
@@ -624,12 +628,31 @@
   function droppedModName(event: DragEvent) {
     return event.dataTransfer?.getData('application/x-polaria-mod') || event.dataTransfer?.getData('text/plain') || draggedModName;
   }
-  function endModDrag() { draggedModName = ''; }
+  function endModDrag() { draggedModName = ''; draggedModSource = null; }
+  function modDragSource(event: DragEvent) {
+    const encoded = event.dataTransfer?.getData('application/x-polaria-mod-source');
+    if (encoded) {
+      try { return JSON.parse(encoded) as ModDragSource; } catch { /* use in-memory source below */ }
+    }
+    return draggedModSource;
+  }
   function dropMod(event: DragEvent, index: number) {
     allowModDrop(event);
     const name = droppedModName(event);
-    if (name) chooseMod(index, name);
-    draggedModName = '';
+    const source = modDragSource(event);
+    if (name && source?.area === 'weapon') {
+      if (source.index !== index && slots[source.index]?.mod === name) {
+        const from = slots[source.index];
+        const to = slots[index];
+        slots[source.index] = { ...from, mod: to.mod, rank: to.rank };
+        slots[index] = { ...to, mod: from.mod, rank: from.rank };
+        if (isRivenMod(from.mod)) updateRiven({ slotPolarity: slots[index].polarity, rank: from.rank });
+        if (isRivenMod(to.mod)) updateRiven({ slotPolarity: slots[source.index].polarity, rank: to.rank });
+        saveCurrentWeaponBuild();
+        result = null;
+      }
+    } else if (name) chooseMod(index, name);
+    endModDrag();
   }
   function slotDropFeedback(slot: Slot) {
     const mod = mods.find(item => item.name === draggedModName);
@@ -922,13 +945,24 @@
   function dropFrameMod(event: DragEvent, slot: 'aura' | 'aura2' | 'exilus' | number) {
     allowModDrop(event);
     const name = droppedModName(event);
+    const source = modDragSource(event);
+    if (source?.area === 'warframe' && typeof slot === 'number' && source.index !== slot && warframeSlots[source.index]?.mod === name) {
+      const from = warframeSlots[source.index];
+      const to = warframeSlots[slot];
+      warframeSlots[source.index] = { ...from, mod: to.mod, rank: to.rank };
+      warframeSlots[slot] = { ...to, mod: from.mod, rank: from.rank };
+      saveCurrentWarframeBuild();
+      result = null;
+      endModDrag();
+      return;
+    }
     if (name === draggedModName || framePickerMods.some(mod => mod.name === name)) {
       if (slot === 'aura') setAuraMod(name);
       else if (slot === 'aura2') setAuraMod(name, 1);
       else if (slot === 'exilus') setExilusMod(name);
       else setWarframeMod(slot, name);
     }
-    draggedModName = '';
+    endModDrag();
   }
   function saveCurrentWarframeBuild() {
     warframeBuilds = { ...warframeBuilds, [warframe]: { slots: warframeSlots.map(slot => ({ ...slot })), exilus: { ...warframeExilus }, aura: { ...auraSlot }, aura2: { ...auraSlot2 }, abilities: activeAbilities.map(effect => ({ ...effect })) } };
@@ -1703,7 +1737,7 @@
                 </div>
                 {#if slot.mod}
                   {@const equippedMod = mods.find(mod => mod.name === slot.mod)}
-                  {#if equippedMod}<ModCard mod={equippedMod} rank={slot.rank} variant="equipped" equipped previewScale={interfaceScale} displayStats={isRivenMod(equippedMod.name) ? currentRivenDisplayStats : undefined} maxRankOverride={isRivenMod(equippedMod.name) ? 8 : undefined} drainOverride={isRivenMod(equippedMod.name) ? 10 + slot.rank : undefined} onRemove={() => removeMod(i)}/>{/if}
+                  {#if equippedMod}<ModCard mod={equippedMod} rank={slot.rank} variant="equipped" equipped previewScale={interfaceScale} displayStats={isRivenMod(equippedMod.name) ? currentRivenDisplayStats : undefined} maxRankOverride={isRivenMod(equippedMod.name) ? 8 : undefined} drainOverride={isRivenMod(equippedMod.name) ? 10 + slot.rank : undefined} onRemove={() => removeMod(i)} onDragStart={(event) => startModDrag(event, equippedMod.name, { area: 'weapon', index: i })} onDragEnd={endModDrag}/>{/if}
                 {:else}
                   <div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty mod slot</b><small>Drop a mod here</small></div>
                 {/if}
@@ -1865,7 +1899,7 @@
                 <div class="slot-content">
                   {#if slot.mod}
                     {@const frameMod = normalFrameMods.find(mod => mod.name === slot.mod)}
-                    {#if frameMod}<ModCard mod={frameMod} rank={slot.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => setWarframeMod(i, '')}/>{/if}
+                    {#if frameMod}<ModCard mod={frameMod} rank={slot.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => setWarframeMod(i, '')} onDragStart={(event) => startModDrag(event, frameMod.name, { area: 'warframe', index: i })} onDragEnd={endModDrag}/>{/if}
                   {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty Warframe slot</b><small>Drop a mod here</small></div>{/if}
                   <div class="slot-options"><select use:themedSelect aria-label={`Warframe polarity ${i + 1}`} bind:value={slot.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if slot.mod}<label class="rank-control">RANK <input aria-label={`Rank for ${slot.mod}`} type="number" min="0" max={normalFrameMods.find(m => m.name === slot.mod)?.maxRank ?? 0} value={slot.rank} onchange={(e) => { slot.rank = Math.max(0, Math.min(normalFrameMods.find(m => m.name === slot.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
                 </div>

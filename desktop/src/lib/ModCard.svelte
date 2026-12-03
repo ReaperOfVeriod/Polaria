@@ -150,7 +150,7 @@
     class="mod-card-face"
     aria-label={`${mod.name}, ${mod.rarity.toLowerCase()}, rank ${rank} of ${maxRank}, ${stats.join(', ')}`}
     aria-disabled={equipped}
-    draggable={variant === 'library' && !equipped}
+    draggable={variant === 'equipped' || (variant === 'library' && !equipped)}
     ondragstart={startDrag}
     ondragend={finishDrag}
     onclick={(event) => activate(event)}
