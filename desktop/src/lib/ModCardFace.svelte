@@ -77,6 +77,7 @@
     const clipY = text.textContent?.trim()
       ? Math.max(text.offsetTop - textInset, 0)
       : cardHeight;
+    card.style.setProperty('--text-background-start', `${(clipY / cardHeight) * 100}%`);
     const iconTop = 0.355 * cardHeight;
     wrapper.style.top = '0px';
     wrapper.style.height = `${Math.max(0, clipY)}px`;
@@ -128,6 +129,7 @@
   <img class="card-layer card-side-light card-side-left" src={`${assetFamilyDir}${familySide}`} alt=""/>
   <img class="card-layer card-top-right-backer" class:card-top-right-backer--multi={family === 'Riven' || drainText.length > 1} src={`${assetFamilyDir}${familyBacker}`} alt=""/>
   <img class="card-layer card-frame-top" src={`${assetFamilyDir}${familyTop}`} alt=""/>
+  <img class="card-bg card-text-backdrop" src={`${assetFamilyDir}${familyBackground}`} alt=""/>
   <div class="card-cost" aria-label={`Drain ${drain}`}>{drainText}</div>
   {#if polarityFile}<img class="polarity" src={`/mod-assets/polarities/${polarityFile}.png`} alt=""/>{/if}
   <div class="card-body-text">
@@ -149,6 +151,7 @@
   .mod-card{container-type:inline-size;isolation:isolate;position:relative;width:100%;height:auto;aspect-ratio:252/374;display:block;filter:none;background:none;overflow:visible;color:#fff}
   .card-layer,.polarity{position:absolute;height:auto;pointer-events:none}
   .card-bg{display:block;position:absolute;inset:0 auto auto 0;z-index:0;width:100%;height:auto;object-fit:fill}
+  .card-text-backdrop{z-index:5;clip-path:inset(var(--text-background-start,58%) 0 0);pointer-events:none}
   .card-lower-tab{z-index:1;width:83.3%;left:50%;bottom:10%;transform:translateX(-50%)}
   .icon-wrapper{position:absolute;top:0;left:0;width:100%;height:100%;overflow:hidden;pointer-events:none;z-index:2}
   .icon{position:absolute;top:35.5%;left:50%;transform:translate(-50%,-50%) scale(1.02,1.05);width:94%;aspect-ratio:1;object-fit:cover;mask-image:linear-gradient(to bottom,#000 var(--icon-fade-start,98%),transparent var(--icon-fade-end,100%));-webkit-mask-image:linear-gradient(to bottom,#000 var(--icon-fade-start,98%),transparent var(--icon-fade-end,100%))}
