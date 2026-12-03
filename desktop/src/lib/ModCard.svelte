@@ -1,5 +1,6 @@
 <script lang="ts">
   import ModCardFace from '$lib/ModCardFace.svelte';
+  import { plainModStat } from '$lib/mod-stat-text';
 
   type ModCardData = {
     name: string;
@@ -60,14 +61,10 @@
     AP_UNIVERSAL: 'universal'
   } as Record<string, string>)[mod.polarity] ?? '');
   const maxRank = $derived(maxRankOverride ?? (isRivenMod ? 8 : mod.maxRank));
-  const stats = $derived(displayStats ?? (mod.rankStats[Math.min(Math.max(0, rank), mod.rankStats.length - 1)] ?? []).map(formatStat));
+  const stats = $derived((displayStats ?? (mod.rankStats[Math.min(Math.max(0, rank), mod.rankStats.length - 1)] ?? [])).map(plainModStat));
   const drain = $derived(drainOverride ?? (isRivenMod ? 10 + Math.max(0, rank) : Math.abs(mod.baseDrain) + Math.max(0, rank)));
   const drainText = $derived(mod.baseDrain < 0 ? `+${drain}` : String(drain));
   const pips = $derived(Array.from({ length: Math.min(10, Math.max(0, maxRank)) }, (_, index) => index));
-
-  function formatStat(value: string) {
-    return value.replace(/<DT_[A-Z0-9_]+_COLOR>/g, '').replace(/\\n/g, '\n').replace(/\r\n?/g, '\n').replace(/\. Stacks up to 5x\./g, '.\nStacks up to 5x.').trim();
-  }
 
   function focusout(event: FocusEvent) {
     const host = event.currentTarget as HTMLElement | null;

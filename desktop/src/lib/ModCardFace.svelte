@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatModStat, plainModStat } from '$lib/mod-stat-text';
   type ModCardData = {
     name: string;
     imageUrl: string;
@@ -56,14 +57,12 @@
     AP_UNIVERSAL: 'universal'
   } as Record<string, string>)[mod.polarity] ?? '');
   const maxRank = $derived(maxRankOverride ?? (isRiven ? 8 : mod.maxRank));
-  const stats = $derived(displayStats ?? (mod.rankStats[Math.min(Math.max(0, rank), mod.rankStats.length - 1)] ?? []).map(formatStat));
+  const rawStats = $derived(displayStats ?? (mod.rankStats[Math.min(Math.max(0, rank), mod.rankStats.length - 1)] ?? []));
+  const stats = $derived(rawStats.map(plainModStat));
+  const richStats = $derived(rawStats.map(formatModStat));
   const drain = $derived(drainOverride ?? (isRiven ? 10 + Math.max(0, rank) : Math.abs(mod.baseDrain) + Math.max(0, rank)));
   const drainText = $derived(mod.baseDrain < 0 ? `+${drain}` : String(drain));
   const pips = $derived(Array.from({ length: Math.min(10, Math.max(0, rank)) }, (_, index) => index));
-
-  function formatStat(value: string) {
-    return value.replace(/<DT_[A-Z0-9_]+_COLOR>/g, '').replace(/\\n/g, '\n').replace(/\r\n?/g, '\n').replace(/\. Stacks up to 5x\./g, '.\nStacks up to 5x.').trim();
-  }
 
   function syncArtworkBoundary(card: HTMLElement) {
     const wrapper = card.querySelector<HTMLElement>('.icon-wrapper');
@@ -133,7 +132,7 @@
   {#if polarityFile}<img class="polarity" src={`/mod-assets/polarities/${polarityFile}.png`} alt=""/>{/if}
   <div class="card-body-text">
     <div class="card-name">{mod.name}</div>
-    <div class="card-effect">{stats.join('\n')}</div>
+    <div class="card-effect">{#each richStats as stat, i}{#if i}<br/>{/if}{#each stat as segment}{#if segment.kind === 'icon'}<img class="damage-type-icon" src={segment.src} alt={segment.label} title={segment.label}/>{:else}<span>{segment.value}</span>{/if}{/each}{/each}</div>
   </div>
   <div class="card-item-type">{mod.compatibility}</div>
   <div class="card-rank" aria-label={`Rank ${rank} of ${maxRank}`}>
@@ -161,6 +160,7 @@
   .card-body-text{position:absolute;bottom:18.5%;left:50%;transform:translateX(-50%);width:85%;display:flex;flex-direction:column;align-items:center;text-align:center;z-index:6}
   .card-name{width:100%;color:var(--card-text-color);font-size:8.95cqw;font-weight:500;letter-spacing:.5px;line-height:1;overflow-wrap:anywhere}
   .card-effect{width:100%;color:var(--card-text-color);font-size:6.85cqw;letter-spacing:.3px;line-height:1.2;overflow-wrap:anywhere;white-space:pre-wrap}
+  .damage-type-icon{display:inline-block;width:1em;height:1em;object-fit:contain;vertical-align:-.14em;margin:0 .06em}
   .card-item-type{position:absolute;bottom:10.8%;left:50%;transform:translateX(-50%);z-index:6;color:var(--card-text-color);font-size:6.85cqw;font-weight:700;letter-spacing:.5px;line-height:1;text-transform:uppercase;white-space:nowrap}
   .card-rank{position:absolute;bottom:1.5%;left:0;width:100%;display:flex;flex-direction:column;align-items:center;z-index:7;pointer-events:none}
   .rank-slots{display:flex;align-items:center;justify-content:center;gap:.8cqw;position:relative;z-index:1;height:4.74cqw}
