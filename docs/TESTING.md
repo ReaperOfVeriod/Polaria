@@ -5,13 +5,22 @@ Run the calculator regression suite from the repository root:
 ```sh
 cargo test --manifest-path rust-engine/Cargo.toml
 cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib
-cd desktop && npm run check
-cd desktop && npm run test:arcanes
+cd desktop
+npm run check
+npm run build
+npm run test:arcanes
+npm run test:loadout
+npx playwright install firefox # once per machine
+npm run test:e2e
 ```
 
 The Rust weapon scenarios build cases through the SQLite-backed catalog, using the checked-in normalized data and source snapshots. This catches accidental differences between direct JSON access and the database path used by the app. Simulation assertions use fixed seeds; the same source snapshot and engine should produce the same result each time.
 
 ## Current representative weapon coverage
+
+Status-mechanic end-to-end scenarios build a Braton case through the SQLite-backed catalog, then run the public deterministic simulation API. They cover Viral health amplification, Tau's rising proc rate, Emerald's 14-stack Corrosive full-strip path, and the five damage-over-time proc families alongside non-DoT statuses. The shard UI-to-request mapping is separately checked by `npm run test:loadout`; the engine scenario verifies the resulting +4 stack-cap input through actual status application and damage output.
+
+Playwright runs the actual Svelte page in Firefox with a stub only at the Tauri IPC boundary. It covers primary loadout navigation, mod equip, drag between slots, right-click removal, calculation request construction/readout, and Warframe stats navigation. Rust's SQLite-backed scenarios then exercise the production case builder and simulator; Tauri unit coverage verifies shard bonus translation. This is a useful CI smoke/regression layer, not a substitute for in-game capture validation or exhaustive permutation testing.
 
 | Family / edge case | Regression scenario | Assertions |
 | --- | --- | --- |

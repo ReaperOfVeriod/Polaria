@@ -58,6 +58,39 @@ fn damage_types(case: &Value) -> &serde_json::Map<String, Value> {
         .expect("weapon damage profile")
 }
 
+fn status_case(
+    element: &str,
+    status_chance_pct: f64,
+    seconds: f64,
+    corrosive_stack_bonus: f64,
+) -> Value {
+    let mut case = make_case("Braton", "default", seconds, None, 0).unwrap();
+    let stats = &mut case["weaponStats"][0];
+    stats["finalDamageTypes"] = serde_json::json!({element: 1000.0});
+    stats["moddedBaseDamage"] = Value::from(1000.0);
+    stats["finalFireRate"] = Value::from(10.0);
+    stats["realMagazineSize"] = Value::from(1000.0);
+    stats["finalCritChance"] = Value::from(0.0);
+    stats["simulationPerProjectileStatusChance"] = Value::from(status_chance_pct);
+    stats["simulationCorrosiveStatusStackBonus"] = Value::from(corrosive_stack_bonus);
+    case["enemyConfig"]["hp"] = Value::from(1_000_000_000.0);
+    case["enemyConfig"]["shields"] = Value::from(0.0);
+    case["enemyConfig"]["overguard"] = Value::from(0.0);
+    case["enemyConfig"]["armor"] = Value::from(1000.0);
+    case["simulationParams"]["maxTime"] = Value::from(seconds);
+    case["generateDebugLog"] = Value::Bool(true);
+    case
+}
+
+fn debug_events<'a>(simulation: &'a Value, kind: &str) -> Vec<&'a Value> {
+    simulation["runs"][0]["debugLog"]
+        .as_array()
+        .expect("debug log is enabled")
+        .iter()
+        .filter(|event| event["kind"] == kind)
+        .collect()
+}
+
 #[test]
 fn ordinary_braton_has_no_adversary_bonus_and_builds_from_sqlite() {
     let case = make_case("Braton", "default", 10.0, None, 0).unwrap();
@@ -188,6 +221,85 @@ fn combined_damage_types_determine_status_proc_types() {
             .iter()
             .all(|event| event["status"] != "Cold" && event["status"] != "Toxin")
     );
+}
+
+#[test]
+fn viral_status_doubles_health_damage_on_hits_after_first_proc() {
+    let case = status_case("Viral", 100.0, 0.3, 0.0);
+    let simulation = simulate_batch(&case, 1, 20261203).unwrap();
+    let hits = debug_events(&simulation, "Projectile Hit");
+    assert!(hits.len() >= 3);
+    let first = hits[0]["damage"].as_f64().unwrap();
+    let second = hits[1]["damage"].as_f64().unwrap();
+    assert!(
+        (second / first - 2.0).abs() < 1e-8,
+        "first hit {first}, second hit {second}"
+    );
+}
+
+#[test]
+fn tau_status_stacks_raise_later_status_proc_count() {
+    let case = status_case("Tau", 50.0, 8.0, 0.0);
+    let simulation = simulate_batch(&case, 1, 8128).unwrap();
+    let hits = debug_events(&simulation, "Projectile Hit");
+    let procs = debug_events(&simulation, "Status Proc");
+    let early = hits
+        .iter()
+        .filter(|event| event["time"].as_f64().unwrap() < 2.0)
+        .filter(|event| event["status"] == "Tau")
+        .count();
+    let late = hits
+        .iter()
+        .filter(|event| event["time"].as_f64().unwrap() >= 4.0)
+        .filter(|event| event["status"] == "Tau")
+        .count();
+    assert!(
+        late > early,
+        "Tau stacks should raise later proc probability; early={early}, late={late}"
+    );
+    assert!(!procs.is_empty());
+}
+
+#[test]
+fn emerald_corrosive_stack_bonus_reaches_full_strip_after_fourteen_procs() {
+    let ordinary_case = status_case("Corrosive", 100.0, 1.8, 0.0);
+    let emerald_case = status_case("Corrosive", 100.0, 1.8, 4.0);
+    let ordinary = simulate_batch(&ordinary_case, 1, 20261203).unwrap();
+    let emerald = simulate_batch(&emerald_case, 1, 20261203).unwrap();
+    let ordinary_hits = debug_events(&ordinary, "Projectile Hit");
+    let emerald_hits = debug_events(&emerald, "Projectile Hit");
+    assert!(ordinary_hits.len() >= 15 && emerald_hits.len() >= 15);
+    let ordinary_last = ordinary_hits[14]["damage"].as_f64().unwrap();
+    let emerald_last = emerald_hits[14]["damage"].as_f64().unwrap();
+    assert!(
+        emerald_last > ordinary_last * 1.3,
+        "14-stack Emerald Corrosive should strip 100% armor; ordinary={ordinary_last}, Emerald={emerald_last}"
+    );
+    assert_eq!(
+        debug_events(&emerald, "Status Proc")
+            .iter()
+            .filter(|event| event["status"] == "Corrosive")
+            .count(),
+        18
+    );
+}
+
+#[test]
+fn dot_status_family_generates_ticks_and_non_dot_statuses_do_not() {
+    for element in ["Slash", "Heat", "Toxin", "Electricity", "Gas"] {
+        let simulation = simulate_batch(&status_case(element, 100.0, 2.0, 0.0), 1, 1234).unwrap();
+        assert!(
+            !debug_events(&simulation, &format!("{element} DoT")).is_empty(),
+            "{element} should produce a damage-over-time event"
+        );
+    }
+    for element in ["Viral", "Corrosive", "Magnetic", "Tau"] {
+        let simulation = simulate_batch(&status_case(element, 100.0, 2.0, 0.0), 1, 1234).unwrap();
+        assert!(
+            debug_events(&simulation, &format!("{element} DoT")).is_empty(),
+            "{element} should not create a damage-over-time event"
+        );
+    }
 }
 
 #[test]

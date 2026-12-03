@@ -7,6 +7,8 @@
     "dev": "vite dev",
     "build": "vite build",
     "test:arcanes": "node --experimental-strip-types --test tests/weapon-arcanes.test.mjs",
+    "test:loadout": "node --experimental-strip-types --test tests/loadout-bonuses.test.mjs",
+    "test:e2e": "playwright test",
     "preview": "vite preview",
     "prepare": "svelte-kit sync || echo ''",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
@@ -20,6 +22,7 @@
     "@tauri-apps/plugin-opener": "^2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@sveltejs/adapter-static": "^3.0.10",
     "@sveltejs/kit": "^2.65.1",
     "@sveltejs/vite-plugin-svelte": "^7.1.2",

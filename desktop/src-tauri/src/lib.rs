@@ -765,7 +765,8 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::valence_for_case;
+    use super::{LoadoutBonus, apply_loadout_effects, valence_for_case};
+    use serde_json::json;
 
     #[test]
     fn no_valence_element_discards_stale_bonus_percentage() {
@@ -775,5 +776,48 @@ mod tests {
     #[test]
     fn selected_valence_element_keeps_user_entered_percentage() {
         assert_eq!(valence_for_case(Some("Toxin"), 60.0), (Some("Toxin"), 60.0));
+    }
+
+    #[test]
+    fn emerald_shard_bonuses_reach_the_engine_status_stack_cap() {
+        let mut case = json!({
+            "attackProfile": {"baseDamage": 100.0, "damageByType": {"Impact": 100.0}},
+            "weapon": {"baseDamageTotal": 100.0, "baseDamageByType": {"Impact": 100.0}},
+            "enemyConfig": {"armor": 1000.0, "faction": "Grineer"},
+            "enemyProfile": {"scaledStats": {"armor": 1000.0}},
+            "simulationParams": {},
+            "weaponStats": [{
+                "moddedBaseDamage": 100.0,
+                "finalDamageTypes": {"Impact": 100.0},
+                "finalCritChance": 0.0,
+                "finalCritMultiplier": 1.0,
+                "finalStatusChance": 100.0,
+                "finalFireRate": 1.0,
+                "finalMultishot": 1.0
+            }]
+        });
+        let bonuses = [
+            LoadoutBonus {
+                source: "Emerald".into(),
+                kind: "corrosiveStatusStackBonus".into(),
+                value: 2.0,
+                element: None,
+                chance: None,
+            },
+            LoadoutBonus {
+                source: "Tauforged Emerald".into(),
+                kind: "corrosiveStatusStackBonus".into(),
+                value: 3.0,
+                element: None,
+                chance: None,
+            },
+        ];
+
+        apply_loadout_effects(&mut case, &bonuses, 0.0).unwrap();
+        assert_eq!(
+            case["weaponStats"][0]["simulationCorrosiveStatusStackBonus"],
+            5.0
+        );
+        assert_eq!(case["loadoutBonusEffects"].as_array().unwrap().len(), 2);
     }
 }
