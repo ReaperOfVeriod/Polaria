@@ -623,7 +623,7 @@
   }
   function allowModDrop(event: DragEvent) {
     event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    if (event.dataTransfer) event.dataTransfer.dropEffect = draggedModSource ? 'move' : 'copy';
   }
   function droppedModName(event: DragEvent) {
     return event.dataTransfer?.getData('application/x-polaria-mod') || event.dataTransfer?.getData('text/plain') || draggedModName;
