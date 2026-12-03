@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "repository": "ReaperOfVeriod/Polaria-data",
-  "release": "v0.2.0",
+  "release": "v0.4.0",
   "artifact": "polaria-data.sqlite3",
-  "sha256": "5834e5f7e1370aa6f7347ed32285f57960e85c2a01a43f7c79c7505a3fc7339f",
+  "sha256": "80ccc726c129bff451f802c1d3418fa7d4d810702ece3d0601c5a5161d7000a5",
   "manifest": "manifest.json",
-  "manifestSha256": "b80a06c94a8fc7da2dafcb4dc0630cf239ca1e4bcb8a42f44e3804f9c195bd1a",
-  "engineSchemaVersion": 2,
+  "manifestSha256": "5fdadd0f21ccdb208e1a9c32a9efed1fd4fc34ccd654ce989f2626ca9bf05511",
+  "engineSchemaVersion": 4,
   "indexerVersion": "5"
 }
