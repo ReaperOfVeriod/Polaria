@@ -14,10 +14,8 @@ jobs:
     name: Linux AppImage
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref }}
+      - name: Download tagged source
+        run: curl --fail --location --retry 3 "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/archive/${GITHUB_REF}.tar.gz" | tar -xz --strip-components=1
 
       - name: Install Linux build dependencies
         run: |
@@ -81,10 +79,13 @@ jobs:
     name: Windows NSIS
     runs-on: windows-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref }}
+      - name: Download tagged source
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'polaria-source.tar.gz'
+          $url = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_REF.tar.gz"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          tar -xzf $archive --strip-components=1
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -141,10 +142,8 @@ jobs:
     needs: [linux, windows]
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref }}
+      - name: Download tagged source
+        run: curl --fail --location --retry 3 "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/archive/${GITHUB_REF}.tar.gz" | tar -xz --strip-components=1
 
       - name: Download Linux updater bundle
         uses: actions/download-artifact@v4
