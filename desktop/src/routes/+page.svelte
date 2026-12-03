@@ -5,6 +5,8 @@
   import { emptyArcaneIcon, weaponArcaneIcon } from '$lib/arcane-icons';
   import { weaponArcaneEffects, weaponArcaneFitsWeapon, type WeaponArcaneDefinition, type WeaponArcaneEffect } from '$lib/weapon-arcanes';
   import ModCard from '$lib/ModCard.svelte';
+  import RichGameText from '$lib/RichGameText.svelte';
+  import { plainGameText } from '$lib/mod-stat-text';
 
   type ModChoice = { name: string; imageUrl: string; rarity: string; polarity: string; baseDrain: number; maxRank: number; kind: string; isUtility: boolean; rankStats: string[][]; compatibility: string };
   type Slot = { mod: string; rank: number; polarity: string };
@@ -1500,8 +1502,8 @@
       <div class="catalog-search-row"><input aria-label="Search all game data" type="search" value={catalogQuery} oninput={(event) => updateCatalogSearch(event.currentTarget.value)} placeholder="Search weapons, mods, frames, abilities…"/><select use:themedSelect aria-label="Filter catalog category" value={catalogCategory} onchange={(event) => setCatalogCategory(event.currentTarget.value)}><option value="">All</option>{#each [['weapon','Weapons'],['mod','Mods'],['warframe','Warframes'],['ability','Abilities'],['enemy','Enemies'],['companion','Companions'],['companion_item','Companion items'],['arcane','Arcanes'],['focus_upgrade','Focus'],['incarnon','Incarnons'],['incarnon_perk','Evolution perks']] as [value,label]}<option {value}>{label}</option>{/each}</select></div>
       {#if catalogQuery.trim().length >= 2}<div class="catalog-results" role="listbox" aria-label="Catalog search results">
         {#if catalogHits.length === 0}<p class="catalog-empty">No matching records yet…</p>{/if}
-        {#each catalogHits as hit}<button class="catalog-result" class:catalog-result-active={selectedCatalogHit?.id === hit.id} onclick={() => selectedCatalogHit = selectedCatalogHit?.id === hit.id ? null : hit}><span class="catalog-kind">{hit.category.replaceAll('_',' ')}</span><b>{hit.name}</b><small>{hit.summary || 'Open record for indexed source data.'}</small></button>{/each}
-        {#if selectedCatalogHit}<div class="catalog-detail"><div><b>{selectedCatalogHit.name}</b><span>{selectedCatalogHit.source} snapshot</span></div><p>{selectedCatalogHit.summary}</p><pre>{JSON.stringify(selectedCatalogHit.payload, null, 2)}</pre></div>{/if}
+        {#each catalogHits as hit}<button class="catalog-result" class:catalog-result-active={selectedCatalogHit?.id === hit.id} onclick={() => selectedCatalogHit = selectedCatalogHit?.id === hit.id ? null : hit}><span class="catalog-kind">{hit.category.replaceAll('_',' ')}</span><b>{plainGameText(hit.name)}</b><small><RichGameText text={hit.summary || 'Open record for indexed source data.'}/></small></button>{/each}
+        {#if selectedCatalogHit}<div class="catalog-detail"><div><b>{plainGameText(selectedCatalogHit.name)}</b><span>{selectedCatalogHit.source} snapshot</span></div><p><RichGameText text={selectedCatalogHit.summary}/></p><pre>{plainGameText(JSON.stringify(selectedCatalogHit.payload, null, 2))}</pre></div>{/if}
       </div>{/if}
     </div>
     <div class="status"><span class="pulse"></span> {data?.indexedRecords?.toLocaleString() ?? '…'} indexed records <span class="separator">/</span> local SQLite</div>
@@ -1639,7 +1641,7 @@
                 {/if}
                 {#if currentWeaponArcane.name.endsWith('Animosity')}<p class="fineprint">Configured stacks are spent on the next Heavy Attack in-game; the calculator treats them as active for the selected attack.</p>{:else if weaponArcaneRequiresCondition(currentWeaponArcaneDefinition, currentWeaponArcane.rank)}<p class="fineprint">This condition is applied only to the selected calculation. Its game trigger, duration, and expiration are not simulated.</p>{:else}<p class="fineprint">Configured stacks are held for the whole simulation. Their game triggers, timers, and decay are not simulated yet.</p>{/if}
               {:else if currentWeaponArcaneDefinition}
-                <p class="fineprint arcane-model-gap">{currentWeaponArcaneDefinition.rankStats[Math.min(currentWeaponArcane.rank, currentWeaponArcaneDefinition.rankStats.length - 1)]?.join(' ')} This Arcane is saved in the loadout, but its effect is not yet applied to damage results.</p>
+                <p class="fineprint arcane-model-gap"><RichGameText text={`${currentWeaponArcaneDefinition.rankStats[Math.min(currentWeaponArcane.rank, currentWeaponArcaneDefinition.rankStats.length - 1)]?.join(' ')} This Arcane is saved in the loadout, but its effect is not yet applied to damage results.`}/></p>
               {/if}
             </details>
           {/if}
@@ -1725,9 +1727,9 @@
             </div>
           {/if}
           <div class="frame-ability-grid">
-            <div class="frame-ability-tile passive-tile" role="img" aria-label={`Warframe passive: ${currentPassive}`}>
+            <div class="frame-ability-tile passive-tile" role="img" aria-label={`Warframe passive: ${plainGameText(currentPassive)}`}>
               <span class="frame-ability-icon passive-ability-icon" aria-hidden="true">✦</span>
-              <span class="frame-ability-tooltip"><b>Warframe Passive</b><span>{currentPassive}</span>{#if warframe.toLowerCase().replace(/ (prime|umbra)$/i, '') === 'nova'}<small>Changes mission resources; not modeled in direct-hit damage.</small>{/if}</span>
+              <span class="frame-ability-tooltip"><b>Warframe Passive</b><RichGameText class="frame-ability-copy" text={currentPassive}/>{#if warframe.toLowerCase().replace(/ (prime|umbra)$/i, '') === 'nova'}<small>Changes mission resources; not modeled in direct-hit damage.</small>{/if}</span>
             </div>
             {#each Array.from({ length: 4 }, (_, i) => i) as i}
               {@const effect = activeAbilities[i]}
@@ -1735,7 +1737,7 @@
               {@const shownAbility = abilityForTile(effect, i)}
               <button type="button" class="frame-ability-tile" aria-label={`Configure ${shownAbility?.abilityName ?? nativeAbility?.abilityName ?? `ability ${i + 1}`}`} onclick={() => abilityEditorSlot = i}>
                 <span class="frame-ability-icon">{#if abilityIconUrl(shownAbility)}<img src={abilityIconUrl(shownAbility)} alt="" onerror={(event) => event.currentTarget.setAttribute('hidden', '')}/>{/if}<small>{i + 1}</small></span>
-                <span class="frame-ability-tooltip"><b>{shownAbility?.abilityName ?? nativeAbility?.abilityName ?? `Ability ${i + 1}`}</b><span>{shownAbility?.description ?? nativeAbility?.description ?? 'Ability details are not available.'}</span>{#if effect.subsumed}<small>Helminth replacement · {helminthChoices.find(choice => choice.kind === effect.kind)?.from}</small>{/if}</span>
+                <span class="frame-ability-tooltip"><b>{shownAbility?.abilityName ?? nativeAbility?.abilityName ?? `Ability ${i + 1}`}</b><RichGameText class="frame-ability-copy" text={shownAbility?.description ?? nativeAbility?.description ?? 'Ability details are not available.'}/>{#if effect.subsumed}<small>Helminth replacement · {helminthChoices.find(choice => choice.kind === effect.kind)?.from}</small>{/if}</span>
                 {#if effect.subsumed}<i class="frame-ability-infused">H</i>{/if}
               </button>
             {/each}
@@ -1839,7 +1841,7 @@
         {/if}
         {#if conditionalIncarnonEffects.length > 0}
           <div class="subsection-heading"><b>INCARNON PERK CONDITIONS</b><small>Applied to this calculation only</small></div>
-          <div class="include-grid">{#each conditionalIncarnonEffects as item}<label title={item.effect.sourceText}><input type="checkbox" checked={currentIncarnonConfig.activeConditions.includes(item.id)} onchange={(event) => setIncarnonCondition(item.id, event.currentTarget.checked)}/>{item.option.name}: {item.effect.condition}</label>{#if item.effect.stackMax}<label class="field compact"><span>{item.option.name} stacks (0–{item.effect.stackMax})</span><input type="number" min="0" max={item.effect.stackMax} value={currentIncarnonConfig.conditionStacks[item.id] ?? 0} onchange={(event) => setIncarnonConditionStacks(item.id, Number(event.currentTarget.value), item.effect.stackMax!)}/></label>{/if}{/each}</div>
+          <div class="include-grid">{#each conditionalIncarnonEffects as item}<label title={plainGameText(item.effect.sourceText)}><input type="checkbox" checked={currentIncarnonConfig.activeConditions.includes(item.id)} onchange={(event) => setIncarnonCondition(item.id, event.currentTarget.checked)}/>{item.option.name}: {plainGameText(item.effect.condition ?? '')}</label>{#if item.effect.stackMax}<label class="field compact"><span>{item.option.name} stacks (0–{item.effect.stackMax})</span><input type="number" min="0" max={item.effect.stackMax} value={currentIncarnonConfig.conditionStacks[item.id] ?? 0} onchange={(event) => setIncarnonConditionStacks(item.id, Number(event.currentTarget.value), item.effect.stackMax!)}/></label>{/if}{/each}</div>
         {/if}
         <div class="divider"></div>
         <div class="eyebrow">HIT CONDITIONS</div>
@@ -1975,7 +1977,7 @@
         <div class="riven-editor-body">
           <div class="ability-editor-summary">
             {#if abilityIconUrl(editorAbility)}<img src={abilityIconUrl(editorAbility)} alt="" onerror={(event) => event.currentTarget.setAttribute('hidden', '')}/>{/if}
-            <p>{editorAbility?.description ?? editorNativeAbility?.description ?? 'Ability details are not available.'}</p>
+            <p><RichGameText text={editorAbility?.description ?? editorNativeAbility?.description ?? 'Ability details are not available.'}/></p>
           </div>
           <label class="field"><span>HELMINTH ABILITY</span><select use:themedSelect aria-label="Choose a Helminth ability" value={editorEffect.subsumed ? editorEffect.kind : 'native'} onchange={(event) => setAbilityReplacement(abilityEditorSlot ?? 0, event.currentTarget.value)}>
             <option value="native">Keep {editorNativeAbility?.abilityName ?? 'native ability'}</option>
@@ -2033,7 +2035,7 @@
             {/if}
           {/each}
           {#if !weaponProfile.incarnon.hasFormModes}<p class="fineprint">The current Wiki weapon module has no transformed attack profile for this melee weapon. Evolution options are listed, but Incarnon-form damage cannot be calculated from this snapshot.</p>{/if}
-          {#if selectedEvolutionOptions.length > 0}<details class="calculation-breakdown"><summary>Selected evolution effects</summary>{#each selectedEvolutionOptions as option}<p class="fineprint"><b>{option.name}</b> · {option.description}</p>{#each option.effects as effect}<p class="fineprint">{#if supportedIncarnonEffectKinds.has(effect.kind)}Applied by simulator: {effect.sourceText}{:else}Cataloged only: {effect.sourceText}{/if}</p>{/each}{/each}</details>{/if}
+          {#if selectedEvolutionOptions.length > 0}<details class="calculation-breakdown"><summary>Selected evolution effects</summary>{#each selectedEvolutionOptions as option}<p class="fineprint"><b>{option.name}</b> · <RichGameText text={option.description}/></p>{#each option.effects as effect}<p class="fineprint">{#if supportedIncarnonEffectKinds.has(effect.kind)}Applied by simulator: {:else}Cataloged only: {/if}<RichGameText text={effect.sourceText}/></p>{/each}{/each}</details>{/if}
           {#each weaponProfile.incarnon.notes as note}<p class="fineprint">{note}</p>{/each}
         </div>
         <footer><span>Changes apply to this weapon’s damage calculation.</span><button class="riven-editor-done" onclick={() => incarnonEditorOpen = false}>Done</button></footer>
@@ -2054,8 +2056,8 @@
           <aside class="arcane-picker-details">
             {#if previewWeaponArcane}
               <img class="arcane-detail-icon" src={weaponArcaneIcon(previewWeaponArcane.name)} alt=""/><h3>{previewWeaponArcane.name}</h3>
-              <p>{(previewWeaponArcane.rankStats[Math.min(currentWeaponArcane.rank, previewWeaponArcane.rankStats.length - 1)] ?? []).join(' ') || 'No rank description available.'}</p>
-              <div class="arcane-rank-list"><b>RANK EFFECTS</b>{#each previewWeaponArcane.rankStats as stats, index}<div><span>Rank {index}</span><span>{stats.join(' ') || '—'}</span></div>{/each}</div>
+              <p><RichGameText text={(previewWeaponArcane.rankStats[Math.min(currentWeaponArcane.rank, previewWeaponArcane.rankStats.length - 1)] ?? []).join(' ') || 'No rank description available.'}/></p>
+              <div class="arcane-rank-list"><b>RANK EFFECTS</b>{#each previewWeaponArcane.rankStats as stats, index}<div><span>Rank {index}</span><RichGameText text={stats.join(' ') || '—'}/></div>{/each}</div>
             {:else}<div class="arcane-picker-empty"><span>＋</span><b>Select an Arcane to view its stats</b></div>{/if}
           </aside>
         </div>
@@ -2297,7 +2299,8 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:last-child .frame-ability-tooltip{left:auto;right:0;transform:none}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:hover .frame-ability-tooltip,:global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:focus-visible .frame-ability-tooltip{visibility:visible;opacity:1}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tooltip>b{color:var(--app-accent);font-size:10px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tooltip>span,:global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tooltip>small{color:#c1c9d0;font-size:9px;line-height:1.4}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .frame-ability-tooltip > .frame-ability-copy){color:#c1c9d0;font-size:9px;line-height:1.4}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tooltip>small{color:#c1c9d0;font-size:9px;line-height:1.4}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-summary{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px;padding:12px;background:var(--app-control);border:1px solid var(--app-line-soft)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-summary img{width:54px;height:54px;object-fit:contain;flex:0 0 auto}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-summary p{margin:0;color:#dce4ea;font-size:11px;line-height:1.5}

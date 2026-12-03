@@ -132,7 +132,7 @@
   {#if polarityFile}<img class="polarity" src={`/mod-assets/polarities/${polarityFile}.png`} alt=""/>{/if}
   <div class="card-body-text">
     <div class="card-name">{mod.name}</div>
-    <div class="card-effect">{#each richStats as stat, i}{#if i}<br/>{/if}{#each stat as segment}{#if segment.kind === 'icon'}<img class="damage-type-icon" src={segment.src} alt={segment.label} title={segment.label}/>{:else}<span>{segment.value}</span>{/if}{/each}{/each}</div>
+    <div class="card-effect">{#each richStats as stat, i}{#if i}<br/>{/if}{#each stat as segment}{#if segment.kind === 'icon'}<img class="damage-type-icon" src={segment.src} alt={segment.label} title={segment.label}/>{:else if segment.kind === 'break'}<br/>{:else}<span>{segment.value}</span>{/if}{/each}{/each}</div>
   </div>
   <div class="card-item-type">{mod.compatibility}</div>
   <div class="card-rank" aria-label={`Rank ${rank} of ${maxRank}`}>
