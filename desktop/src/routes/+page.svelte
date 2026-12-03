@@ -4,6 +4,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { emptyArcaneIcon, weaponArcaneIcon } from '$lib/arcane-icons';
   import { weaponArcaneEffects, weaponArcaneFitsWeapon, type WeaponArcaneDefinition, type WeaponArcaneEffect } from '$lib/weapon-arcanes';
+  import { calculateAbilityOutputs, type WikiAbilityDefinition } from '$lib/ability-scaling';
   import ModCard from '$lib/ModCard.svelte';
   import RichGameText from '$lib/RichGameText.svelte';
   import { plainGameText } from '$lib/mod-stat-text';
@@ -17,7 +18,7 @@
   type RivenTrait = { statId: string; value: number; negative: boolean };
   type RivenBuild = { enabled: boolean; rank: number; modPolarity: string; slotPolarity: string; traits: RivenTrait[] };
   type ActiveAbility = { kind: string; active: boolean; subsumed: boolean; stacks: number };
-  type WarframeAbility = { abilityName: string; abilityUniqueName: string; description: string };
+  type WarframeAbility = { abilityName: string; abilityUniqueName: string; description: string; wikiScaling?: WikiAbilityDefinition };
   type WarframeBaseStats = { health: number; shield: number; armor: number; energy: number; sprintSpeed: number };
   type IncarnonConfig = { adapterInstalled: boolean; evolution2: string; evolution3: string; evolution4: string; evolution5: string; freshHavocStacks: number; activeConditions: string[]; conditionStacks: Record<string, number>; statusTypes: string[] };
   type IncarnonEffect = { kind: string; value: number; chance?: number; condition?: string | null; sourceText: string; stackMax?: number };
@@ -704,6 +705,13 @@
     const localIcon = icons.byUniqueName[ability.abilityUniqueName]
       ?? icons.byAbilityName[ability.abilityName.toLowerCase()];
     return localIcon ? `/ability-icons/${localIcon}` : '';
+  }
+  function abilityScalingRows(ability: WarframeAbility | undefined, infused: boolean) {
+    if (!ability?.wikiScaling || !warframeStatValues) return [];
+    return calculateAbilityOutputs(ability.wikiScaling, warframeStatValues, {
+      infused,
+      activeAugmentNames: Object.entries(activeWarframeAugments).filter(([, active]) => active).map(([name]) => name),
+    });
   }
   function showAbilityTooltip(event: PointerEvent | FocusEvent) {
     const tile = event.currentTarget as HTMLElement;
@@ -1758,15 +1766,16 @@
               {@const nativeAbility = baseAbilitySlots[i]}
               {@const shownAbility = abilityForTile(effect, i)}
               {@const abilityName = shownAbility?.abilityName ?? nativeAbility?.abilityName ?? `Ability ${i + 1}`}
+              {@const abilityStatsRows = abilityScalingRows(shownAbility, effect.subsumed)}
               <button type="button" class="frame-ability-tile" aria-label={`Configure ${abilityName}`} onpointerenter={showAbilityTooltip} onpointerleave={hideAbilityTooltip} onfocus={showAbilityTooltip} onblur={hideAbilityTooltip} onclick={() => abilityEditorSlot = i}>
                 <span class="frame-ability-icon">{#if abilityIconUrl(shownAbility)}<img src={abilityIconUrl(shownAbility)} alt="" onerror={(event) => event.currentTarget.setAttribute('hidden', '')}/>{/if}<small>{i + 1}</small></span>
                 <span class="frame-ability-tooltip ability-tooltip" popover="manual">
                   <span class="ability-tooltip-heading"><b>{abilityName.toUpperCase()}</b><small>{warframeRank >= 30 ? 'MAX RANK' : `FRAME RANK ${warframeRank}`}</small></span>
                   {#if abilityIconUrl(shownAbility)}<span class="ability-tooltip-art"><img class="ability-tooltip-backdrop" src={abilityIconUrl(shownAbility)} alt="" onerror={(event) => event.currentTarget.setAttribute('hidden', '')}/><img class="ability-tooltip-emblem" src={abilityIconUrl(shownAbility)} alt="" onerror={(event) => event.currentTarget.setAttribute('hidden', '')}/></span>{/if}
                   <RichGameText class="frame-ability-copy" text={shownAbility?.description ?? nativeAbility?.description ?? 'Ability details are not available.'}/>
-                  {#if warframeStatValues}<span class="ability-tooltip-scaling"><b>WARFRAME SCALING</b><span class="ability-tooltip-scaling-grid">
-                    {#each [{ label: 'Strength', value: warframeStatValues.strength }, { label: 'Duration', value: warframeStatValues.duration }, { label: 'Range', value: warframeStatValues.range }, { label: 'Efficiency', value: warframeStatValues.efficiency }] as stat}
-                      <span class:modified={stat.value !== 100}><span>{stat.label}</span><b>{stat.value}%</b></span>
+                  {#if abilityStatsRows.length}<span class="ability-tooltip-scaling"><b>ABILITY STATS · MAX ABILITY RANK</b><span class="ability-tooltip-scaling-grid">
+                    {#each abilityStatsRows as stat}
+                      <span><span>{stat.label}</span><b>{stat.value}</b></span>
                     {/each}
                   </span></span>{/if}
                   {#if effect.subsumed}<small>Helminth replacement · {helminthChoices.find(choice => choice.kind === effect.kind)?.from}</small>{/if}

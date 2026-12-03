@@ -3,6 +3,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
 };
@@ -166,15 +167,15 @@ fn open(path: &Path) -> Result<Connection, String> {
 }
 
 /// Open the immutable game catalog without creating tables or enabling WAL.
-/// Polaria-data artifacts use schema v2; schema v1 remains readable for older
-/// local indexes during the transition.
+/// Polaria-data artifacts use schema v2 or newer; schema v1 remains readable
+/// for older local indexes during the transition.
 fn open_game_data(path: &Path) -> Result<(Connection, i64), String> {
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|e| format!("open game data {} read-only: {e}", path.display()))?;
     let version = conn
         .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
         .map_err(|e| format!("read game data schema version: {e}"))?;
-    if version != 1 && version != 2 {
+    if version != 1 && version != 2 && version != 3 {
         return Err(format!("unsupported game data schema version {version}"));
     }
     Ok((conn, version))
@@ -746,7 +747,7 @@ fn index_status_from_connection(
 
 pub fn status(db_path: &Path) -> Result<IndexStatus, String> {
     let (conn, version) = open_game_data(db_path)?;
-    if version == 2 {
+    if version >= 2 {
         let entity_count: u64 = conn
             .query_row("SELECT count(*) FROM search_documents", [], |r| {
                 r.get::<_, i64>(0)
@@ -808,20 +809,74 @@ fn records_for(conn: &Connection, category: &str) -> Result<Vec<Value>, String> 
 pub fn catalog(db_path: &Path) -> Result<Value, String> {
     let (conn, version) = open_game_data(db_path)?;
     let records = |category| {
-        if version == 2 {
+        if version >= 2 {
             records_for_v2(&conn, category)
         } else {
             records_for(&conn, category)
         }
     };
+    let mut warframes = records("warframe")?;
+    if version >= 3 {
+        attach_ability_scalings(&conn, &mut warframes)?;
+    }
     Ok(json!({
         "weapons": records("weapon")?,
         "mods": records("mod")?,
-        "warframes": records("warframe")?,
+        "warframes": warframes,
         "companions": records("companion")?,
         "notes": [],
         "dataSource": "SQLite local index"
     }))
+}
+
+fn attach_ability_scalings(conn: &Connection, warframes: &mut [Value]) -> Result<(), String> {
+    let mut statement = conn.prepare(
+        "SELECT a.ability_unique_name,s.wiki_name,s.wiki_revision_id,s.inputs_json,s.outputs_json \
+         FROM ability_scalings s JOIN abilities a USING(ability_id)"
+    ).map_err(|e| format!("prepare ability scaling query: {e}"))?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+            ))
+        })
+        .map_err(|e| format!("query ability scaling data: {e}"))?;
+    let mut by_unique_name = HashMap::new();
+    for row in rows {
+        let (unique_name, wiki_name, revision_id, inputs, outputs) =
+            row.map_err(|e| e.to_string())?;
+        let inputs: Value =
+            serde_json::from_str(&inputs).map_err(|e| format!("decode {wiki_name} inputs: {e}"))?;
+        let outputs: Value = serde_json::from_str(&outputs)
+            .map_err(|e| format!("decode {wiki_name} outputs: {e}"))?;
+        by_unique_name.insert(
+            unique_name,
+            json!({
+                "wikiName": wiki_name,
+                "wikiRevisionId": revision_id,
+                "inputs": inputs,
+                "outputs": outputs,
+            }),
+        );
+    }
+    for frame in warframes {
+        let Some(abilities) = frame.get_mut("abilities").and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for ability in abilities {
+            let Some(unique_name) = ability.get("abilityUniqueName").and_then(Value::as_str) else {
+                continue;
+            };
+            if let Some(scaling) = by_unique_name.get(unique_name) {
+                ability["wikiScaling"] = scaling.clone();
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Return rank-specific data for every Arcane compatible with this weapon slot.
@@ -832,7 +887,7 @@ pub fn weapon_arcane_options(db_path: &Path, slot: &str) -> Result<Vec<Value>, S
         return Err(format!("unknown weapon slot {slot:?}"));
     }
     let (conn, version) = open_game_data(db_path)?;
-    (if version == 2 {
+    (if version >= 2 {
         records_for_v2(&conn, "arcane")?
     } else {
         records_for(&conn, "arcane")?
@@ -890,7 +945,7 @@ fn weapon_arcane_compatibility(name: &str) -> Option<(&'static str, &'static str
 
 pub fn enemy_catalog(db_path: &Path) -> Result<Value, String> {
     let (conn, version) = open_game_data(db_path)?;
-    let enemies = if version == 2 {
+    let enemies = if version >= 2 {
         records_for_v2(&conn, "enemy")?
     } else {
         records_for(&conn, "enemy")?
@@ -901,7 +956,7 @@ pub fn enemy_catalog(db_path: &Path) -> Result<Value, String> {
 /// List all stored payloads in a category, in deterministic display order.
 pub fn records(db_path: &Path, category: &str) -> Result<Vec<Value>, String> {
     let (conn, version) = open_game_data(db_path)?;
-    if version == 2 {
+    if version >= 2 {
         records_for_v2(&conn, category)
     } else {
         records_for(&conn, category)
@@ -914,7 +969,7 @@ pub fn riven_stats(db_path: &Path) -> Result<Vec<Value>, String> {
 
 pub fn incarnon_catalog(db_path: &Path) -> Result<Value, String> {
     let (conn, version) = open_game_data(db_path)?;
-    let profiles = if version == 2 {
+    let profiles = if version >= 2 {
         records_for_v2(&conn, "incarnon")?
     } else {
         records_for(&conn, "incarnon")?
@@ -930,7 +985,7 @@ pub fn incarnon_catalog(db_path: &Path) -> Result<Value, String> {
 
 pub fn source_manifest(db_path: &Path, source_id: &str) -> Result<Value, String> {
     let (conn, version) = open_game_data(db_path)?;
-    let table = if version == 2 {
+    let table = if version >= 2 {
         "source_manifests"
     } else {
         "sources"
@@ -973,7 +1028,7 @@ pub fn search(
         return Ok(Vec::new());
     }
     let (conn, version) = open_game_data(db_path)?;
-    if version == 2 {
+    if version >= 2 {
         let mut stmt = conn.prepare(
             "SELECT d.entity_type,d.entity_id,d.display_name,d.summary,d.source_id,bm25(search_fts) \
              FROM search_fts JOIN search_documents d ON d.document_id=search_fts.rowid \

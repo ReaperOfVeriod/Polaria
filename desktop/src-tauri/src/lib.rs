@@ -684,6 +684,7 @@ pub fn run() {
                     .into());
                 }
             }
+            let development_ability_data = development.join("data/ability-scaling.sqlite3");
             let development_release_data = development.join("data/release/polaria-data.sqlite3");
             let development_game_data = development.join("data/local-index.sqlite3");
             let legacy_game_data = legacy_database_paths
@@ -692,6 +693,11 @@ pub fn run() {
                 .cloned();
             let game_database_path = configured_game_data
                 .or(configured_data_dir)
+                .or_else(|| {
+                    development_ability_data
+                        .is_file()
+                        .then_some(development_ability_data)
+                })
                 .or_else(|| bundled_game_data.is_file().then_some(bundled_game_data))
                 .or_else(|| {
                     development_release_data
