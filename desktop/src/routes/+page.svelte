@@ -5,6 +5,7 @@
   import { emptyArcaneIcon, weaponArcaneIcon } from '$lib/arcane-icons';
   import { weaponArcaneEffects, weaponArcaneFitsWeapon, type WeaponArcaneDefinition, type WeaponArcaneEffect } from '$lib/weapon-arcanes';
   import { calculateAbilityOutputs, type WikiAbilityDefinition } from '$lib/ability-scaling';
+  import { fuzzySearchScore } from '$lib/fuzzy-search';
   import ModCard from '$lib/ModCard.svelte';
   import RichGameText from '$lib/RichGameText.svelte';
   import { plainGameText } from '$lib/mod-stat-text';
@@ -315,7 +316,11 @@
     try { data = await invoke<InitialData>('initial_data'); rivenStats = await invoke<RivenStat[]>('riven_stat_options'); weaponArcaneDefinitions = (await Promise.all((['primary', 'secondary', 'melee'] as const).map(slot => invoke<WeaponArcaneDefinition[]>('weapon_arcane_options', { slot })))).flat(); activeAbilities = createAbilitySlots(warframe); await loadMods(weapon); warframeMods = await invoke<ModChoice[]>('mods_for_warframe'); savedLoadouts = await invoke<SavedLoadout[]>('saved_loadouts'); }
     catch (e) { error = String(e); }
   });
-  const selectedMods = $derived(mods.filter(m => (!search || m.name.toLowerCase().includes(search.toLowerCase())) && (!modPolarityFilter || (modPolarityFilter === 'none' ? !m.polarity : m.polarity === modPolarityFilter))).sort((a, b) => modSort === 'drain' ? (Math.abs(a.baseDrain) - Math.abs(b.baseDrain)) || a.name.localeCompare(b.name) : a.name.localeCompare(b.name)));
+  const selectedMods = $derived(mods
+    .map(mod => ({ mod, score: fuzzySearchScore(search, [mod.name, mod.compatibility, ...mod.rankStats.flat()]) }))
+    .filter(({ mod, score }) => score !== undefined && (!modPolarityFilter || (modPolarityFilter === 'none' ? !mod.polarity : mod.polarity === modPolarityFilter)))
+    .sort((a, b) => (search ? a.score! - b.score! : 0) || (modSort === 'drain' ? (Math.abs(a.mod.baseDrain) - Math.abs(b.mod.baseDrain)) || a.mod.name.localeCompare(b.mod.name) : a.mod.name.localeCompare(b.mod.name)))
+    .map(({ mod }) => mod));
   const availableMods = $derived(selectedMods.filter(mod => !slots.some(slot => slot.mod === mod.name) && currentWeaponExilus.mod !== mod.name));
   const weaponExilusMods = $derived(mods.filter(m => m.isUtility).sort((a, b) => a.name.localeCompare(b.name)));
   const normalFrameMods = $derived(warframeMods.filter(m => m.kind === 'WARFRAME' && compatibleWithWarframe(m)));
@@ -334,13 +339,16 @@
   const currentPassive = $derived(passiveForWarframe(warframe));
   const auraMods = $derived(warframeMods.filter(m => m.kind === 'AURA'));
   const exilusMods = $derived(warframeMods.filter(m => m.kind === 'WARFRAME' && m.isUtility && compatibleWithWarframe(m)));
-  const framePickerMods = $derived([...normalFrameMods, ...exilusMods, ...auraMods].filter((mod, index, catalog) => {
-    if (catalog.findIndex(item => item.name === mod.name) !== index) return false;
-    const query = frameSearch.trim().toLowerCase();
-    const matchesName = !query || mod.name.toLowerCase().includes(query);
-    const matchesStat = Boolean(frameSearchStat && frameModAffectsStat(mod, frameSearchStat));
-    return matchesName || matchesStat;
-  }).sort((a, b) => a.name.localeCompare(b.name)));
+  const framePickerMods = $derived([...normalFrameMods, ...exilusMods, ...auraMods]
+    .filter((mod, index, catalog) => catalog.findIndex(item => item.name === mod.name) === index)
+    .map(mod => ({
+      mod,
+      score: fuzzySearchScore(frameSearch, [mod.name, mod.compatibility, ...mod.rankStats.flat()]),
+      statMatch: Boolean(frameSearchStat && frameModAffectsStat(mod, frameSearchStat)),
+    }))
+    .filter(({ score, statMatch }) => !frameSearch.trim() || score !== undefined || statMatch)
+    .sort((a, b) => (frameSearch.trim() ? (a.score ?? Number.MAX_SAFE_INTEGER) - (b.score ?? Number.MAX_SAFE_INTEGER) : 0) || a.mod.name.localeCompare(b.mod.name))
+    .map(({ mod }) => mod));
   const availableFrameMods = $derived(framePickerMods.filter(mod => !warframeSlots.some(slot => slot.mod === mod.name) && warframeExilus.mod !== mod.name && auraSlot.mod !== mod.name && auraSlot2.mod !== mod.name));
   const weaponAugments = $derived([...warframeSlots, warframeExilus].map(slot => ({ slot, element: augmentElement(slot.mod) })).filter(item => item.element));
   const warframeCapacity = $derived(30 + Number(warframeRank) + equippedAuraSlots.reduce((sum, slot) => sum + auraCapacityBonus(slot, auraMods), 0));
