@@ -14,7 +14,7 @@
 
   type ModChoice = { name: string; imageUrl: string; rarity: string; polarity: string; baseDrain: number; maxRank: number; kind: string; isUtility: boolean; rankStats: string[][]; compatibility: string };
   type Slot = { mod: string; rank: number; polarity: string };
-  type ModDragSource = { area: 'weapon' | 'warframe' | 'companion' | 'companionClaws'; index: number };
+  type ModDragSource = { area: 'weapon' | 'warframe' | 'companion' | 'companionClaws' | 'parazon'; index: number };
   type WeaponArcaneConfig = { adapterInstalled: boolean; name: string; rank: number; stacks: number; conditionActive?: boolean };
   type WeaponSlot = 'primary' | 'secondary' | 'melee';
   type SavedLoadout = { name: string; updatedAt: string };
@@ -92,6 +92,11 @@
   let companionMods = $state<ModChoice[]>([]);
   let companionClawMods = $state<ModChoice[]>([]);
   let companionWeaponMods = $state<ModChoice[]>([]);
+  let parazonMods = $state<ModChoice[]>([]);
+  let parazonSearch = $state('');
+  let parazonSlots = $state<Slot[]>(Array.from({ length: 3 }, () => ({ mod: '', rank: 0, polarity: '' })));
+  let powerDrainReady = $state(false);
+  const powerDrainEquipped = $derived(parazonSlots.some(slot => slot.mod === 'Power Drain'));
   let companionProfile = $state<Record<string, any> | null>(null);
   let companionGenetics = $state<CompanionGenetics>({ mutagens: [], antigens: [] });
   const companionIsVulpaphyla = $derived(Boolean(companionProfile && /vulpaphyla/i.test(companion)));
@@ -207,7 +212,7 @@
   const slingStrengthRanks = [{ bonus: 10, duration: 5 }, { bonus: 20, duration: 10 }, { bonus: 30, duration: 15 }, { bonus: 40, duration: 20 }];
   const currentSlingStrength = $derived(slingStrengthRanks[Math.max(0, Math.min(3, Number(slingStrengthRank) || 0))]);
   const activeSlingStrengthBonus = $derived(focusSchool === 'Madurai' && slingStrengthUnlocked && slingStrengthActive ? currentSlingStrength.bonus : 0);
-  let abilityStrength = $derived(100 + (includeFrameMods ? warframeSlots.reduce((sum, slot) => sum + frameModStat(slot, 'Ability Strength'), 0) + frameModStat(warframeExilus, 'Ability Strength') : 0) + (includeAuras && equippedAuraSlots.some(slot => slot.mod === 'Growing Power') && growingPowerActive ? auraPercent(equippedAuraSlots.find(slot => slot.mod === 'Growing Power')!, 'Ability Strength') : 0) + (includeShards ? shards.reduce((sum, shard) => shard.effect === 'crimsonStrength' ? sum + (shard.tauforged ? 15 : 10) : sum, 0) : 0) + activeSlingStrengthBonus);
+  let abilityStrength = $derived(100 + (includeFrameMods ? warframeSlots.reduce((sum, slot) => sum + frameModStat(slot, 'Ability Strength'), 0) + frameModStat(warframeExilus, 'Ability Strength') : 0) + (includeAuras && equippedAuraSlots.some(slot => slot.mod === 'Growing Power') && growingPowerActive ? auraPercent(equippedAuraSlots.find(slot => slot.mod === 'Growing Power')!, 'Ability Strength') : 0) + (includeShards ? shards.reduce((sum, shard) => shard.effect === 'crimsonStrength' ? sum + (shard.tauforged ? 15 : 10) : 0, 0) : 0) + activeSlingStrengthBonus + (includeAbilities && powerDrainEquipped && powerDrainReady ? 50 : 0));
   const warframeStatValues = $derived.by(() => {
     const base = data?.warframeStats?.[warframe];
     if (!base) return null;
@@ -223,7 +228,7 @@
     const energyBase = ranked(base.energy) + shardFlat('azureEnergy');
     const growingPowerBonus = equippedAuraSlots.some(slot => slot.mod === 'Growing Power') && growingPowerActive
       ? auraPercent(equippedAuraSlots.find(slot => slot.mod === 'Growing Power')!, 'Ability Strength') : 0;
-    const strength = 100 + pct(['Ability Strength']) + growingPowerBonus + shardPct('crimsonStrength') + activeSlingStrengthBonus;
+    const strength = 100 + pct(['Ability Strength']) + growingPowerBonus + shardPct('crimsonStrength') + activeSlingStrengthBonus + (includeAbilities && powerDrainEquipped && powerDrainReady ? 50 : 0);
     const duration = 100 + pct(['Ability Duration']) + shardPct('crimsonDuration');
     const efficiency = 100 + pct(['Ability Efficiency']);
     const range = 100 + pct(['Ability Range']);
@@ -351,13 +356,18 @@
   });
 
   onMount(async () => {
-    try { data = await invoke<InitialData>('initial_data'); rivenStats = await invoke<RivenStat[]>('riven_stat_options'); weaponArcaneDefinitions = (await Promise.all((['primary', 'secondary', 'melee'] as const).map(slot => invoke<WeaponArcaneDefinition[]>('weapon_arcane_options', { slot })))).flat(); activeAbilities = createAbilitySlots(warframe); await loadMods(weapon); warframeMods = await invoke<ModChoice[]>('mods_for_warframe'); savedLoadouts = await invoke<SavedLoadout[]>('saved_loadouts'); }
+    try { data = await invoke<InitialData>('initial_data'); rivenStats = await invoke<RivenStat[]>('riven_stat_options'); weaponArcaneDefinitions = (await Promise.all((['primary', 'secondary', 'melee'] as const).map(slot => invoke<WeaponArcaneDefinition[]>('weapon_arcane_options', { slot })))).flat(); activeAbilities = createAbilitySlots(warframe); await loadMods(weapon); [warframeMods, parazonMods] = await Promise.all([invoke<ModChoice[]>('mods_for_warframe'), invoke<ModChoice[]>('mods_for_parazon')]); savedLoadouts = await invoke<SavedLoadout[]>('saved_loadouts'); }
     catch (e) { error = String(e); }
   });
   const selectedMods = $derived(mods
     .map(mod => ({ mod, score: fuzzySearchScore(search, [mod.name, mod.compatibility, ...mod.rankStats.flat()]) }))
     .filter(({ mod, score }) => score !== undefined && (!modPolarityFilter || (modPolarityFilter === 'none' ? !mod.polarity : mod.polarity === modPolarityFilter)))
     .sort((a, b) => (search ? a.score! - b.score! : 0) || (modSort === 'drain' ? (Math.abs(a.mod.baseDrain) - Math.abs(b.mod.baseDrain)) || a.mod.name.localeCompare(b.mod.name) : a.mod.name.localeCompare(b.mod.name)))
+    .map(({ mod }) => mod));
+  const visibleParazonMods = $derived(parazonMods
+    .map(mod => ({ mod, score: fuzzySearchScore(parazonSearch, [mod.name, mod.compatibility, ...mod.rankStats.flat()]) }))
+    .filter(({ score }) => score !== undefined)
+    .sort((a, b) => (parazonSearch.trim() ? a.score! - b.score! : 0) || a.mod.name.localeCompare(b.mod.name))
     .map(({ mod }) => mod));
   const availableMods = $derived(selectedMods.filter(mod => !slots.some(slot => slot.mod === mod.name) && currentWeaponExilus.mod !== mod.name));
   const weaponExilusMods = $derived(mods.filter(m => m.isUtility).sort((a, b) => a.name.localeCompare(b.name)));
@@ -683,6 +693,40 @@
       try { return JSON.parse(encoded) as ModDragSource; } catch { /* use in-memory source below */ }
     }
     return draggedModSource;
+  }
+  function setParazonMod(index: number, name: string) {
+    if (name && (parazonSlots.some((slot, slotIndex) => slotIndex !== index && slot.mod === name) || !parazonMods.some(mod => mod.name === name))) return;
+    const mod = parazonMods.find(item => item.name === name);
+    parazonSlots[index] = { ...parazonSlots[index], mod: mod?.name ?? '', rank: mod?.maxRank ?? 0 };
+    parazonSlots = [...parazonSlots];
+    if (!parazonSlots.some(slot => slot.mod === 'Power Drain')) powerDrainReady = false;
+    result = null;
+  }
+  function clearParazonMod(index: number) {
+    parazonSlots[index] = { ...parazonSlots[index], mod: '', rank: 0 };
+    parazonSlots = [...parazonSlots];
+    if (!parazonSlots.some(slot => slot.mod === 'Power Drain')) powerDrainReady = false;
+    result = null;
+  }
+  function dropParazonMod(event: DragEvent, index: number) {
+    allowModDrop(event);
+    const name = droppedModName(event);
+    const source = modDragSource(event);
+    if (name && source?.area === 'parazon' && source.index !== index && parazonSlots[source.index]?.mod === name) {
+      const from = parazonSlots[source.index];
+      const to = parazonSlots[index];
+      parazonSlots[source.index] = { ...from, mod: to.mod, rank: to.rank };
+      parazonSlots[index] = { ...to, mod: from.mod, rank: from.rank };
+      parazonSlots = [...parazonSlots];
+      if (!parazonSlots.some(slot => slot.mod === 'Power Drain')) powerDrainReady = false;
+      result = null;
+    } else if (name) setParazonMod(index, name);
+    endModDrag();
+  }
+  function equipFirstParazonSlot(name: string) {
+    if (parazonSlots.some(slot => slot.mod === name)) return;
+    const index = parazonSlots.findIndex(slot => !slot.mod);
+    if (index >= 0) setParazonMod(index, name);
   }
   function dropMod(event: DragEvent, index: number) {
     allowModDrop(event);
@@ -1391,7 +1435,7 @@
       weaponExilusBuilds, weaponExilusAdapters, weaponArcaneConfigs,
       incarnonConfigs, adversaryWeaponConfigs, slamCharges, heavyComboMultiplier,
       warframe, warframeBuilds, warframeSlots, warframeExilus, warframeRank, warframeForma,
-      auraSlot, auraSlot2, activeAbilities, activeWarframeAugments, companion, companionView, companionBuilds, companionWeaponBuilds, companionWeaponSelections, focusSchool, slingStrengthRank, slingStrengthUnlocked, slingStrengthActive, parazon,
+      auraSlot, auraSlot2, activeAbilities, activeWarframeAugments, companion, companionView, companionBuilds, companionWeaponBuilds, companionWeaponSelections, focusSchool, slingStrengthRank, slingStrengthUnlocked, slingStrengthActive, parazon, parazonSlots, powerDrainReady,
       shards, frameArcanes, enemy, level, steelPath,
       targetPrimed, hitZone, critMode, simulationSeconds, headMultiplier, slots, rivenBuilds,
       weaponRank, masteryRank, catalyst, includeFrameMods, includeAbilities, includeAuras,
@@ -1428,6 +1472,8 @@
       includeArcanes: true, includeCompanionEffects: true,
       companionView: 'companion', companionBuilds: {}, companionWeaponBuilds: {}, companionWeaponSelections: {},
       slingStrengthRank: 0, slingStrengthUnlocked: false, slingStrengthActive: false,
+      parazonSlots: Array.from({ length: 3 }, () => ({ mod: '', rank: 0, polarity: '' })),
+      powerDrainReady: false,
       level: 50, simulationSeconds: 10, headMultiplier: 3, hitZone: 'body', critMode: 'normal',
       weaponRank: 30, masteryRank: 0, warframeRank: 30, warframeForma: 0,
     };
@@ -1443,11 +1489,12 @@
     for (const [name, petBuild] of Object.entries(build.companionBuilds)) if (!name || !isPlainRecord(petBuild) || !isSavedSlotList(petBuild.slots, 10)) throw new Error('This saved loadout has invalid companion mods.');
     for (const [name, weaponBuild] of Object.entries(build.companionWeaponBuilds)) if (!name || !isPlainRecord(weaponBuild) || !isSavedSlotList(weaponBuild.slots, 8) || typeof weaponBuild.stance !== 'string') throw new Error('This saved loadout has invalid companion weapon mods.');
     if (!isSavedSlotList(build.slots, 8) || !isSavedSlotList(build.warframeSlots, 8)) throw new Error('This saved loadout has an invalid mod-slot layout.');
+    if (!isSavedSlotList(build.parazonSlots, 3)) throw new Error('This saved loadout has invalid Parazon mod slots.');
     if (!isSavedSlot(build.warframeExilus) || !isSavedSlot(build.auraSlot) || (build.auraSlot2 != null && !isSavedSlot(build.auraSlot2))) throw new Error('This saved loadout has invalid Aura or Exilus slot data.');
     if (!Array.isArray(build.activeAbilities) || build.activeAbilities.length !== 4 || build.activeAbilities.some((item: any) => !isPlainRecord(item) || typeof item.kind !== 'string' || typeof item.active !== 'boolean' || typeof item.subsumed !== 'boolean' || !Number.isFinite(item.stacks))) throw new Error('This saved loadout has invalid ability settings.');
     if (!Number.isInteger(build.slingStrengthRank) || build.slingStrengthRank < 0 || build.slingStrengthRank > 3 || typeof build.slingStrengthUnlocked !== 'boolean' || typeof build.slingStrengthActive !== 'boolean') throw new Error('This saved loadout has invalid Focus settings.');
     if (!Number.isFinite(build.level) || !Number.isFinite(build.simulationSeconds) || !Number.isFinite(build.headMultiplier) || !Number.isFinite(build.weaponRank) || !Number.isFinite(build.masteryRank) || !Number.isFinite(build.warframeRank) || !Number.isFinite(build.warframeForma) || !Number.isFinite(build.slamCharges) || !Number.isFinite(build.heavyComboMultiplier)) throw new Error('This saved loadout has invalid numeric settings.');
-    const requiredFlags = ['steelPath', 'targetPrimed', 'catalyst', 'includeFrameMods', 'includeAbilities', 'includeAuras', 'includeShards', 'includeArcanes', 'includeCompanionEffects'];
+    const requiredFlags = ['steelPath', 'targetPrimed', 'catalyst', 'includeFrameMods', 'includeAbilities', 'includeAuras', 'includeShards', 'includeArcanes', 'includeCompanionEffects', 'powerDrainReady'];
     if (requiredFlags.some(key => typeof build[key] !== 'boolean') || typeof build.growingPowerActive !== 'boolean') throw new Error('This saved loadout has invalid calculation settings.');
     for (const [weaponName, weaponSlots] of Object.entries(build.weaponBuilds)) {
       if (!weaponName || !isSavedSlotList(weaponSlots, 8)) throw new Error('This saved loadout has invalid saved weapon mods.');
@@ -1485,7 +1532,7 @@
       warframe = build.warframe; warframeBuilds = build.warframeBuilds; warframeSlots = build.warframeSlots;
       warframeExilus = build.warframeExilus; warframeRank = build.warframeRank; warframeForma = build.warframeForma;
       auraSlot = build.auraSlot; auraSlot2 = build.auraSlot2 ?? build.warframeBuilds?.[build.warframe]?.aura2 ?? { mod: '', rank: 0, polarity: '' }; activeAbilities = build.activeAbilities; activeWarframeAugments = build.activeWarframeAugments;
-      companion = build.companion; companionView = build.companionView ?? 'companion'; companionBuilds = build.companionBuilds ?? {}; companionWeaponBuilds = build.companionWeaponBuilds ?? {}; companionWeaponSelections = build.companionWeaponSelections ?? {}; focusSchool = build.focusSchool; slingStrengthRank = build.slingStrengthRank; slingStrengthUnlocked = build.slingStrengthUnlocked; slingStrengthActive = build.slingStrengthActive; parazon = build.parazon;
+      companion = build.companion; companionView = build.companionView ?? 'companion'; companionBuilds = build.companionBuilds ?? {}; companionWeaponBuilds = build.companionWeaponBuilds ?? {}; companionWeaponSelections = build.companionWeaponSelections ?? {}; focusSchool = build.focusSchool; slingStrengthRank = build.slingStrengthRank; slingStrengthUnlocked = build.slingStrengthUnlocked; slingStrengthActive = build.slingStrengthActive; parazon = build.parazon; parazonSlots = build.parazonSlots; powerDrainReady = build.powerDrainReady;
       shards = normalizeShards(build.shards); frameArcanes = build.frameArcanes ?? [{ name: 'none', active: false }, { name: 'none', active: false }];
       enemy = build.enemy; level = build.level; steelPath = build.steelPath;
       targetPrimed = build.targetPrimed; hitZone = build.hitZone; critMode = build.critMode;
@@ -1523,7 +1570,7 @@
           loadoutContext: {
       warframe, warframeRank, warframeForma, warframeCapacity, warframeDrain,
       warframeMods: [...warframeSlots, warframeExilus, ...equippedAuraSlots], abilityStrength, activeAbilities, activeWarframeAugments, targetPrimed, incarnonConfig: currentIncarnonConfig,
-      weapons: loadoutWeapons, selectedWeaponSlot, companion, focusSchool, parazon, adversaryWeapon: currentAdversaryWeaponConfig,
+      weapons: loadoutWeapons, selectedWeaponSlot, companion, focusSchool, parazon, parazonMods: parazonSlots, powerDrainReady: powerDrainEquipped && powerDrainReady, adversaryWeapon: currentAdversaryWeaponConfig,
             aura, shards, frameArcanes, riven: currentRiven,
             includeFrameMods, includeAbilities, includeAuras, includeShards, includeArcanes, includeCompanionEffects,
           },
@@ -2257,7 +2304,38 @@
       {/if}
     </div>
     {:else if activeScreen === 'parazon'}
-    <div class="build-column"><section class="panel"><label class="field"><span>CONFIGURATION NAME</span><input bind:value={parazon} onchange={() => result = null}/></label><p class="fineprint">Parazon mods and mercy-triggered effects are tracked as configuration only; they do not change this direct-hit simulation.</p></section></div>
+    <div class="build-column parazon-page">
+      <section class="panel parazon-build-panel">
+        <div class="subsection-heading parazon-heading"><b>PARAZON MODS</b><small>{parazonSlots.filter(slot => slot.mod).length} / 3 equipped</small></div>
+        <div class="slots weapon-slots-grid parazon-slots-grid" aria-label="Parazon mod slots">
+          {#each parazonSlots as slot, index}
+            {@const equipped = parazonMods.find(mod => mod.name === slot.mod)}
+            <div class="slot-row parazon-slot" class:slot-filled={Boolean(slot.mod)} class:drop-neutral={Boolean(draggedModName)} role="group" aria-label={`Parazon mod slot ${index + 1}; drop a Parazon mod here`} ondragover={allowModDrop} ondrop={(event) => dropParazonMod(event, index)}>
+              {#if equipped}
+                <div class="parazon-slot-controls"><span>SLOT {index + 1}</span>{#if equipped.maxRank > 0}<label class="rank-control">RANK <input aria-label={`Rank for ${equipped.name}`} type="number" min="0" max={equipped.maxRank} value={slot.rank} onchange={(event) => { parazonSlots[index] = { ...slot, rank: Math.max(0, Math.min(equipped.maxRank, Number(event.currentTarget.value) || 0)) }; parazonSlots = [...parazonSlots]; result = null; }}/></label>{/if}</div>
+                <ModCard mod={equipped} rank={slot.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => clearParazonMod(index)} onDragStart={(event) => startModDrag(event, equipped.name, { area: 'parazon', index })} onDragEnd={endModDrag}/>
+              {:else}
+                <div class="parazon-slot-label">SLOT {index + 1}</div>
+                <div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty Parazon slot</b><small>Drop a Parazon mod here</small></div>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </section>
+      {#if powerDrainEquipped}
+        <label class="steel-toggle parazon-power-drain"><input type="checkbox" checked={powerDrainReady} onchange={(event) => { powerDrainReady = event.currentTarget.checked; result = null; }}/><span class="switch"></span><span><b>Power Drain ready for next cast</b><small>Turn this on after a Mercy kill. The next modeled ability cast gets +50% Ability Strength.</small></span><span class="tag">MERCY</span></label>
+      {/if}
+      <section class="mod-library parazon-library" aria-label="Available Parazon mods">
+        <div class="subsection-heading"><b>PARAZON MOD COLLECTION</b><small>{visibleParazonMods.length} available · click or drag to equip</small></div>
+        <label class="search"><span>⌕</span><input aria-label="Search Parazon mods" placeholder="Find a Parazon mod…" bind:value={parazonSearch}/><small>{visibleParazonMods.length}</small></label>
+        <div class="parazon-mod-grid" aria-label="Available Parazon mods">
+          {#each visibleParazonMods as mod (mod.name)}
+            {@const equipped = parazonSlots.some(slot => slot.mod === mod.name)}
+            <ModCard {mod} rank={mod.maxRank} variant="library" previewScale={interfaceScale} {equipped} onDragStart={(event) => startModDrag(event, mod.name)} onDragEnd={endModDrag} onActivate={() => equipFirstParazonSlot(mod.name)}/>
+          {:else}<p class="fineprint">No Parazon mods match this search.</p>{/each}
+        </div>
+      </section>
+    </div>
     {:else if activeScreen === 'loadouts'}
     <div class="loadouts-page">
       <section class="panel loadouts-intro">
@@ -2861,4 +2939,6 @@
   .companion-panel{display:grid;gap:12px}.companion-header{display:flex;align-items:end;justify-content:space-between;gap:18px}.companion-header .field{width:min(420px,46%);margin:0}.companion-screen-label{align-self:center;padding:8px 11px;border:1px solid var(--app-line);color:var(--app-focus);background:color-mix(in srgb,var(--app-focus) 8%,var(--app-control));font-size:9px;font-weight:800;letter-spacing:.7px}.companion-empty{min-height:190px;display:grid;align-content:center;justify-items:center;gap:7px;border:1px dashed var(--app-line-soft);color:var(--app-text)}.companion-empty small{color:var(--app-muted);font-size:10px}.companion-build-layout{display:grid;grid-template-columns:minmax(210px,.95fr) minmax(0,3fr);gap:10px;align-items:stretch}.companion-stats{align-content:start;padding:12px;background:color-mix(in srgb,var(--app-control) 70%,var(--ed-bg))}.companion-stats .subsection-heading{margin:0 0 10px}.companion-stats .frame-vitals-list{display:grid}.companion-genetics{display:grid;gap:7px;margin-top:12px;padding-top:10px;border-top:1px solid var(--app-line-soft)}.companion-genetics .subsection-heading{margin:0}.genetics-columns{display:grid;grid-template-columns:1fr 1fr;gap:7px}.genetics-columns fieldset{display:grid;gap:5px;min-width:0;margin:0;padding:6px;border:1px solid var(--app-line-soft)}.genetics-columns legend,.genetics-resistance>b,.genetics-polarities>b{padding:0 3px;color:var(--app-muted);font-size:8px;font-weight:800;letter-spacing:.55px}.genetics-columns label{display:flex;align-items:center;gap:5px;min-width:0;color:var(--app-text);font-size:9px;cursor:pointer}.genetics-columns label input{flex:0 0 auto;margin:0;accent-color:var(--app-accent)}.genetics-columns label span{display:grid;min-width:0}.genetics-columns label small{color:var(--app-muted);font-size:8px;white-space:nowrap}.genetics-resistance,.genetics-polarities{display:grid;gap:4px}.genetics-resistance>div{display:flex;flex-wrap:wrap;gap:4px}.genetics-resistance>div span{display:flex;gap:4px;padding:3px 5px;background:var(--app-control);color:var(--app-muted);font-size:8px}.genetics-resistance strong{color:var(--app-text)}.genetics-polarities>span{color:var(--app-text);font-size:9px}.companion-equipment{min-width:0}.companion-slot-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;align-content:start}.companion-slot-grid.claw-slots{grid-template-columns:repeat(4,minmax(0,1fr))}.companion-slot{display:flex;min-width:0;min-height:156px;flex-direction:column;gap:4px;padding:5px;border:1px solid var(--app-line-soft);background:linear-gradient(145deg,#0e1720,#0a1016)}.companion-slot .slot-options{min-height:24px;flex-wrap:nowrap}.companion-slot .slot-options select{max-width:118px;padding:4px 6px;font-size:9px}.companion-slot .rank-control{gap:4px;font-size:8px}.companion-slot .rank-control input{width:39px;padding:4px}.companion-slot .slot-dropzone{flex:1;min-height:110px}.companion-slot:has(:global(.mod-card-host.equipped)){justify-content:start}.companion-slot :global(.mod-card-host.equipped){width:100%;height:auto;min-width:0;flex:1}.companion-slot :global(.mod-card-host.equipped .mod-card-face){width:100%;height:100%}.companion-slot.drop-match{border-color:#5bd98c;box-shadow:0 0 0 1px #5bd98c55,inset 0 0 20px #2bcb6d24}.companion-slot.drop-mismatch{border-color:#ee5766;box-shadow:0 0 0 1px #ee576655}.companion-slot.drop-neutral{border-color:var(--app-accent)}.companion-stance{max-width:340px;margin:0 0 10px}.companion-stance :global(.polaria-select){width:100%}.companion-library{position:relative;margin:0;padding:12px;border:1px solid var(--app-line-soft);background:var(--ed-panel);box-shadow:none;backdrop-filter:none}.companion-library .subsection-heading{margin:0 0 8px}.companion-library .search{margin:0 0 10px}.companion-mod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:10px;max-height:360px;overflow:auto;padding:2px 3px 8px;overscroll-behavior:contain}.companion-mod-grid :global(.mod-card-host.library){width:100%;height:112px;min-width:0}.companion-mod-grid :global(.mod-card-face){top:10px;width:100%;height:78px}
   @media(max-width:850px){.companion-build-layout{grid-template-columns:minmax(0,1fr)}.companion-slot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.companion-slot-grid.claw-slots{grid-template-columns:repeat(2,minmax(0,1fr))}.companion-header{align-items:stretch;flex-direction:column}.companion-header .field{width:100%}.companion-screen-label{align-self:flex-start}}
 
+  .parazon-page{display:grid;align-content:start;gap:12px}.parazon-build-panel{display:grid;gap:0}.parazon-heading{margin:0 0 10px}.parazon-slots-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.parazon-slot{min-height:178px;padding:8px}.parazon-slot-controls,.parazon-slot-label{display:flex;align-items:center;justify-content:space-between;min-height:24px;color:var(--app-muted);font-size:8px;font-weight:800;letter-spacing:.65px}.parazon-slot-controls .rank-control{gap:5px;font-size:8px}.parazon-slot-controls .rank-control input{width:42px;height:22px;padding:2px 4px;font-size:10px}.parazon-slot .slot-dropzone{width:min(190px,100%);min-height:0;aspect-ratio:190 / 145;align-self:center}.parazon-slot>:global(.mod-card-host.equipped){width:min(190px,100%);height:145px;align-self:center}.parazon-slot.drop-neutral{border-color:var(--app-accent)}.parazon-power-drain{margin-top:12px}.parazon-library{position:relative;margin:0;padding:12px;border:1px solid var(--app-line-soft);background:var(--ed-panel);box-shadow:none;backdrop-filter:none}.parazon-library .subsection-heading{margin:0 0 8px}.parazon-library .search{margin:0 0 10px}.parazon-mod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;max-height:390px;overflow:auto;padding:2px 3px 8px;overscroll-behavior:contain}.parazon-mod-grid :global(.mod-card-host.library){width:100%;height:auto;min-width:0;aspect-ratio:190 / 102}.parazon-mod-grid :global(.mod-card-face){width:100%;height:auto;aspect-ratio:190 / 102}
+  @media(max-width:700px){.parazon-slots-grid{grid-template-columns:1fr}.parazon-mod-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
 </style>

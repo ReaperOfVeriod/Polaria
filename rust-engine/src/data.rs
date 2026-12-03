@@ -898,6 +898,48 @@ pub fn list_mods_for_warframe_db(db_path: &Path) -> Result<Vec<Value>, String> {
     list_mods_for_warframe_from_catalog(&crate::database::catalog(db_path)?)
 }
 
+/// Return standard Parazon hacking and Mercy mods. The Parazon export also
+/// includes Immortal/Requiem and newer special-event mods; those are not part
+/// of the regular three-slot Parazon loadout.
+pub fn list_mods_for_parazon_db(db_path: &Path) -> Result<Vec<Value>, String> {
+    let catalog = crate::database::catalog(db_path)?;
+    let mut grouped: HashMap<String, Vec<Value>> = HashMap::new();
+    for item in catalog["mods"]
+        .as_array()
+        .ok_or("mod catalog is missing")?
+        .iter()
+        .filter(|item| item["type"].as_str() == Some("PARAZON"))
+        .filter(|item| {
+            let unique_name = string_field(item, "uniqueName").to_ascii_lowercase();
+            unique_name.contains("/dataspike/cipher/")
+                || unique_name.contains("/dataspike/assassin/")
+                || unique_name.contains("/warframe/avatartimelimitincrease")
+        })
+    {
+        grouped
+            .entry(string_field(item, "lookupName"))
+            .or_default()
+            .push(item.clone());
+    }
+    let mut mods: Vec<Value> = grouped
+        .into_values()
+        .map(|choices| {
+            let refs = choices.iter().collect::<Vec<_>>();
+            prefer_canonical_mod_variant(refs)
+                .into_iter()
+                .max_by_key(|item| item["fusionLimit"].as_u64().unwrap_or(0))
+                .cloned()
+                .unwrap_or_else(|| choices[0].clone())
+        })
+        .collect();
+    mods.sort_by(|a, b| {
+        string_field(a, "name")
+            .to_lowercase()
+            .cmp(&string_field(b, "name").to_lowercase())
+    });
+    Ok(mods)
+}
+
 fn list_mods_for_warframe_from_catalog(catalog: &Value) -> Result<Vec<Value>, String> {
     let mut grouped: HashMap<String, Vec<Value>> = HashMap::new();
     for item in catalog["mods"]

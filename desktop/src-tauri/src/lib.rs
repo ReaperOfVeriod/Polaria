@@ -205,6 +205,12 @@ fn mods_for_warframe(state: State<'_, AppState>) -> Result<Vec<ModChoice>, Strin
 }
 
 #[tauri::command]
+fn mods_for_parazon(state: State<'_, AppState>) -> Result<Vec<ModChoice>, String> {
+    let mods = polaria_engine::data::list_mods_for_parazon_db(&state.game_database_path)?;
+    Ok(to_mod_choices(mods))
+}
+
+#[tauri::command]
 fn companion_profile(companion: String, state: State<'_, AppState>) -> Result<Value, String> {
     let companions =
         polaria_engine::database::records(&state.game_database_path, "companion_item")?;
@@ -837,6 +843,7 @@ pub fn run() {
             mods_for_weapon,
             weapon_arcane_options,
             mods_for_warframe,
+            mods_for_parazon,
             companion_profile,
             mods_for_companion,
             weapon_profile,
