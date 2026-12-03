@@ -206,14 +206,31 @@ fn mods_for_warframe(state: State<'_, AppState>) -> Result<Vec<ModChoice>, Strin
 fn companion_profile(companion: String, state: State<'_, AppState>) -> Result<Value, String> {
     let companions =
         polaria_engine::database::records(&state.game_database_path, "companion_item")?;
-    companions
+    let profile = companions
         .into_iter()
         .find(|item| {
             item["name"]
                 .as_str()
                 .is_some_and(|name| name.eq_ignore_ascii_case(&companion))
         })
-        .ok_or_else(|| format!("companion profile for {companion:?} is missing"))
+        .ok_or_else(|| format!("companion profile for {companion:?} is missing"))?;
+    Ok(with_companion_recovery_time(profile, &companion))
+}
+
+fn with_companion_recovery_time(mut profile: Value, companion: &str) -> Value {
+    // Public Export has Health, Shield, Armor and Power, but omits the
+    // in-game companion recovery timer. The Wiki documents 60s for companions
+    // after the rework; Venari retains her distinct 45s respawn timer.
+    // Sources: https://wiki.warframe.com/w/Companions and
+    // https://wiki.warframe.com/w/Venari
+    if profile.get("recoveryTime").is_none() {
+        profile["recoveryTime"] = json!(if companion.to_ascii_lowercase().starts_with("venari") {
+            45
+        } else {
+            60
+        });
+    }
+    profile
 }
 
 #[tauri::command]
@@ -836,10 +853,26 @@ pub fn run() {
 mod tests {
     use super::{
         BuildRequest, LoadoutBonus, apply_loadout_effects, build_result_from_database,
-        valence_for_case,
+        valence_for_case, with_companion_recovery_time,
     };
     use serde_json::json;
     use std::{path::PathBuf, sync::OnceLock};
+
+    #[test]
+    fn companion_profiles_get_the_correct_recovery_stat_name_and_value() {
+        assert_eq!(
+            with_companion_recovery_time(json!({"power":100}), "Panzer Vulpaphyla")["recoveryTime"],
+            60
+        );
+        assert_eq!(
+            with_companion_recovery_time(json!({}), "Venari Prime")["recoveryTime"],
+            45
+        );
+        assert_eq!(
+            with_companion_recovery_time(json!({"recoveryTime":30}), "Wyrm")["recoveryTime"],
+            30
+        );
+    }
 
     fn indexed_database() -> &'static PathBuf {
         static PATH: OnceLock<PathBuf> = OnceLock::new();

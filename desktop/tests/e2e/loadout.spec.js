@@ -22,8 +22,8 @@ test.beforeEach(async ({ page }) => {
         };
         if (command === 'riven_stat_options' || command === 'saved_loadouts' || command === 'mods_for_warframe') return [];
         if (command === 'companion_profile') return args.companion === 'Wyrm'
-          ? { name: 'Wyrm', health: 560, shield: 250, armor: 80, power: 100, productCategory: 'Sentinels', description: 'Sentinel test profile.' }
-          : { name: args.companion, health: 680, shield: 370, armor: 300, power: 100, productCategory: 'KubrowPets', description: 'Vulpaphyla test profile.' };
+          ? { name: 'Wyrm', health: 560, shield: 250, armor: 80, power: 100, recoveryTime: 60, productCategory: 'Sentinels', description: 'Sentinel test profile.' }
+          : { name: args.companion, health: 680, shield: 370, armor: 300, power: 100, recoveryTime: 60, productCategory: 'KubrowPets', description: 'Vulpaphyla test profile.' };
         if (command === 'mods_for_companion') return args.claws
           ? [
               { ...modFixture, name: 'Bite', kind: 'MELEE', maxRank: 10, compatibility: 'Claws' },
@@ -31,6 +31,9 @@ test.beforeEach(async ({ page }) => {
             ]
           : [
               { ...modFixture, name: 'Viral Quills', kind: 'KAVAT', maxRank: 3, compatibility: 'Panzer Vulpaphyla' },
+              { ...modFixture, name: 'Enhanced Vitality', kind: 'SENTINEL', maxRank: 10, compatibility: 'COMPANION', rankStats: Array.from({ length: 11 }, (_, rank) => [`+${rank * 25}% Health`]) },
+              { ...modFixture, name: 'Link Redirection', kind: 'SENTINEL', maxRank: 10, compatibility: 'COMPANION', rankStats: Array.from({ length: 11 }, (_, rank) => [`Increase Shield by +${rank * 12.5}% of Warframe's Max Shield`]) },
+              { ...modFixture, name: 'Medi-Pet Kit', kind: 'SENTINEL', maxRank: 5, compatibility: 'COMPANION', rankStats: Array.from({ length: 6 }, (_, rank) => [`-${rank * 3}s Companion Recovery Time`]) },
               { ...modFixture, name: 'Fetch', kind: 'SENTINEL', maxRank: 5, compatibility: 'BEAST' },
             ];
         if (command === 'weapon_arcane_options') return [];
@@ -117,6 +120,15 @@ test('companion and claw builds use separate slots and compatible mod collection
   await expect(page.getByRole('group', { name: 'Companion mod slot 10; drop a mod here' })).toBeVisible();
   await page.getByRole('button', { name: /Viral Quills/ }).click();
   await expect(page.getByRole('group', { name: 'Companion mod slot 1; drop a mod here' })).toContainText('Viral Quills');
+  await expect(page.locator('.companion-stats')).toContainText('Recovery Time');
+  await expect(page.locator('.companion-stats')).toContainText('60s');
+  await expect(page.locator('.companion-stats')).not.toContainText('Energy');
+  await page.getByRole('button', { name: /Enhanced Vitality/ }).click();
+  await expect(page.locator('.companion-stats')).toContainText('2,380');
+  await page.getByRole('button', { name: /Link Redirection/ }).click();
+  await expect(page.locator('.companion-stats')).toContainText('708');
+  await page.getByRole('button', { name: /Medi-Pet Kit/ }).click();
+  await expect(page.locator('.companion-stats')).toContainText('45s');
 
   await expect(page.getByRole('button', { name: 'Companion weapon' })).toBeVisible();
   await page.getByRole('button', { name: 'Companion weapon' }).click();

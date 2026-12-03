@@ -1230,6 +1230,36 @@
   const companionModChoices = $derived(companionView === 'weapon' ? companionWeaponMods : companionMods);
   const companionStances = $derived(companionClawMods.filter(mod => mod.kind === 'STANCE'));
   const visibleCompanionMods = $derived(companionModChoices.filter(mod => !search || mod.name.toLowerCase().includes(search.toLowerCase())));
+  const companionStatValues = $derived.by(() => {
+    if (!companionProfile) return null;
+    const bases = {
+      health: Number(companionProfile.health ?? 0),
+      shield: Number(companionProfile.shield ?? 0),
+      armor: Number(companionProfile.armor ?? 0),
+    };
+    const linkedFrameStats = warframeStatValues ?? { health: 0, shield: 0, armor: 0 };
+    const totals = { ...bases };
+    let recoveryTime = Number(companionProfile.recoveryTime ?? 60);
+    for (const slot of companionSlots) {
+      const mod = companionMods.find(item => item.name === slot.mod);
+      const lines = mod?.rankStats[Math.min(mod.maxRank, Math.max(0, Number(slot.rank) || 0))] ?? [];
+      for (const line of lines) {
+        const stat = line.toLowerCase();
+        for (const key of ['health', 'shield', 'armor'] as const) {
+          const label = key === 'shield' ? 'Shield(?: Capacity)?' : key;
+          const linked = line.match(new RegExp(`(?:increase|max)\\s+${label}\\s+(?:by\\s+)?\\+?([\\d.]+)%\\s+of\\s+Warframe(?:'s)?\\s+Max\\s+${label}`, 'i'));
+          const direct = line.match(new RegExp(`\\+([\\d.]+)%\\s+(?:Maximum\\s+)?${label}(?:\\b|$)`, 'i'));
+          if (linked) totals[key] += Number(linked[1]) / 100 * Number(linkedFrameStats[key] ?? 0);
+          if (direct && !stat.includes("of warframe")) totals[key] += bases[key] * Number(direct[1]) / 100;
+        }
+        const recoveryChange = line.match(/(-[\d.]+)s\s+(?:Companion\s+)?Recovery Time/i);
+        const recoveryReduction = line.match(/recovery time reduced by ([\d.]+)s/i);
+        if (recoveryChange) recoveryTime += Number(recoveryChange[1]);
+        else if (recoveryReduction) recoveryTime -= Number(recoveryReduction[1]);
+      }
+    }
+    return { health: Math.round(totals.health), shield: Math.round(totals.shield), armor: Math.round(totals.armor), recoveryTime: Math.max(0, recoveryTime) };
+  });
   function setAttackMode(mode: string) {
     attackMode = mode;
     weaponModes = { ...weaponModes, [weapon]: mode };
@@ -2094,7 +2124,7 @@
               {:else if companionView === 'weapon' && companionIsRobotic}
                 <p class="fineprint">Choose the Sentinel or robotic companion weapon equipped in-game to load its stats and compatible mods.</p>
               {:else if companionProfile}
-                <div class="frame-vitals-list"><div class="weapon-stat-row"><span>Health</span><b>{Number(companionProfile.health ?? 0).toLocaleString()}</b></div><div class="weapon-stat-row"><span>Shield</span><b>{Number(companionProfile.shield ?? 0).toLocaleString()}</b></div><div class="weapon-stat-row"><span>Armor</span><b>{Number(companionProfile.armor ?? 0).toLocaleString()}</b></div>{#if companionProfile.power != null}<div class="weapon-stat-row"><span>Energy</span><b>{Number(companionProfile.power).toLocaleString()}</b></div>{/if}</div>
+                {#if companionStatValues}<div class="frame-vitals-list"><div class="weapon-stat-row"><span>Health</span><b>{companionStatValues.health.toLocaleString()}</b></div><div class="weapon-stat-row"><span>Shield</span><b>{companionStatValues.shield.toLocaleString()}</b></div><div class="weapon-stat-row"><span>Armor</span><b>{companionStatValues.armor.toLocaleString()}</b></div><div class="weapon-stat-row"><span>Recovery Time</span><b>{companionStatValues.recoveryTime}s</b></div></div>{/if}
                 {#if companionProfile.description}<p class="fineprint">{plainGameText(companionProfile.description)}</p>{/if}
               {/if}
             </aside>
