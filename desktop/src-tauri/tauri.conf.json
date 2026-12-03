@@ -27,6 +27,7 @@
     "active": true,
     "targets": "all",
     "resources": {
+      "../../rust-engine/data/release/polaria-data.sqlite3": "engine-data/polaria-data.sqlite3",
       "../../rust-engine/data/normalized/catalog.json": "engine-data/data/normalized/catalog.json",
       "../../rust-engine/data/normalized/enemies.json": "engine-data/data/normalized/enemies.json",
       "../../rust-engine/data/normalized/manifest.json": "engine-data/data/normalized/manifest.json",

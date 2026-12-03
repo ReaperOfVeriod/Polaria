@@ -681,6 +681,7 @@ pub fn run() {
                     .into());
                 }
             }
+            let development_release_data = development.join("data/release/polaria-data.sqlite3");
             let development_game_data = development.join("data/local-index.sqlite3");
             let legacy_game_data = legacy_database_paths
                 .iter()
@@ -690,6 +691,11 @@ pub fn run() {
                 .or(configured_data_dir)
                 .or_else(|| bundled_game_data.is_file().then_some(bundled_game_data))
                 .or_else(|| {
+                    development_release_data
+                        .is_file()
+                        .then_some(development_release_data)
+                })
+                .or_else(|| {
                     development_game_data
                         .is_file()
                         .then_some(development_game_data)
@@ -697,9 +703,8 @@ pub fn run() {
                 .or(legacy_game_data)
                 .unwrap_or_else(|| app_data.join("polaria-game-v1.sqlite3"));
 
-            // Keep the existing desktop usable until a versioned v2 artifact is
-            // packaged. This is a one-time compatibility index, never used when
-            // POLARIA_DATA_DB or the bundled data artifact is available.
+            // Keep legacy v1 indexes usable until the pinned v2 artifact is
+            // installed locally or bundled. A selected v2 artifact always wins.
             if !game_database_path.exists() {
                 polaria_engine::database::sync_index(&data_root, &game_database_path)
                     .map_err(std::io::Error::other)?;

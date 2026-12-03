@@ -1,6 +1,6 @@
 # Local game-data database
 
-The app reads a versioned, immutable SQLite game-data artifact built by [Polaria-data](https://github.com/ReaperOfVeriod/Polaria-data). This separates reviewed upstream snapshots and their provenance from the app and from user-owned data. The v2 game database opens read-only and requires no indexing at startup. Until a v2 artifact is bundled, older installs can still use the legacy v1 index fallback. Mod-card artwork is loaded from the Public Export CDN when available.
+The app reads a versioned, immutable SQLite game-data artifact built by [Polaria-data](https://github.com/ReaperOfVeriod/Polaria-data). This separates reviewed upstream snapshots and their provenance from the app and from user-owned data. The v2 game database opens read-only and requires no indexing at startup. The desktop bundles the version pinned in `polaria-data.lock.json`; the legacy v1 index remains a fallback for older installs.
 
 ## What is indexed
 
@@ -8,20 +8,21 @@ The global search covers normalized weapons, mods, Warframes and abilities, comp
 
 ## Where it lives
 
-- Game data: the bundled `engine-data/polaria-data.sqlite3` when present. During development, set `POLARIA_DATA_DB` to the artifact file, or set `POLARIA_DATA_DIR` to the Polaria-data checkout. `POLARIA_DATA_DB` takes precedence.
+- Game data: the bundled `engine-data/polaria-data.sqlite3` when present. For development, run `python3 scripts/fetch_data_artifact.py` to download and verify the release pinned in `polaria-data.lock.json` into `rust-engine/data/release/`. Set `POLARIA_DATA_DB` to a custom artifact or `POLARIA_DATA_DIR` to a Polaria-data checkout to override it.
 - User data: Tauri's OS-specific application data directory as `polaria-user.sqlite3`. Saved loadouts and future user-owned records live here, separate from the read-only game catalog.
 - Legacy CLI index: `rust-engine/data/local-index.sqlite3` remains available for the existing indexing CLI and compatibility fallback.
 
 The Tauri application identifier remains `com.reaper.warframedamagelab`, preserving the existing OS-specific user-data directory. On first launch with the split storage, saved builds and related user tables are copied idempotently from the previous combined database; the original file is left in place.
 
-For local development with an artifact built by Polaria-data:
+For local development with the pinned private release, authenticate with `gh auth login`, then fetch the artifact and start the app:
 
 ```sh
+python3 scripts/fetch_data_artifact.py
 cd desktop
-POLARIA_DATA_DB=/path/to/Polaria-data/artifacts/local/polaria-data.sqlite3 npm run tauri dev
+npm run tauri dev
 ```
 
-Public artifact releases remain a separate publishing step. The app can consume local schema-v2 artifacts now; a release pin and bundling policy should be added after the data repository's source and redistribution review is complete.
+Run the same fetch step before `npm run tauri build`; Tauri includes that verified database as a resource. The release is private. Public artifact releases remain disabled pending the data repository's source and redistribution review.
 
 ## Commands
 
