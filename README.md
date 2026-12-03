@@ -1,4 +1,4 @@
-# Polaria
+# Polaria - THIS IS HEAVILY WIP.
 
 An independent Warframe data pipeline and damage simulation engine written in Rust, with a Svelte and Tauri desktop interface. The simulator is an early MVP and does not claim exact in-game parity.
 
