@@ -103,6 +103,9 @@
   let focusSchool = $state('Naramon');
   let parazon = $state('Standard');
   let shards = $state(Array.from({ length: 5 }, () => ({ color: '', effect: 'none', tauforged: false, violetHighEnergy: false })));
+  let slingStrengthRank = $state(0);
+  let slingStrengthUnlocked = $state(false);
+  let slingStrengthActive = $state(false);
   let shardEditorOpen = $state(false);
   let frameArcanes = $state([{ name: 'none', active: false }, { name: 'none', active: false }]);
   let frameArcaneEditorOpen = $state(false);
@@ -198,7 +201,10 @@
   let includeArcanes = $state(true);
   let includeCompanionEffects = $state(true);
   let growingPowerActive = $state(false);
-  let abilityStrength = $derived(100 + (includeFrameMods ? warframeSlots.reduce((sum, slot) => sum + frameModStat(slot, 'Ability Strength'), 0) + frameModStat(warframeExilus, 'Ability Strength') : 0) + (includeAuras && equippedAuraSlots.some(slot => slot.mod === 'Growing Power') && growingPowerActive ? auraPercent(equippedAuraSlots.find(slot => slot.mod === 'Growing Power')!, 'Ability Strength') : 0));
+  const slingStrengthRanks = [{ bonus: 10, duration: 5 }, { bonus: 20, duration: 10 }, { bonus: 30, duration: 15 }, { bonus: 40, duration: 20 }];
+  const currentSlingStrength = $derived(slingStrengthRanks[Math.max(0, Math.min(3, Number(slingStrengthRank) || 0))]);
+  const activeSlingStrengthBonus = $derived(focusSchool === 'Madurai' && slingStrengthUnlocked && slingStrengthActive ? currentSlingStrength.bonus : 0);
+  let abilityStrength = $derived(100 + (includeFrameMods ? warframeSlots.reduce((sum, slot) => sum + frameModStat(slot, 'Ability Strength'), 0) + frameModStat(warframeExilus, 'Ability Strength') : 0) + (includeAuras && equippedAuraSlots.some(slot => slot.mod === 'Growing Power') && growingPowerActive ? auraPercent(equippedAuraSlots.find(slot => slot.mod === 'Growing Power')!, 'Ability Strength') : 0) + (includeShards ? shards.reduce((sum, shard) => shard.effect === 'crimsonStrength' ? sum + (shard.tauforged ? 15 : 10) : sum, 0) : 0) + activeSlingStrengthBonus);
   const warframeStatValues = $derived.by(() => {
     const base = data?.warframeStats?.[warframe];
     if (!base) return null;
@@ -214,7 +220,7 @@
     const energyBase = ranked(base.energy) + shardFlat('azureEnergy');
     const growingPowerBonus = equippedAuraSlots.some(slot => slot.mod === 'Growing Power') && growingPowerActive
       ? auraPercent(equippedAuraSlots.find(slot => slot.mod === 'Growing Power')!, 'Ability Strength') : 0;
-    const strength = 100 + pct(['Ability Strength']) + growingPowerBonus + shardPct('crimsonStrength');
+    const strength = 100 + pct(['Ability Strength']) + growingPowerBonus + shardPct('crimsonStrength') + activeSlingStrengthBonus;
     const duration = 100 + pct(['Ability Duration']) + shardPct('crimsonDuration');
     const efficiency = 100 + pct(['Ability Efficiency']);
     const range = 100 + pct(['Ability Range']);
@@ -1379,7 +1385,7 @@
       weaponExilusBuilds, weaponExilusAdapters, weaponArcaneConfigs,
       incarnonConfigs, adversaryWeaponConfigs, slamCharges, heavyComboMultiplier,
       warframe, warframeBuilds, warframeSlots, warframeExilus, warframeRank, warframeForma,
-      auraSlot, auraSlot2, activeAbilities, activeWarframeAugments, companion, companionView, companionBuilds, companionWeaponBuilds, companionWeaponSelections, focusSchool, parazon,
+      auraSlot, auraSlot2, activeAbilities, activeWarframeAugments, companion, companionView, companionBuilds, companionWeaponBuilds, companionWeaponSelections, focusSchool, slingStrengthRank, slingStrengthUnlocked, slingStrengthActive, parazon,
       shards, frameArcanes, enemy, level, steelPath,
       targetPrimed, hitZone, critMode, simulationSeconds, headMultiplier, slots, rivenBuilds,
       weaponRank, masteryRank, catalyst, includeFrameMods, includeAbilities, includeAuras,
@@ -1415,6 +1421,7 @@
       includeFrameMods: true, includeAbilities: true, includeAuras: true, includeShards: true,
       includeArcanes: true, includeCompanionEffects: true,
       companionView: 'companion', companionBuilds: {}, companionWeaponBuilds: {}, companionWeaponSelections: {},
+      slingStrengthRank: 0, slingStrengthUnlocked: false, slingStrengthActive: false,
       level: 50, simulationSeconds: 10, headMultiplier: 3, hitZone: 'body', critMode: 'normal',
       weaponRank: 30, masteryRank: 0, warframeRank: 30, warframeForma: 0,
     };
@@ -1432,6 +1439,7 @@
     if (!isSavedSlotList(build.slots, 8) || !isSavedSlotList(build.warframeSlots, 8)) throw new Error('This saved loadout has an invalid mod-slot layout.');
     if (!isSavedSlot(build.warframeExilus) || !isSavedSlot(build.auraSlot) || (build.auraSlot2 != null && !isSavedSlot(build.auraSlot2))) throw new Error('This saved loadout has invalid Aura or Exilus slot data.');
     if (!Array.isArray(build.activeAbilities) || build.activeAbilities.length !== 4 || build.activeAbilities.some((item: any) => !isPlainRecord(item) || typeof item.kind !== 'string' || typeof item.active !== 'boolean' || typeof item.subsumed !== 'boolean' || !Number.isFinite(item.stacks))) throw new Error('This saved loadout has invalid ability settings.');
+    if (!Number.isInteger(build.slingStrengthRank) || build.slingStrengthRank < 0 || build.slingStrengthRank > 3 || typeof build.slingStrengthUnlocked !== 'boolean' || typeof build.slingStrengthActive !== 'boolean') throw new Error('This saved loadout has invalid Focus settings.');
     if (!Number.isFinite(build.level) || !Number.isFinite(build.simulationSeconds) || !Number.isFinite(build.headMultiplier) || !Number.isFinite(build.weaponRank) || !Number.isFinite(build.masteryRank) || !Number.isFinite(build.warframeRank) || !Number.isFinite(build.warframeForma) || !Number.isFinite(build.slamCharges) || !Number.isFinite(build.heavyComboMultiplier)) throw new Error('This saved loadout has invalid numeric settings.');
     const requiredFlags = ['steelPath', 'targetPrimed', 'catalyst', 'includeFrameMods', 'includeAbilities', 'includeAuras', 'includeShards', 'includeArcanes', 'includeCompanionEffects'];
     if (requiredFlags.some(key => typeof build[key] !== 'boolean') || typeof build.growingPowerActive !== 'boolean') throw new Error('This saved loadout has invalid calculation settings.');
@@ -1471,7 +1479,7 @@
       warframe = build.warframe; warframeBuilds = build.warframeBuilds; warframeSlots = build.warframeSlots;
       warframeExilus = build.warframeExilus; warframeRank = build.warframeRank; warframeForma = build.warframeForma;
       auraSlot = build.auraSlot; auraSlot2 = build.auraSlot2 ?? build.warframeBuilds?.[build.warframe]?.aura2 ?? { mod: '', rank: 0, polarity: '' }; activeAbilities = build.activeAbilities; activeWarframeAugments = build.activeWarframeAugments;
-      companion = build.companion; companionView = build.companionView ?? 'companion'; companionBuilds = build.companionBuilds ?? {}; companionWeaponBuilds = build.companionWeaponBuilds ?? {}; companionWeaponSelections = build.companionWeaponSelections ?? {}; focusSchool = build.focusSchool; parazon = build.parazon;
+      companion = build.companion; companionView = build.companionView ?? 'companion'; companionBuilds = build.companionBuilds ?? {}; companionWeaponBuilds = build.companionWeaponBuilds ?? {}; companionWeaponSelections = build.companionWeaponSelections ?? {}; focusSchool = build.focusSchool; slingStrengthRank = build.slingStrengthRank; slingStrengthUnlocked = build.slingStrengthUnlocked; slingStrengthActive = build.slingStrengthActive; parazon = build.parazon;
       shards = normalizeShards(build.shards); frameArcanes = build.frameArcanes ?? [{ name: 'none', active: false }, { name: 'none', active: false }];
       enemy = build.enemy; level = build.level; steelPath = build.steelPath;
       targetPrimed = build.targetPrimed; hitZone = build.hitZone; critMode = build.critMode;
@@ -2200,7 +2208,25 @@
       {/if}
     </div>
     {:else if activeScreen === 'focus'}
-    <div class="build-column"><section class="panel"><label class="field"><span>ACTIVE SCHOOL</span><select use:themedSelect bind:value={focusSchool} onchange={() => result = null}>{#each focusSchools as school}<option>{school}</option>{/each}</select></label><p class="fineprint">School selection is stored with the scenario. Focus passives and active effects will be modeled as explicit toggles once their weapon interactions are defined.</p></section></div>
+    <div class="build-column focus-page">
+      <section class="panel">
+        <label class="field"><span>ACTIVE SCHOOL</span><select use:themedSelect bind:value={focusSchool} onchange={() => { slingStrengthActive = false; result = null; }}>{#each focusSchools as school}<option>{school}</option>{/each}</select></label>
+        <p class="fineprint">The selected school and its unlocked nodes are part of this scenario. Toggle a proc only when it was active for the ability cast you are modeling.</p>
+      </section>
+      {#if focusSchool === 'Madurai'}
+        <section class="panel focus-node-panel">
+          <div class="subsection-heading"><b>MADURAI · SLING STRENGTH</b><small>{slingStrengthUnlocked ? `+${currentSlingStrength.bonus}% for ${currentSlingStrength.duration}s` : 'Not unlocked'}</small></div>
+          <div class="focus-node-controls">
+            <label class="steel-toggle"><input type="checkbox" checked={slingStrengthUnlocked} onchange={(event) => { slingStrengthUnlocked = event.currentTarget.checked; if (!slingStrengthUnlocked) slingStrengthActive = false; result = null; }}/><span class="switch"></span><span><b>Sling Strength unlocked</b><small>Unlock this Madurai Focus node.</small></span></label>
+            <label class="field"><span>NODE RANK</span><select use:themedSelect bind:value={slingStrengthRank} disabled={!slingStrengthUnlocked} onchange={() => result = null}>{#each slingStrengthRanks as rank, index}<option value={index}>Rank {index} · +{rank.bonus}% · {rank.duration}s</option>{/each}</select></label>
+            <label class="steel-toggle" class:focus-effect-active={slingStrengthActive}>
+              <input type="checkbox" checked={slingStrengthActive} disabled={!slingStrengthUnlocked} onchange={(event) => { slingStrengthActive = event.currentTarget.checked; result = null; }}/><span class="switch"></span><span><b>Sling Strength proc active for cast</b><small>Assumes a Chained Sling, then a switch back to the Warframe. Ability Strength is snapshotted when cast.</small></span>
+            </label>
+          </div>
+          <div class="focus-strength-readout"><span>Ability Strength for the modeled cast</span><b>{abilityStrength}%</b></div>
+        </section>
+      {/if}
+    </div>
     {:else if activeScreen === 'parazon'}
     <div class="build-column"><section class="panel"><label class="field"><span>CONFIGURATION NAME</span><input bind:value={parazon} onchange={() => result = null}/></label><p class="fineprint">Parazon mods and mercy-triggered effects are tracked as configuration only; they do not change this direct-hit simulation.</p></section></div>
     {:else if activeScreen === 'loadouts'}
@@ -2802,6 +2828,7 @@
   .frame-select-row{display:flex;align-items:center;gap:8px;min-width:0}
   .frame-select-row>span{color:#a8afac;font-size:9px;font-weight:800;letter-spacing:.8px;white-space:nowrap}
   .frame-select-row select{height:40px;padding:8px 11px;background:var(--app-control);border:1px solid var(--app-line);border-radius:3px;color:var(--app-text);font-size:11px}
+  .focus-page{display:grid;align-content:start;gap:10px}.focus-page>.panel{padding:14px}.focus-page .field{max-width:520px;margin:0}.focus-node-panel{display:grid;gap:10px}.focus-node-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.focus-node-controls>.field{width:100%;max-width:none;align-self:stretch}.focus-node-controls>.field select{min-height:40px}.focus-node-controls>.steel-toggle{min-width:0}.focus-node-controls>.steel-toggle:last-child{grid-column:1/-1}.focus-effect-active{border-color:color-mix(in srgb,var(--app-accent) 70%,var(--app-line))}.focus-strength-readout{display:flex;justify-content:space-between;align-items:center;padding-top:9px;border-top:1px solid var(--app-line-soft);color:var(--app-muted);font-size:10px}.focus-strength-readout b{color:var(--app-accent);font-size:13px}
   .companion-panel{display:grid;gap:12px}.companion-header{display:flex;align-items:end;justify-content:space-between;gap:18px}.companion-header .field{width:min(420px,46%);margin:0}.companion-screen-label{align-self:center;padding:8px 11px;border:1px solid var(--app-line);color:var(--app-focus);background:color-mix(in srgb,var(--app-focus) 8%,var(--app-control));font-size:9px;font-weight:800;letter-spacing:.7px}.companion-empty{min-height:190px;display:grid;align-content:center;justify-items:center;gap:7px;border:1px dashed var(--app-line-soft);color:var(--app-text)}.companion-empty small{color:var(--app-muted);font-size:10px}.companion-build-layout{display:grid;grid-template-columns:minmax(210px,.95fr) minmax(0,3fr);gap:10px;align-items:stretch}.companion-stats{align-content:start;padding:12px;background:color-mix(in srgb,var(--app-control) 70%,var(--ed-bg))}.companion-stats .subsection-heading{margin:0 0 10px}.companion-stats .frame-vitals-list{display:grid}.companion-genetics{display:grid;gap:7px;margin-top:12px;padding-top:10px;border-top:1px solid var(--app-line-soft)}.companion-genetics .subsection-heading{margin:0}.genetics-columns{display:grid;grid-template-columns:1fr 1fr;gap:7px}.genetics-columns fieldset{display:grid;gap:5px;min-width:0;margin:0;padding:6px;border:1px solid var(--app-line-soft)}.genetics-columns legend,.genetics-resistance>b,.genetics-polarities>b{padding:0 3px;color:var(--app-muted);font-size:8px;font-weight:800;letter-spacing:.55px}.genetics-columns label{display:flex;align-items:center;gap:5px;min-width:0;color:var(--app-text);font-size:9px;cursor:pointer}.genetics-columns label input{flex:0 0 auto;margin:0;accent-color:var(--app-accent)}.genetics-columns label span{display:grid;min-width:0}.genetics-columns label small{color:var(--app-muted);font-size:8px;white-space:nowrap}.genetics-resistance,.genetics-polarities{display:grid;gap:4px}.genetics-resistance>div{display:flex;flex-wrap:wrap;gap:4px}.genetics-resistance>div span{display:flex;gap:4px;padding:3px 5px;background:var(--app-control);color:var(--app-muted);font-size:8px}.genetics-resistance strong{color:var(--app-text)}.genetics-polarities>span{color:var(--app-text);font-size:9px}.companion-equipment{min-width:0}.companion-slot-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;align-content:start}.companion-slot-grid.claw-slots{grid-template-columns:repeat(4,minmax(0,1fr))}.companion-slot{display:flex;min-width:0;min-height:156px;flex-direction:column;gap:4px;padding:5px;border:1px solid var(--app-line-soft);background:linear-gradient(145deg,#0e1720,#0a1016)}.companion-slot .slot-options{min-height:24px;flex-wrap:nowrap}.companion-slot .slot-options select{max-width:118px;padding:4px 6px;font-size:9px}.companion-slot .rank-control{gap:4px;font-size:8px}.companion-slot .rank-control input{width:39px;padding:4px}.companion-slot .slot-dropzone{flex:1;min-height:110px}.companion-slot:has(:global(.mod-card-host.equipped)){justify-content:start}.companion-slot :global(.mod-card-host.equipped){width:100%;height:auto;min-width:0;flex:1}.companion-slot :global(.mod-card-host.equipped .mod-card-face){width:100%;height:100%}.companion-slot.drop-match{border-color:#5bd98c;box-shadow:0 0 0 1px #5bd98c55,inset 0 0 20px #2bcb6d24}.companion-slot.drop-mismatch{border-color:#ee5766;box-shadow:0 0 0 1px #ee576655}.companion-slot.drop-neutral{border-color:var(--app-accent)}.companion-stance{max-width:340px;margin:0 0 10px}.companion-stance :global(.polaria-select){width:100%}.companion-library{position:relative;margin:0;padding:12px;border:1px solid var(--app-line-soft);background:var(--ed-panel);box-shadow:none;backdrop-filter:none}.companion-library .subsection-heading{margin:0 0 8px}.companion-library .search{margin:0 0 10px}.companion-mod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:10px;max-height:360px;overflow:auto;padding:2px 3px 8px;overscroll-behavior:contain}.companion-mod-grid :global(.mod-card-host.library){width:100%;height:112px;min-width:0}.companion-mod-grid :global(.mod-card-face){top:10px;width:100%;height:78px}
   @media(max-width:850px){.companion-build-layout{grid-template-columns:minmax(0,1fr)}.companion-slot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.companion-slot-grid.claw-slots{grid-template-columns:repeat(2,minmax(0,1fr))}.companion-header{align-items:stretch;flex-direction:column}.companion-header .field{width:100%}.companion-screen-label{align-self:flex-start}}
 
