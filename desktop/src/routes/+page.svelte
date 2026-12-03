@@ -714,11 +714,9 @@
       const anchor = tile.getBoundingClientRect();
       const card = tooltip.getBoundingClientRect();
       const scale = isScaledAppScreen ? interfaceScale : 1;
-      const gap = 12;
-      let left = anchor.right + gap;
-      if (left + card.width > window.innerWidth - 8) left = anchor.left - card.width - gap;
+      let left = anchor.left + (anchor.width - card.width) / 2;
       left = Math.max(8, Math.min(left, window.innerWidth - card.width - 8));
-      const top = Math.max(8, Math.min(anchor.top - 118, window.innerHeight - card.height - 8));
+      const top = Math.max(8, anchor.top - card.height - 8);
       // The loadout canvas uses CSS zoom; convert viewport pixels back to
       // canvas coordinates before positioning the top-layer popover.
       tooltip.style.left = `${left / scale}px`;
@@ -1763,8 +1761,8 @@
               <button type="button" class="frame-ability-tile" aria-label={`Configure ${abilityName}`} onpointerenter={showAbilityTooltip} onpointerleave={hideAbilityTooltip} onfocus={showAbilityTooltip} onblur={hideAbilityTooltip} onclick={() => abilityEditorSlot = i}>
                 <span class="frame-ability-icon">{#if abilityIconUrl(shownAbility)}<img src={abilityIconUrl(shownAbility)} alt="" onerror={(event) => event.currentTarget.setAttribute('hidden', '')}/>{/if}<small>{i + 1}</small></span>
                 <span class="frame-ability-tooltip ability-tooltip" popover="manual">
-                  <span class="ability-tooltip-heading"><b>{abilityName.toUpperCase()}</b><small>CURRENT BUILD</small></span>
-                  {#if abilityIconUrl(shownAbility)}<span class="ability-tooltip-art"><img src={abilityIconUrl(shownAbility)} alt="" onerror={(event) => event.currentTarget.setAttribute('hidden', '')}/></span>{/if}
+                  <span class="ability-tooltip-heading"><b>{abilityName.toUpperCase()}</b><small>{warframeRank >= 30 ? 'MAX RANK' : `FRAME RANK ${warframeRank}`}</small></span>
+                  {#if abilityIconUrl(shownAbility)}<span class="ability-tooltip-art"><img class="ability-tooltip-backdrop" src={abilityIconUrl(shownAbility)} alt="" onerror={(event) => event.currentTarget.setAttribute('hidden', '')}/><img class="ability-tooltip-emblem" src={abilityIconUrl(shownAbility)} alt="" onerror={(event) => event.currentTarget.setAttribute('hidden', '')}/></span>{/if}
                   <RichGameText class="frame-ability-copy" text={shownAbility?.description ?? nativeAbility?.description ?? 'Ability details are not available.'}/>
                   {#if warframeStatValues}<span class="ability-tooltip-scaling"><b>WARFRAME SCALING</b><span class="ability-tooltip-scaling-grid">
                     {#each [{ label: 'Strength', value: warframeStatValues.strength }, { label: 'Duration', value: warframeStatValues.duration }, { label: 'Range', value: warframeStatValues.range }, { label: 'Efficiency', value: warframeStatValues.efficiency }] as stat}
@@ -2333,16 +2331,17 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas .frame-ability-tooltip.ability-tooltip){position:fixed;inset:auto;right:auto;bottom:auto;margin:0;transform:none;width:min(410px,72vw);max-height:calc(100vh - 16px);gap:0;padding:0;overflow:auto;visibility:hidden;opacity:0;pointer-events:none;background:#050a16;border:1px solid #142448;border-radius:0;box-shadow:0 14px 36px #000e}
   :global(.scale-viewport.scale-active > main.scaled-canvas .frame-ability-tooltip.ability-tooltip:popover-open){visibility:visible;opacity:1}
   :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-heading){display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:13px 15px 9px;border-bottom:1px solid #15264a;background:#080e1d}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-heading>b){color:#ee67dc;font-size:17px;line-height:1.15;letter-spacing:.02em}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-heading>small){flex:0 0 auto;padding:3px 5px;border:1px solid #55436f;color:#c5a5db;font-size:8px;font-weight:750;letter-spacing:.08em}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-art){height:190px;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at center,#17344d 0,#101729 48%,#080d18 100%);border-bottom:1px solid #15264a}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-art img){width:132px;height:132px;object-fit:contain;filter:drop-shadow(0 4px 18px #28c6ff66)}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .frame-ability-tooltip.ability-tooltip > .frame-ability-copy){display:block;padding:13px 15px 11px;color:#4386bb;font-size:14px;line-height:1.4;white-space:pre-line}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling){display:block;padding:9px 13px 12px;background:#110d24c9;border-top:1px solid #31224b}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling>b){display:block;margin:0 0 6px;color:#bc8ef3;font-size:8px;letter-spacing:.1em}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-heading>b){color:#f35bdc;font-size:20px;line-height:1.15;letter-spacing:.02em}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-heading>small){flex:0 0 auto;padding:0;border:0;color:#f35bdc;font-size:14px;font-weight:750;letter-spacing:0}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-art){position:relative;height:210px;display:grid;place-items:center;overflow:hidden;background:#050914;border-bottom:1px solid #142448}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-art img.ability-tooltip-backdrop){position:absolute;width:100%;height:100%;object-fit:cover;opacity:.24;filter:blur(8px) brightness(.65)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-art img.ability-tooltip-emblem){position:relative;width:132px;height:132px;object-fit:contain;filter:drop-shadow(0 4px 18px #28c6ff66)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .frame-ability-tooltip.ability-tooltip > .frame-ability-copy){display:block;padding:13px 15px 11px;color:#62a8d5;font-size:14px;line-height:1.4;white-space:pre-line}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling){display:block;padding:9px 13px 12px;background:#050a16;border-top:1px solid #142448}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling>b){display:block;margin:0 0 6px;color:#f35bdc;font-size:9px;letter-spacing:.1em}
   :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid){display:grid;grid-template-columns:1fr;gap:1px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span){display:flex;justify-content:space-between;gap:10px;padding:3px 0;color:#8aa6d2;font-size:11px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span b){color:#9ba9bd;font-size:11px}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span){display:flex;justify-content:space-between;gap:10px;padding:3px 0;color:#4386bb;font-size:13px}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span b){color:#9ba9bd;font-size:13px}
   :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span.modified b){color:#63dc68}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:first-child .frame-ability-tooltip:not(.ability-tooltip){left:0;transform:none}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:last-child .frame-ability-tooltip:not(.ability-tooltip){left:auto;right:0;transform:none}
