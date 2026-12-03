@@ -18,13 +18,25 @@ test.beforeEach(async ({ page }) => {
           weapons: ['Braton'], primaryWeapons: ['Braton'], secondaryWeapons: ['Pyrana'],
           meleeWeapons: ['Arca Titron'], enemies: ['Lancer'], warframes: ['Nova Prime'],
           warframeAbilities: {}, warframeStats: { 'Nova Prime': { health: 270, shield: 270, armor: 135, energy: 215, sprintSpeed: 1.2 } },
-          companions: [], indexedRecords: 1,
+          companions: ['Panzer Vulpaphyla', 'Wyrm'], companionWeapons: ['Artax', 'Vulklok'], indexedRecords: 1,
         };
         if (command === 'riven_stat_options' || command === 'saved_loadouts' || command === 'mods_for_warframe') return [];
+        if (command === 'companion_profile') return args.companion === 'Wyrm'
+          ? { name: 'Wyrm', health: 560, shield: 250, armor: 80, power: 100, productCategory: 'Sentinels', description: 'Sentinel test profile.' }
+          : { name: args.companion, health: 680, shield: 370, armor: 300, power: 100, productCategory: 'KubrowPets', description: 'Vulpaphyla test profile.' };
+        if (command === 'mods_for_companion') return args.claws
+          ? [
+              { ...modFixture, name: 'Bite', kind: 'MELEE', maxRank: 10, compatibility: 'Claws' },
+              { ...modFixture, name: 'Assassin Posture', kind: 'STANCE', maxRank: 3, compatibility: 'Claws' },
+            ]
+          : [
+              { ...modFixture, name: 'Viral Quills', kind: 'KAVAT', maxRank: 3, compatibility: 'Panzer Vulpaphyla' },
+              { ...modFixture, name: 'Fetch', kind: 'SENTINEL', maxRank: 5, compatibility: 'BEAST' },
+            ];
         if (command === 'weapon_arcane_options') return [];
         if (command === 'mods_for_weapon') return [modFixture];
         if (command === 'weapon_profile') return {
-          name: 'Braton', isMelee: false, weaponClass: 'Rifle', attackModes: [{ id: 'default', label: 'Default', baseDamage: 24, isSlam: false, isHeavyAttack: false }],
+          name: args.weapon, isMelee: false, weaponClass: 'Rifle', attackModes: [{ id: 'default', label: 'Default', baseDamage: 24, isSlam: false, isHeavyAttack: false }],
           baseDamageTotal: 24, baseDamageByType: { Impact: 7.9, Puncture: 7.9, Slash: 8.2 },
           criticalChance: 0.12, criticalMultiplier: 1.6, statusChance: 0.06, fireRate: 8.75, magazineSize: 45, reloadTime: 2, multishot: 1,
         };
@@ -94,4 +106,47 @@ test('every top-level loadout and configuration screen opens', async ({ page }) 
     await page.getByRole('button', { name: label }).click();
     await expect(page.getByRole('heading', { name: heading })).toBeVisible();
   }
+});
+
+test('companion and claw builds use separate slots and compatible mod collections', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Companion' }).click();
+  await page.getByRole('button', { name: 'Select companion' }).click();
+  await page.getByRole('option', { name: 'Panzer Vulpaphyla' }).click();
+  await expect(page.getByText('Health', { exact: true })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Companion mod slot 10; drop a mod here' })).toBeVisible();
+  await page.getByRole('button', { name: /Viral Quills/ }).click();
+  await expect(page.getByRole('group', { name: 'Companion mod slot 1; drop a mod here' })).toContainText('Viral Quills');
+
+  await expect(page.getByRole('button', { name: 'Companion weapon' })).toBeVisible();
+  await page.getByRole('button', { name: 'Companion weapon' }).click();
+  await expect(page.getByRole('heading', { name: 'Panzer Vulpaphyla Claws' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Claw mod slot 8; drop a mod here' })).toBeVisible();
+  await page.getByRole('button', { name: /Bite/ }).click();
+  await expect(page.getByRole('group', { name: 'Claw mod slot 1; drop a mod here' })).toContainText('Bite');
+  await expect(page.getByRole('group', { name: 'Companion mod slot 1; drop a mod here' })).toHaveCount(0);
+});
+
+test('robotic companions expose a weapon picker and load the selected weapon build', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Companion' }).click();
+  await page.getByRole('button', { name: 'Select companion' }).click();
+  await page.getByRole('option', { name: 'Wyrm' }).click();
+  await page.getByRole('button', { name: 'Companion weapon' }).click();
+  await page.getByRole('button', { name: 'Select companion weapon' }).click();
+  await page.getByRole('option', { name: 'Vulklok' }).click();
+  await expect(page.getByRole('heading', { name: 'Vulklok' })).toBeVisible();
+  const firstSlot = page.getByRole('group', { name: 'Companion weapon mod slot 1; drop a mod here' });
+  await expect(page.getByRole('group', { name: 'Companion weapon mod slot 8; drop a mod here' })).toBeVisible();
+  await page.getByRole('button', { name: /Serration/ }).click();
+  await expect(firstSlot).toContainText('Serration');
+  await page.getByRole('button', { name: 'Select companion weapon' }).click();
+  await page.getByRole('option', { name: 'Artax' }).click();
+  await expect(firstSlot).toContainText('Empty weapon slot');
+  await page.getByRole('button', { name: 'Select companion weapon' }).click();
+  await page.getByRole('option', { name: 'Vulklok' }).click();
+  await expect(firstSlot).toContainText('Serration');
+  const calls = await page.evaluate(() => window.__polariaE2E.calls);
+  expect(calls.some(call => call.command === 'mods_for_weapon' && call.args.weapon === 'Vulklok')).toBeTruthy();
+  expect(calls.some(call => call.command === 'weapon_profile' && call.args.weapon === 'Vulklok')).toBeTruthy();
 });

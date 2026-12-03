@@ -849,6 +849,17 @@ pub fn mod_fits_weapon(weapon: &Value, item: &Value) -> bool {
     let compatibility = string_field(item, "compatibility").to_ascii_lowercase();
     let unique_name = string_field(weapon, "uniqueName").to_ascii_lowercase();
     let weapon_name = string_field(weapon, "name").to_ascii_lowercase();
+    let sentinel_weapon = weapon["category"].as_str() == Some("SentinelWeapons");
+    if sentinel_weapon && kind == "PRIMARY" {
+        return match compatibility.as_str() {
+            "any" | "primary" => true,
+            "rifle" => !["sweeper", "deconstructor"].iter().any(|name| weapon_name.contains(name)),
+            "shotgun" => weapon_name.contains("sweeper"),
+            "melee" => weapon_name.contains("deconstructor"),
+            "sniper" => weapon_name.contains("vulklok"),
+            _ => compatibility == weapon_name,
+        };
+    }
     match compatibility.as_str() {
         "any" | "primary" | "secondary" | "melee" => true,
         "rifle" => {
@@ -1979,6 +1990,20 @@ pub fn list_companion_names_db(db: &Path) -> Result<Vec<String>, String> {
     list_companion_names_from_catalog(&crate::database::catalog(db)?)
 }
 
+pub fn list_companion_weapon_names_db(db: &Path) -> Result<Vec<String>, String> {
+    let catalog = crate::database::catalog(db)?;
+    let mut names: Vec<String> = catalog["weapons"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|weapon| weapon["category"].as_str() == Some("SentinelWeapons"))
+        .filter_map(|weapon| weapon["name"].as_str().map(str::to_string))
+        .collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    names.dedup();
+    Ok(names)
+}
+
 fn list_companion_names_from_catalog(catalog: &Value) -> Result<Vec<String>, String> {
     let mut names: Vec<String> = catalog["companions"]
         .as_array()
@@ -2206,6 +2231,19 @@ pub fn root_from_executable() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sentinel_weapons_use_their_compatible_primary_mod_families() {
+        let vulklok = json!({"category":"SentinelWeapons", "slot":1, "name":"Vulklok", "uniqueName":"/Lotus/Types/Sentinels/SentinelWeapons/SentElecRailgun"});
+        let rifle_mod = json!({"type":"PRIMARY", "compatibility":"Rifle"});
+        let shotgun_mod = json!({"type":"PRIMARY", "compatibility":"Shotgun"});
+        assert!(mod_fits_weapon(&vulklok, &rifle_mod));
+        assert!(!mod_fits_weapon(&vulklok, &shotgun_mod));
+
+        let sweeper = json!({"category":"SentinelWeapons", "slot":1, "name":"Sweeper Prime", "uniqueName":"/Lotus/Types/Sentinels/SentinelWeapons/PrimeSentShotgun"});
+        assert!(!mod_fits_weapon(&sweeper, &rifle_mod));
+        assert!(mod_fits_weapon(&sweeper, &shotgun_mod));
+    }
 
     #[test]
     fn fast_hands_reload_speed_updates_reload_time() {

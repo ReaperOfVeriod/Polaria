@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 use tauri::{Manager, State};
 
@@ -21,6 +21,7 @@ struct InitialData {
     warframe_abilities: Value,
     warframe_stats: Value,
     companions: Vec<String>,
+    companion_weapons: Vec<String>,
     indexed_records: u64,
 }
 #[derive(Serialize)]
@@ -109,6 +110,7 @@ fn initial_data(state: State<'_, AppState>) -> Result<InitialData, String> {
         warframe_abilities: polaria_engine::data::list_warframe_abilities_db(db)?,
         warframe_stats: polaria_engine::data::list_warframe_stats(&state.game_data_root)?,
         companions: polaria_engine::data::list_companion_names_db(db)?,
+        companion_weapons: polaria_engine::data::list_companion_weapon_names_db(db)?,
         indexed_records: polaria_engine::database::status(&state.game_database_path)?.entity_count,
     })
 }
@@ -197,6 +199,64 @@ fn weapon_arcane_options(slot: String, state: State<'_, AppState>) -> Result<Vec
 #[tauri::command]
 fn mods_for_warframe(state: State<'_, AppState>) -> Result<Vec<ModChoice>, String> {
     let mods = polaria_engine::data::list_mods_for_warframe_db(&state.game_database_path)?;
+    Ok(to_mod_choices(mods))
+}
+
+#[tauri::command]
+fn companion_profile(companion: String, state: State<'_, AppState>) -> Result<Value, String> {
+    let companions =
+        polaria_engine::database::records(&state.game_database_path, "companion_item")?;
+    companions
+        .into_iter()
+        .find(|item| {
+            item["name"]
+                .as_str()
+                .is_some_and(|name| name.eq_ignore_ascii_case(&companion))
+        })
+        .ok_or_else(|| format!("companion profile for {companion:?} is missing"))
+}
+
+#[tauri::command]
+fn mods_for_companion(
+    companion: String,
+    claws: bool,
+    state: State<'_, AppState>,
+) -> Result<Vec<ModChoice>, String> {
+    let catalog = polaria_engine::database::catalog(&state.game_database_path)?;
+    let name = companion.trim().to_ascii_lowercase();
+    let catlike = ["kavat", "vulpaphyla", "venari"]
+        .iter()
+        .any(|family| name.contains(family));
+    let canine = ["kubrow", "predasite", "charger"]
+        .iter()
+        .any(|family| name.contains(family));
+    let mods = catalog["mods"]
+        .as_array()
+        .ok_or("mod catalog is missing")?
+        .iter()
+        .filter(|item| !item["codexSecret"].as_bool().unwrap_or(false))
+        .filter(|item| {
+            let compatibility = item["compatibility"]
+                .as_str()
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            let kind = item["type"].as_str().unwrap_or("");
+            if claws {
+                matches!(kind, "MELEE" | "STANCE")
+                    && (compatibility == "claws"
+                        || (catlike && compatibility == "kavat claws")
+                        || (canine && compatibility == "kubrow claws"))
+            } else {
+                matches!(kind, "SENTINEL" | "KAVAT")
+                    && (compatibility == "companion"
+                        || compatibility == "beast"
+                        || compatibility == name
+                        || (catlike && (compatibility == "kavat" || compatibility == "vulpaphyla"))
+                        || (canine && compatibility == "kubrow"))
+            }
+        })
+        .cloned()
+        .collect();
     Ok(to_mod_choices(mods))
 }
 
@@ -553,12 +613,14 @@ fn apply_loadout_effects(
         dot_element_bonuses.insert(element.clone(), json!(prior + pct / 100.0));
     }
     stats["simulationDotElementDamageBonuses"] = json!(dot_element_bonuses);
-    stats["base_damage"] = json!(stats["finalDamageTypes"]
-        .as_object()
-        .into_iter()
-        .flat_map(|types| types.values())
-        .filter_map(Value::as_f64)
-        .sum::<f64>());
+    stats["base_damage"] = json!(
+        stats["finalDamageTypes"]
+            .as_object()
+            .into_iter()
+            .flat_map(|types| types.values())
+            .filter_map(Value::as_f64)
+            .sum::<f64>()
+    );
     stats["totalFinalDamage"] = stats["base_damage"].clone();
     stats["finalCritChance"] = json!(
         stats["finalCritChance"].as_f64().unwrap_or(0.0) * (1.0 + extra_crit_chance_pct / 100.0)
@@ -756,6 +818,8 @@ pub fn run() {
             mods_for_weapon,
             weapon_arcane_options,
             mods_for_warframe,
+            companion_profile,
+            mods_for_companion,
             weapon_profile,
             build_result,
             preview_weapon_stats,
@@ -771,8 +835,8 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_loadout_effects, build_result_from_database, valence_for_case, BuildRequest,
-        LoadoutBonus,
+        BuildRequest, LoadoutBonus, apply_loadout_effects, build_result_from_database,
+        valence_for_case,
     };
     use serde_json::json;
     use std::{path::PathBuf, sync::OnceLock};

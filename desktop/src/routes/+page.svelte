@@ -13,7 +13,7 @@
 
   type ModChoice = { name: string; imageUrl: string; rarity: string; polarity: string; baseDrain: number; maxRank: number; kind: string; isUtility: boolean; rankStats: string[][]; compatibility: string };
   type Slot = { mod: string; rank: number; polarity: string };
-  type ModDragSource = { area: 'weapon' | 'warframe'; index: number };
+  type ModDragSource = { area: 'weapon' | 'warframe' | 'companion' | 'companionClaws'; index: number };
   type WeaponArcaneConfig = { adapterInstalled: boolean; name: string; rank: number; stacks: number; conditionActive?: boolean };
   type WeaponSlot = 'primary' | 'secondary' | 'melee';
   type SavedLoadout = { name: string; updatedAt: string };
@@ -28,7 +28,7 @@
   type EvolutionOption = { evolution: string; name: string; description: string; effects: IncarnonEffect[] };
   type AdversaryWeaponProfile = { family: 'Kuva' | 'Tenet' | 'Coda'; bonusSource: string; bonusTypes: string[]; minimumBonusPct: number; maximumBonusPct: number; maximumRank: number; valenceFusion: boolean; elementalVice: boolean };
   type AdversaryWeaponConfig = { element: string; bonusPct: number };
-  type InitialData = { weapons: string[]; primaryWeapons: string[]; secondaryWeapons: string[]; meleeWeapons: string[]; enemies: string[]; warframes: string[]; warframeAbilities: Record<string, WarframeAbility[]>; warframeStats: Record<string, WarframeBaseStats>; companions: string[]; indexedRecords: number };
+  type InitialData = { weapons: string[]; primaryWeapons: string[]; secondaryWeapons: string[]; meleeWeapons: string[]; enemies: string[]; warframes: string[]; warframeAbilities: Record<string, WarframeAbility[]>; warframeStats: Record<string, WarframeBaseStats>; companions: string[]; companionWeapons: string[]; indexedRecords: number };
   type CatalogHit = { id: string; category: string; name: string; summary: string; source: string; payload: Record<string, any>; score: number };
   type AttackMode = { id: string; label: string; baseDamage: number; radius: number; windUp: number; isSlam: boolean; isHeavyAttack: boolean; isIncarnon?: boolean; isContinuousBeam?: boolean; forcedProcs?: string[]; shotType?: string; isArea?: boolean };
   type WeaponProfile = { name: string; isMelee: boolean; weaponCategory?: string; weaponClass?: string; weaponUniqueName?: string; attackModes: AttackMode[]; baseDamageTotal?: number; baseDamageByType?: Record<string, number>; criticalChance?: number; criticalMultiplier?: number; statusChance?: number; fireRate?: number; magazineSize?: number; reloadTime?: number; multishot?: number; accuracy?: number; adversary?: AdversaryWeaponProfile | null; incarnon?: { adapterName: string; requiresAdapter: boolean; naturalIncarnon: boolean; evolutions: Record<string, string[]>; evolutionOptions: Record<string, EvolutionOption[]>; notes: string[]; sourceUrls: string[]; hasFormModes?: boolean } | null; slamCapacitor?: { maxCharges: number; damageBonusPerCharge: number; rangeBonusPerCharge: number; forcedStatus: string } | null; range?: number; followThrough?: number; comboDuration?: number };
@@ -61,7 +61,7 @@
   let interfaceScale = $state(1);
   const interfaceCanvas = { width: 1920, height: 1012, minScale: 0.6, maxScale: 1.25 };
   let interfaceCanvasHeight = $state(interfaceCanvas.height);
-  const isScaledAppScreen = $derived(['simulation', 'primary', 'secondary', 'melee', 'warframe', 'companion', 'focus', 'parazon', 'loadouts'].includes(activeScreen));
+  const isScaledAppScreen = $derived(['simulation', 'primary', 'secondary', 'melee', 'warframe', 'companion', 'companionWeapon', 'focus', 'parazon', 'loadouts'].includes(activeScreen));
   let railCollapsed = $state(true);
   let loadoutWeapons = $state<Record<WeaponSlot, string>>({ primary: 'Braton', secondary: 'Pyrana', melee: 'Arca Titron' });
   let weaponBuilds = $state<Record<string, Slot[]>>({});
@@ -77,6 +77,25 @@
   const currentWeaponArcane = $derived(weaponArcaneConfigs[weapon] ?? defaultWeaponArcane);
   let warframe = $state('Nova Prime');
   let companion = $state('');
+  let companionView = $state<'companion' | 'weapon'>('companion');
+  type CompanionBuild = { slots: Slot[] };
+  type CompanionWeaponBuild = { slots: Slot[]; stance: string };
+  let companionBuilds = $state<Record<string, CompanionBuild>>({});
+  let companionWeaponBuilds = $state<Record<string, CompanionWeaponBuild>>({});
+  let companionWeaponSelections = $state<Record<string, string>>({});
+  let companionWeaponName = $state('');
+  let companionMods = $state<ModChoice[]>([]);
+  let companionClawMods = $state<ModChoice[]>([]);
+  let companionWeaponMods = $state<ModChoice[]>([]);
+  let companionProfile = $state<Record<string, any> | null>(null);
+  const companionHasClaws = $derived(Boolean(companionProfile && (companionProfile.productCategory === 'KubrowPets' || /venari/i.test(companion))));
+  const companionIsRobotic = $derived(Boolean(companionProfile && (companionProfile.productCategory === 'Sentinels' || /\bmoa\b/i.test(companion))));
+  const companionHasWeapon = $derived(companionHasClaws || companionIsRobotic);
+  const companionWeaponBuildKey = $derived(companion ? `${companion}::${companionHasClaws ? 'Claws' : companionWeaponName}` : '');
+  let companionWeaponProfile = $state<WeaponProfile | null>(null);
+  let companionSlots = $state<Slot[]>(Array.from({ length: 10 }, () => ({ mod: '', rank: 0, polarity: '' })));
+  let companionClawSlots = $state<Slot[]>(Array.from({ length: 8 }, () => ({ mod: '', rank: 0, polarity: '' })));
+  let companionClawStance = $state('');
   let focusSchool = $state('Naramon');
   let parazon = $state('Standard');
   let shards = $state(Array.from({ length: 5 }, () => ({ color: '', effect: 'none', tauforged: false, violetHighEnergy: false })));
@@ -1111,6 +1130,106 @@
     weaponBuilds = { ...weaponBuilds, [forWeapon]: slots.map(slot => ({ ...slot })) };
     result = null;
   }
+  function saveCompanionBuild() {
+    if (companion) companionBuilds = { ...companionBuilds, [companion]: { slots: companionSlots.map(slot => ({ ...slot })) } };
+  }
+  function saveCompanionClawBuild() {
+    if (companion && companionWeaponName) companionWeaponBuilds = { ...companionWeaponBuilds, [companionWeaponBuildKey]: { slots: companionClawSlots.map(slot => ({ ...slot })), stance: companionHasClaws ? companionClawStance : '' } };
+  }
+  async function loadCompanion(name: string) {
+    if (!name) {
+      companionProfile = null; companionMods = []; companionClawMods = []; companionWeaponMods = []; companionWeaponProfile = null; companionWeaponName = '';
+      companionSlots = Array.from({ length: 10 }, () => ({ mod: '', rank: 0, polarity: '' }));
+      companionClawSlots = Array.from({ length: 8 }, () => ({ mod: '', rank: 0, polarity: '' })); companionClawStance = '';
+      return;
+    }
+    const [profile, petMods, clawMods] = await Promise.all([
+      invoke<Record<string, any>>('companion_profile', { companion: name }),
+      invoke<ModChoice[]>('mods_for_companion', { companion: name, claws: false }),
+      invoke<ModChoice[]>('mods_for_companion', { companion: name, claws: true }),
+    ]);
+    if (name !== companion) return;
+    companionProfile = profile; companionMods = petMods; companionClawMods = clawMods;
+    companionSlots = companionBuilds[name]?.slots.map(slot => ({ ...slot })) ?? Array.from({ length: 10 }, () => ({ mod: '', rank: 0, polarity: '' }));
+    const savedWeapon = companionWeaponSelections[name] ?? (profile.productCategory === 'KubrowPets' || /venari/i.test(name) ? 'Claws' : '');
+    companionWeaponName = savedWeapon;
+    const hasClaws = profile.productCategory === 'KubrowPets' || /venari/i.test(name);
+    const isRobotic = profile.productCategory === 'Sentinels' || /\bmoa\b/i.test(name);
+    if (companionView === 'weapon' && (!hasClaws && (!isRobotic || !savedWeapon))) {
+      companionView = 'companion';
+      if (activeScreen === 'companionWeapon') activeScreen = 'companion';
+    }
+    await loadCompanionWeapon(name, savedWeapon, clawMods);
+  }
+  async function loadCompanionWeapon(companionName: string, weaponName: string, claws = companionClawMods) {
+    if (!weaponName) { companionWeaponProfile = null; companionWeaponMods = []; companionClawSlots = Array.from({ length: 8 }, () => ({ mod: '', rank: 0, polarity: '' })); companionClawStance = ''; return; }
+    let profile: WeaponProfile | null = null; let options = claws;
+    if (weaponName !== 'Claws') {
+      const loaded = await Promise.all([
+        invoke<ModChoice[]>('mods_for_weapon', { weapon: weaponName }),
+        invoke<WeaponProfile>('weapon_profile', { weapon: weaponName }),
+      ]);
+      if (companionName !== companion || companionWeaponName !== weaponName) return;
+      options = loaded[0]; profile = loaded[1];
+    }
+    if (companionName !== companion || companionWeaponName !== weaponName) return;
+    companionWeaponProfile = profile; companionWeaponMods = options;
+    const saved = companionWeaponBuilds[`${companionName}::${weaponName}`];
+    const seen = new Set<string>();
+    companionClawSlots = (saved?.slots ?? Array.from({ length: 8 }, () => ({ mod: '', rank: 0, polarity: '' }))).map(slot => {
+      const mod = options.find(item => item.name === slot.mod);
+      if (!mod || seen.has(slot.mod)) return { ...slot, mod: '', rank: 0 };
+      seen.add(slot.mod); return { ...slot, rank: Math.min(mod.maxRank, slot.rank) };
+    });
+    companionClawStance = weaponName === 'Claws' ? saved?.stance ?? '' : '';
+  }
+  async function selectCompanionWeapon(name: string) {
+    saveCompanionClawBuild();
+    companionWeaponName = name;
+    companionWeaponSelections = { ...companionWeaponSelections, [companion]: name };
+    await loadCompanionWeapon(companion, name);
+  }
+  async function selectCompanion(name: string) {
+    saveCompanionBuild(); saveCompanionClawBuild();
+    companion = name; result = null; search = '';
+    await loadCompanion(name);
+    if (!name) { companionView = 'companion'; activeScreen = 'companion'; }
+  }
+  function equipCompanionMod(index: number, name: string) {
+    const isWeaponView = companionView === 'weapon';
+    const target = isWeaponView ? companionClawSlots : companionSlots;
+    const available = isWeaponView ? companionWeaponMods : companionMods;
+    if (target.some((slot, i) => i !== index && slot.mod === name)) return;
+    const item = available.find(mod => mod.name === name);
+    target[index] = { ...target[index], mod: name, rank: item?.maxRank ?? 0 };
+    if (isWeaponView) saveCompanionClawBuild(); else saveCompanionBuild();
+  }
+  function clearCompanionMod(index: number) {
+    const target = companionView === 'weapon' ? companionClawSlots : companionSlots;
+    target[index] = { ...target[index], mod: '', rank: 0 };
+    if (companionView === 'weapon') saveCompanionClawBuild(); else saveCompanionBuild();
+  }
+  function dropCompanionMod(event: DragEvent, index: number) {
+    allowModDrop(event);
+    const name = droppedModName(event); const source = modDragSource(event);
+    const target = companionView === 'weapon' ? companionClawSlots : companionSlots;
+    const area = companionView === 'weapon' ? 'companionClaws' : 'companion';
+    if (source?.area === area && source.index !== index && target[source.index]?.mod === name) {
+      const from = target[source.index]; const to = target[index];
+      target[source.index] = { ...from, mod: to.mod, rank: to.rank }; target[index] = { ...to, mod: from.mod, rank: from.rank };
+      if (companionView === 'weapon') saveCompanionClawBuild(); else saveCompanionBuild();
+    } else if (name) equipCompanionMod(index, name);
+    endModDrag();
+  }
+  function companionDropFeedback(slot: Slot) {
+    const available = companionView === 'weapon' ? companionWeaponMods : companionMods;
+    const mod = available.find(item => item.name === draggedModName);
+    if (!mod || !slot.polarity || !mod.polarity) return 'neutral';
+    return slot.polarity === mod.polarity ? 'match' : 'mismatch';
+  }
+  const companionModChoices = $derived(companionView === 'weapon' ? companionWeaponMods : companionMods);
+  const companionStances = $derived(companionClawMods.filter(mod => mod.kind === 'STANCE'));
+  const visibleCompanionMods = $derived(companionModChoices.filter(mod => !search || mod.name.toLowerCase().includes(search.toLowerCase())));
   function setAttackMode(mode: string) {
     attackMode = mode;
     weaponModes = { ...weaponModes, [weapon]: mode };
@@ -1207,7 +1326,7 @@
       weaponExilusBuilds, weaponExilusAdapters, weaponArcaneConfigs,
       incarnonConfigs, adversaryWeaponConfigs, slamCharges, heavyComboMultiplier,
       warframe, warframeBuilds, warframeSlots, warframeExilus, warframeRank, warframeForma,
-      auraSlot, auraSlot2, activeAbilities, activeWarframeAugments, companion, focusSchool, parazon,
+      auraSlot, auraSlot2, activeAbilities, activeWarframeAugments, companion, companionView, companionBuilds, companionWeaponBuilds, companionWeaponSelections, focusSchool, parazon,
       shards, frameArcanes, enemy, level, steelPath,
       targetPrimed, hitZone, critMode, simulationSeconds, headMultiplier, slots, rivenBuilds,
       weaponRank, masteryRank, catalyst, includeFrameMods, includeAbilities, includeAuras,
@@ -1242,6 +1361,7 @@
       steelPath: false, targetPrimed: false, catalyst: true, growingPowerActive: false,
       includeFrameMods: true, includeAbilities: true, includeAuras: true, includeShards: true,
       includeArcanes: true, includeCompanionEffects: true,
+      companionView: 'companion', companionBuilds: {}, companionWeaponBuilds: {}, companionWeaponSelections: {},
       level: 50, simulationSeconds: 10, headMultiplier: 3, hitZone: 'body', critMode: 'normal',
       weaponRank: 30, masteryRank: 0, warframeRank: 30, warframeForma: 0,
     };
@@ -1250,8 +1370,12 @@
     if (requiredStrings.some(key => typeof build[key] !== 'string')) throw new Error('This saved loadout is missing required selections.');
     if (!['primary', 'secondary', 'melee'].includes(build.selectedWeaponSlot)) throw new Error('This saved loadout has an invalid weapon slot.');
     if (!isPlainRecord(build.loadoutWeapons) || ['primary', 'secondary', 'melee'].some(key => typeof build.loadoutWeapons[key] !== 'string')) throw new Error('This saved loadout has invalid equipped weapons.');
-    const requiredRecords = ['weaponBuilds', 'weaponModes', 'warframeBuilds', 'activeWarframeAugments'];
+    const requiredRecords = ['weaponBuilds', 'weaponModes', 'warframeBuilds', 'activeWarframeAugments', 'companionBuilds', 'companionWeaponBuilds'];
     if (requiredRecords.some(key => !isPlainRecord(build[key]))) throw new Error('This saved loadout has invalid build data.');
+    if (!['companion', 'weapon'].includes(build.companionView)) throw new Error('This saved loadout has an invalid companion view.');
+    if (!isPlainRecord(build.companionWeaponSelections) || Object.values(build.companionWeaponSelections).some(value => typeof value !== 'string')) throw new Error('This saved loadout has invalid companion weapon selections.');
+    for (const [name, petBuild] of Object.entries(build.companionBuilds)) if (!name || !isPlainRecord(petBuild) || !isSavedSlotList(petBuild.slots, 10)) throw new Error('This saved loadout has invalid companion mods.');
+    for (const [name, weaponBuild] of Object.entries(build.companionWeaponBuilds)) if (!name || !isPlainRecord(weaponBuild) || !isSavedSlotList(weaponBuild.slots, 8) || typeof weaponBuild.stance !== 'string') throw new Error('This saved loadout has invalid companion weapon mods.');
     if (!isSavedSlotList(build.slots, 8) || !isSavedSlotList(build.warframeSlots, 8)) throw new Error('This saved loadout has an invalid mod-slot layout.');
     if (!isSavedSlot(build.warframeExilus) || !isSavedSlot(build.auraSlot) || (build.auraSlot2 != null && !isSavedSlot(build.auraSlot2))) throw new Error('This saved loadout has invalid Aura or Exilus slot data.');
     if (!Array.isArray(build.activeAbilities) || build.activeAbilities.length !== 4 || build.activeAbilities.some((item: any) => !isPlainRecord(item) || typeof item.kind !== 'string' || typeof item.active !== 'boolean' || typeof item.subsumed !== 'boolean' || !Number.isFinite(item.stacks))) throw new Error('This saved loadout has invalid ability settings.');
@@ -1294,7 +1418,7 @@
       warframe = build.warframe; warframeBuilds = build.warframeBuilds; warframeSlots = build.warframeSlots;
       warframeExilus = build.warframeExilus; warframeRank = build.warframeRank; warframeForma = build.warframeForma;
       auraSlot = build.auraSlot; auraSlot2 = build.auraSlot2 ?? build.warframeBuilds?.[build.warframe]?.aura2 ?? { mod: '', rank: 0, polarity: '' }; activeAbilities = build.activeAbilities; activeWarframeAugments = build.activeWarframeAugments;
-      companion = build.companion; focusSchool = build.focusSchool; parazon = build.parazon;
+      companion = build.companion; companionView = build.companionView ?? 'companion'; companionBuilds = build.companionBuilds ?? {}; companionWeaponBuilds = build.companionWeaponBuilds ?? {}; companionWeaponSelections = build.companionWeaponSelections ?? {}; focusSchool = build.focusSchool; parazon = build.parazon;
       shards = normalizeShards(build.shards); frameArcanes = build.frameArcanes ?? [{ name: 'none', active: false }, { name: 'none', active: false }];
       enemy = build.enemy; level = build.level; steelPath = build.steelPath;
       targetPrimed = build.targetPrimed; hitZone = build.hitZone; critMode = build.critMode;
@@ -1304,6 +1428,7 @@
       includeAuras = build.includeAuras; includeShards = build.includeShards; includeArcanes = build.includeArcanes;
       includeCompanionEffects = build.includeCompanionEffects; growingPowerActive = build.growingPowerActive;
       await loadMods(weapon);
+      if (companion) await loadCompanion(companion);
       selectedSavedLoadout = name; savedLoadoutName = name; result = null;
       savedLoadoutMessage = `Loaded “${name}”.`;
     } catch (e) { savedLoadoutMessage = String(e); }
@@ -1642,6 +1767,7 @@
     {#if ['primary', 'secondary', 'melee'].includes(activeScreen)}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / {selectedWeaponSlot.toUpperCase()}</div><h2>Weapon & mods</h2></div>
     {:else if activeScreen === 'warframe'}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / WARFRAME</div><h2>Warframe configuration</h2></div>
     {:else if activeScreen === 'companion'}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / COMPANION</div><h2>Companion configuration</h2></div>
+    {:else if activeScreen === 'companionWeapon'}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / COMPANION WEAPON</div><h2>{companion ? companionHasClaws ? `${companion} Claws` : companionWeaponName || `${companion} Weapon` : 'Companion weapon'}</h2></div>
     {:else if activeScreen === 'focus'}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / FOCUS</div><h2>Focus school</h2></div>
     {:else if activeScreen === 'parazon'}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / PARAZON</div><h2>Parazon configuration</h2></div>
     {:else if activeScreen === 'loadouts'}<div class="topbar-page-title"><div class="eyebrow">CONFIGURATIONS / LOADOUTS</div><h2>Saved loadouts</h2></div>
@@ -1666,7 +1792,8 @@
     <button aria-label="Primary" title={`Primary · ${loadoutWeapons.primary}`} class:rail-active={activeScreen === 'primary'} class="rail-item" onclick={() => editWeaponSlot('primary')}><span class="rail-icon">Ⅰ</span><span class="rail-copy"><b>PRIMARY</b><small>{loadoutWeapons.primary}</small></span><i>›</i></button>
     <button aria-label="Secondary" title={`Secondary · ${loadoutWeapons.secondary}`} class:rail-active={activeScreen === 'secondary'} class="rail-item" onclick={() => editWeaponSlot('secondary')}><span class="rail-icon">Ⅱ</span><span class="rail-copy"><b>SECONDARY</b><small>{loadoutWeapons.secondary}</small></span><i>›</i></button>
     <button aria-label="Melee" title={`Melee · ${loadoutWeapons.melee}`} class:rail-active={activeScreen === 'melee'} class="rail-item" onclick={() => editWeaponSlot('melee')}><span class="rail-icon">Ⅲ</span><span class="rail-copy"><b>MELEE</b><small>{loadoutWeapons.melee}</small></span><i>›</i></button>
-    <button aria-label="Companion" title={`Companion · ${companion || 'None equipped'}`} class:rail-active={activeScreen === 'companion'} class="rail-item" onclick={() => activeScreen = 'companion'}><span class="rail-icon">◇</span><span class="rail-copy"><b>COMPANION</b><small>{companion || 'None equipped'}</small></span><i>›</i></button>
+    <button aria-label="Companion" title={`Companion · ${companion || 'None equipped'}`} class:rail-active={activeScreen === 'companion'} class="rail-item" onclick={() => { companionView = 'companion'; activeScreen = 'companion'; }}><span class="rail-icon">◇</span><span class="rail-copy"><b>COMPANION</b><small>{companion || 'None equipped'}</small></span><i>›</i></button>
+    {#if companionHasWeapon}<button aria-label="Companion weapon" title={`${companion} ${companionHasClaws ? 'Claws' : 'Weapon'}`} class:rail-active={activeScreen === 'companionWeapon'} class="rail-item companion-weapon-nav" onclick={() => { saveCompanionBuild(); companionView = 'weapon'; activeScreen = 'companionWeapon'; search = ''; }}><span class="rail-icon">⌁</span><span class="rail-copy"><b>COMPANION WEAPON</b><small>{companionHasClaws ? `${companion} Claws` : companionWeaponName || 'Choose weapon'}</small></span><i>›</i></button>{/if}
     <button aria-label="Focus" title={`Focus · ${focusSchool}`} class:rail-active={activeScreen === 'focus'} class="rail-item" onclick={() => activeScreen = 'focus'}><span class="rail-icon">⌘</span><span class="rail-copy"><b>FOCUS</b><small>{focusSchool}</small></span><i>›</i></button>
     <button aria-label="Parazon" title={`Parazon · ${parazon}`} class:rail-active={activeScreen === 'parazon'} class="rail-item" onclick={() => activeScreen = 'parazon'}><span class="rail-icon">▱</span><span class="rail-copy"><b>PARAZON</b><small>{parazon}</small></span><i>›</i></button>
     <div class="rail-divider"></div>
@@ -1945,8 +2072,65 @@
       </section>
     </section>
     </div>
-    {:else if activeScreen === 'companion'}
-    <div class="build-column"><section class="panel"><label class="field"><span>COMPANION</span><select use:themedSelect bind:value={companion} onchange={() => result = null}><option value="">None equipped</option>{#each data?.companions ?? [] as item}<option>{item}</option>{/each}</select></label><div class="subsection-heading"><b>COMPANION EFFECTS</b><small>Modeled automatically as companion support is added</small></div><p class="fineprint">Companion weapons, mods, and conditional effects will be modeled here as the companion loadout is built out.</p></section></div>
+    {:else if activeScreen === 'companion' || activeScreen === 'companionWeapon'}
+    <div class="build-column companion-page">
+      <section class="panel companion-panel">
+        <div class="companion-header">
+          <label class="field"><span>COMPANION</span><select use:themedSelect aria-label="Select companion" value={companion} onchange={(event) => selectCompanion(event.currentTarget.value)}><option value="">None equipped</option>{#each data?.companions ?? [] as item}<option value={item}>{item}</option>{/each}</select></label>
+          {#if activeScreen === 'companionWeapon'}<div class="companion-screen-label">{companionHasClaws ? 'CLAW WEAPON' : 'COMPANION WEAPON'}</div>{/if}
+        </div>
+        {#if !companion}
+          <div class="companion-empty"><b>Select a companion to configure its build.</b><small>Companion mods and companion weapons are stored as separate loadouts.</small></div>
+        {:else}
+          <div class="companion-build-layout">
+            <aside class="companion-stats panel">
+              <div class="subsection-heading"><b>{companionView === 'weapon' ? companionHasClaws ? 'CLAW WEAPON' : 'WEAPON STATS' : 'COMPANION STATS'}</b><small>{companionView === 'weapon' ? companionHasClaws ? `${companion} Claws` : companionWeaponName || 'Choose a weapon' : companion}</small></div>
+              {#if companionView === 'weapon' && companionHasClaws}
+                <p class="fineprint">Panzer Claws are equipped by this companion. Their claw weapon profile is not included in the current Public Export catalog yet; mods and stance can be configured separately.</p>
+              {:else if companionView === 'weapon' && companionWeaponProfile}
+                <div class="weapon-stats-damage"><span>BASE DAMAGE</span><b>{Number(companionWeaponProfile.baseDamageTotal ?? 0).toFixed(1)}</b></div>
+                {#each Object.entries(companionWeaponProfile.baseDamageByType ?? {}).filter(([, amount]) => Number(amount) > 0) as [kind, amount]}<div class="weapon-stat-row"><span>{kind}</span><b>{Number(amount).toFixed(1)}</b></div>{/each}
+                <div class="weapon-stat-row"><span>Critical chance</span><b>{Number(companionWeaponProfile.criticalChance ?? 0) * 100}%</b></div><div class="weapon-stat-row"><span>Critical multiplier</span><b>{Number(companionWeaponProfile.criticalMultiplier ?? 1).toFixed(2)}×</b></div><div class="weapon-stat-row"><span>Status chance</span><b>{Number(companionWeaponProfile.statusChance ?? 0) * 100}%</b></div><div class="weapon-stat-row"><span>Fire rate</span><b>{Number(companionWeaponProfile.fireRate ?? 0).toFixed(2)}/s</b></div>
+              {:else if companionView === 'weapon' && companionIsRobotic}
+                <p class="fineprint">Choose the Sentinel or robotic companion weapon equipped in-game to load its stats and compatible mods.</p>
+              {:else if companionProfile}
+                <div class="frame-vitals-list"><div class="weapon-stat-row"><span>Health</span><b>{Number(companionProfile.health ?? 0).toLocaleString()}</b></div><div class="weapon-stat-row"><span>Shield</span><b>{Number(companionProfile.shield ?? 0).toLocaleString()}</b></div><div class="weapon-stat-row"><span>Armor</span><b>{Number(companionProfile.armor ?? 0).toLocaleString()}</b></div>{#if companionProfile.power != null}<div class="weapon-stat-row"><span>Energy</span><b>{Number(companionProfile.power).toLocaleString()}</b></div>{/if}</div>
+                {#if companionProfile.description}<p class="fineprint">{plainGameText(companionProfile.description)}</p>{/if}
+              {/if}
+            </aside>
+            <div class="companion-equipment">
+              {#if companionView === 'weapon' && companionIsRobotic}
+                <label class="field companion-stance"><span>COMPANION WEAPON</span><select use:themedSelect aria-label="Select companion weapon" value={companionWeaponName} onchange={(event) => selectCompanionWeapon(event.currentTarget.value)}><option value="">Choose companion weapon</option>{#each data?.companionWeapons ?? [] as item}<option value={item}>{item}</option>{/each}</select></label>
+              {:else if companionView === 'weapon' && companionHasClaws}
+                <label class="field companion-stance"><span>STANCE</span><select use:themedSelect aria-label="Claw stance" value={companionClawStance} onchange={(event) => { companionClawStance = event.currentTarget.value; saveCompanionClawBuild(); }}><option value="">Choose stance</option>{#each companionStances as stance}<option value={stance.name}>{stance.name}</option>{/each}</select></label>
+              {/if}
+              <div class="companion-slot-grid" class:claw-slots={companionView === 'weapon'}>
+                {#each (companionView === 'weapon' ? companionClawSlots : companionSlots) as slot, index}
+                  {@const collection = companionView === 'weapon' ? companionWeaponMods : companionMods}
+                  {@const equipped = collection.find(mod => mod.name === slot.mod)}
+                  <div class="companion-slot" class:drop-match={draggedModName && companionDropFeedback(slot) === 'match'} class:drop-mismatch={draggedModName && companionDropFeedback(slot) === 'mismatch'} class:drop-neutral={draggedModName && companionDropFeedback(slot) === 'neutral'} role="group" aria-label={`${companionView === 'weapon' ? companionHasClaws ? 'Claw' : 'Companion weapon' : 'Companion'} mod slot ${index + 1}; drop a mod here`} ondragover={allowModDrop} ondrop={(event) => dropCompanionMod(event, index)} oncontextmenu={(event) => { if (slot.mod) { event.preventDefault(); clearCompanionMod(index); } }}>
+                    <div class="slot-options"><select use:themedSelect aria-label={`${companionView === 'weapon' ? 'Weapon' : 'Companion'} slot ${index + 1} polarity`} bind:value={slot.polarity} onchange={() => companionView === 'weapon' ? saveCompanionClawBuild() : saveCompanionBuild()}>{#each polarities as polarity}<option value={polarity.key}>{polarity.label}</option>{/each}</select>{#if slot.mod}<label class="rank-control">RANK <input aria-label={`Rank for ${slot.mod}`} type="number" min="0" max={equipped?.maxRank ?? 0} bind:value={slot.rank} onchange={() => companionView === 'weapon' ? saveCompanionClawBuild() : saveCompanionBuild()}/></label>{/if}</div>
+                    {#if equipped}<ModCard mod={equipped} rank={slot.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => clearCompanionMod(index)} onDragStart={(event) => startModDrag(event, equipped.name, { area: companionView === 'weapon' ? 'companionClaws' : 'companion', index })} onDragEnd={endModDrag}/>{:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty {companionView === 'weapon' ? companionHasClaws ? 'claw' : 'weapon' : 'companion'} slot</b><small>Drop a mod here</small></div>{/if}
+                  </div>
+                {/each}
+              </div>
+            </div>
+          </div>
+        {/if}
+      </section>
+      {#if companion}
+        <section class="mod-library companion-library" aria-label={companionView === 'weapon' ? companionHasClaws ? 'Claw mod collection' : 'Companion weapon mod collection' : 'Companion mod collection'}>
+          <div class="subsection-heading"><b>{companionView === 'weapon' ? companionHasClaws ? 'CLAW MOD COLLECTION' : 'COMPANION WEAPON MOD COLLECTION' : 'COMPANION MOD COLLECTION'}</b><small>{visibleCompanionMods.length} available · drag to equip</small></div>
+          <label class="search"><span>⌕</span><input aria-label="Search companion mods" placeholder="Find a mod…" bind:value={search}/><small>{visibleCompanionMods.length}</small></label>
+          <div class="companion-mod-grid" aria-label="Available companion mods">
+            {#each visibleCompanionMods as mod (mod.name)}
+              {@const equipped = (companionView === 'weapon' ? companionClawSlots : companionSlots).some(slot => slot.mod === mod.name) || (companionView === 'weapon' && companionHasClaws && companionClawStance === mod.name)}
+              <ModCard {mod} rank={mod.maxRank} variant="library" previewScale={interfaceScale} {equipped} onDragStart={(event) => startModDrag(event, mod.name)} onDragEnd={endModDrag} onActivate={() => { if (equipped) return; if (mod.kind === 'STANCE' && companionView === 'weapon' && companionHasClaws) { companionClawStance = mod.name; saveCompanionClawBuild(); } else { const target = companionView === 'weapon' ? companionClawSlots : companionSlots; const free = target.findIndex(slot => !slot.mod); if (free >= 0) equipCompanionMod(free, mod.name); } }}/>
+            {:else}<p class="fineprint">No compatible mods match this search.</p>{/each}
+          </div>
+        </section>
+      {/if}
+    </div>
     {:else if activeScreen === 'focus'}
     <div class="build-column"><section class="panel"><label class="field"><span>ACTIVE SCHOOL</span><select use:themedSelect bind:value={focusSchool} onchange={() => result = null}>{#each focusSchools as school}<option>{school}</option>{/each}</select></label><p class="fineprint">School selection is stored with the scenario. Focus passives and active effects will be modeled as explicit toggles once their weapon interactions are defined.</p></section></div>
     {:else if activeScreen === 'parazon'}
@@ -2550,5 +2734,7 @@
   .frame-select-row{display:flex;align-items:center;gap:8px;min-width:0}
   .frame-select-row>span{color:#a8afac;font-size:9px;font-weight:800;letter-spacing:.8px;white-space:nowrap}
   .frame-select-row select{height:40px;padding:8px 11px;background:var(--app-control);border:1px solid var(--app-line);border-radius:3px;color:var(--app-text);font-size:11px}
+  .companion-panel{display:grid;gap:12px}.companion-header{display:flex;align-items:end;justify-content:space-between;gap:18px}.companion-header .field{width:min(420px,46%);margin:0}.companion-screen-label{align-self:center;padding:8px 11px;border:1px solid var(--app-line);color:var(--app-focus);background:color-mix(in srgb,var(--app-focus) 8%,var(--app-control));font-size:9px;font-weight:800;letter-spacing:.7px}.companion-empty{min-height:190px;display:grid;align-content:center;justify-items:center;gap:7px;border:1px dashed var(--app-line-soft);color:var(--app-text)}.companion-empty small{color:var(--app-muted);font-size:10px}.companion-build-layout{display:grid;grid-template-columns:minmax(210px,.95fr) minmax(0,3fr);gap:10px;align-items:stretch}.companion-stats{align-content:start;padding:12px;background:color-mix(in srgb,var(--app-control) 70%,var(--ed-bg))}.companion-stats .subsection-heading{margin:0 0 10px}.companion-stats .frame-vitals-list{display:grid}.companion-equipment{min-width:0}.companion-slot-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;align-content:start}.companion-slot-grid.claw-slots{grid-template-columns:repeat(4,minmax(0,1fr))}.companion-slot{display:flex;min-width:0;min-height:156px;flex-direction:column;gap:4px;padding:5px;border:1px solid var(--app-line-soft);background:linear-gradient(145deg,#0e1720,#0a1016)}.companion-slot .slot-options{min-height:24px;flex-wrap:nowrap}.companion-slot .slot-options select{max-width:118px;padding:4px 6px;font-size:9px}.companion-slot .rank-control{gap:4px;font-size:8px}.companion-slot .rank-control input{width:39px;padding:4px}.companion-slot .slot-dropzone{flex:1;min-height:110px}.companion-slot:has(:global(.mod-card-host.equipped)){justify-content:start}.companion-slot :global(.mod-card-host.equipped){width:100%;height:auto;min-width:0;flex:1}.companion-slot :global(.mod-card-host.equipped .mod-card-face){width:100%;height:100%}.companion-slot.drop-match{border-color:#5bd98c;box-shadow:0 0 0 1px #5bd98c55,inset 0 0 20px #2bcb6d24}.companion-slot.drop-mismatch{border-color:#ee5766;box-shadow:0 0 0 1px #ee576655}.companion-slot.drop-neutral{border-color:var(--app-accent)}.companion-stance{max-width:340px;margin:0 0 10px}.companion-stance :global(.polaria-select){width:100%}.companion-library{position:relative;margin:0;padding:12px;border:1px solid var(--app-line-soft);background:var(--ed-panel);box-shadow:none;backdrop-filter:none}.companion-library .subsection-heading{margin:0 0 8px}.companion-library .search{margin:0 0 10px}.companion-mod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:10px;max-height:360px;overflow:auto;padding:2px 3px 8px;overscroll-behavior:contain}.companion-mod-grid :global(.mod-card-host.library){width:100%;height:112px;min-width:0}.companion-mod-grid :global(.mod-card-face){top:10px;width:100%;height:78px}
+  @media(max-width:850px){.companion-build-layout{grid-template-columns:minmax(0,1fr)}.companion-slot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.companion-slot-grid.claw-slots{grid-template-columns:repeat(2,minmax(0,1fr))}.companion-header{align-items:stretch;flex-direction:column}.companion-header .field{width:100%}.companion-screen-label{align-self:flex-start}}
 
 </style>
