@@ -2333,16 +2333,16 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-heading){display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:13px 15px 9px;border-bottom:1px solid #15264a;background:#080e1d}
   :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-heading>b){color:#f35bdc;font-size:20px;line-height:1.15;letter-spacing:.02em}
   :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-heading>small){flex:0 0 auto;padding:0;border:0;color:#f35bdc;font-size:14px;font-weight:750;letter-spacing:0}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-art){position:relative;height:210px;display:grid;place-items:center;overflow:hidden;background:#050914;border-bottom:1px solid #142448}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-art img.ability-tooltip-backdrop){position:absolute;width:100%;height:100%;object-fit:cover;opacity:.24;filter:blur(8px) brightness(.65)}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-art img.ability-tooltip-emblem){position:relative;width:132px;height:132px;object-fit:contain;filter:drop-shadow(0 4px 18px #28c6ff66)}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .frame-ability-tooltip.ability-tooltip > .frame-ability-copy){display:block;padding:13px 15px 11px;color:#62a8d5;font-size:14px;line-height:1.4;white-space:pre-line}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling){display:block;padding:9px 13px 12px;background:#050a16;border-top:1px solid #142448}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling>b){display:block;margin:0 0 6px;color:#f35bdc;font-size:9px;letter-spacing:.1em}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-art){position:relative;height:210px;display:grid;place-items:center;overflow:hidden;background:linear-gradient(145deg,#111a24,#0b1118 68%,#0d1620);border-bottom:1px solid var(--app-line-soft)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-art img.ability-tooltip-backdrop){position:absolute;width:100%;height:100%;object-fit:cover;opacity:.06;filter:blur(12px) grayscale(1) brightness(.65)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-art img.ability-tooltip-emblem){position:relative;width:132px;height:132px;object-fit:contain;filter:drop-shadow(0 0 12px color-mix(in srgb,var(--app-accent) 24%,transparent))}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .frame-ability-tooltip.ability-tooltip > .frame-ability-copy){display:block;padding:13px 15px 11px;color:#aab8c5;font-size:14px;line-height:1.4;white-space:pre-line}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling){display:block;padding:9px 13px 12px;background:var(--ed-panel);border-top:1px solid var(--app-line-soft)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling>b){display:block;margin:0 0 6px;color:var(--app-accent);font-size:9px;letter-spacing:.1em}
   :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid){display:grid;grid-template-columns:1fr;gap:1px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span){display:flex;justify-content:space-between;gap:10px;padding:3px 0;color:#4386bb;font-size:13px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span b){color:#9ba9bd;font-size:13px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span.modified b){color:#63dc68}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span){display:flex;justify-content:space-between;gap:10px;padding:3px 0;color:var(--app-muted);font-size:13px}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span b){color:var(--app-text);font-size:13px}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span.modified b){color:var(--app-accent)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:first-child .frame-ability-tooltip:not(.ability-tooltip){left:0;transform:none}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:last-child .frame-ability-tooltip:not(.ability-tooltip){left:auto;right:0;transform:none}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:hover .frame-ability-tooltip,:global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:focus-visible .frame-ability-tooltip{visibility:visible;opacity:1}
