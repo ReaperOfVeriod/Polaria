@@ -871,7 +871,15 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             } else {
                 incoming_status_chance
             };
-            let proc_types = roll_status_types(&mut rng, merged_status_chance, &damage_types);
+            let mut proc_types = roll_status_types(&mut rng, merged_status_chance, &damage_types);
+            if let Some(forced_procs) = attack_profile.get("forcedProcs").and_then(Value::as_array) {
+                proc_types.extend(
+                    forced_procs
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned),
+                );
+            }
             let first_proc = proc_types.first().cloned();
             if generate_debug_log {
                 record_debug_event(
@@ -1004,7 +1012,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         model: "polaria-mvp-0.1",
         limitations: vec![
             "models weapon damage quantization, current base armor reduction, per-type armored-health minimum damage, Toxin shield bypass, and the faction modifiers listed in docs/DAMAGE_MODEL.md; enemy-specific exceptions and hit-zone profiles are not modeled",
-            "models Arca Titron's guaranteed Electricity proc and its direct-target ticks; proc chaining to nearby enemies, multi-target radial falloff/coverage, other forced procs, stacking interactions, armor stripping, and buff/conditional semantics remain unsupported",
+            "models Arca Titron's guaranteed Electricity proc and weapon-declared forced status types supported by the status model; Impact control effects, proc chaining to nearby enemies, multi-target radial falloff/coverage, forced-status-specific exceptions, armor stripping, and buff/conditional semantics remain unsupported",
             "base critical damage quantization is modeled; crit chance above 100% and fractional multishot use a simplified roll model",
             "continuous beam same-target multishot merging, common startup ramp with selected exceptions, and Wiki ammo cost are modeled; target-switch decay, chaining, area effects, and other weapon-specific beam behavior remain incomplete",
             "status chance above 100% can roll multiple independently weighted procs; Tau status-chance vulnerability, Viral and Magnetic stacks, Emerald-extended Corrosive stacks, timed Heat armor stripping, and Slash, Heat, Toxin, Electricity, and Gas damage-over-time are modeled; binary32 precision, Hydroid's Corrosive exception, Heat inheritance, Magnetic regeneration and break-trigger edge cases, Electricity/Gas area effects, status-duration modifiers, and control immunities remain incomplete",

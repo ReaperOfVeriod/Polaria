@@ -911,14 +911,22 @@ fn exalted_weapon_mod_family(weapon: &Value) -> Option<(u64, &'static str)> {
         return Some((5, "Melee"));
     }
     let name = string_field(weapon, "name").to_ascii_lowercase();
+    if let Some(family) = weapon.get("modFamily").and_then(Value::as_str) {
+        return match family {
+            "Rifle" => Some((1, "Rifle")),
+            "Shotgun" => Some((1, "Shotgun")),
+            "Bow" => Some((1, "Bow")),
+            "Sniper" => Some((1, "Sniper")),
+            "Pistol" => Some((0, "Pistol")),
+            "Melee" => Some((5, "Melee")),
+            _ => None,
+        };
+    }
     if name.contains("artemis bow") {
         return Some((1, "Bow"));
     }
     if name == "neutralizer" {
         return Some((1, "Sniper"));
-    }
-    if name == "lizzie" {
-        return Some((1, "Rifle"));
     }
     if [
         "dex pixia",
@@ -1693,10 +1701,12 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
         })
         .collect::<Vec<_>>();
     let base_mode_name = if mod_label.is_empty() {
-        format!(
-            "{} (Public Export base stats)",
-            string_field(weapon, "name")
-        )
+        let source_label = if weapon["curatedAttackModes"].is_array() {
+            weapon["source"].as_str().unwrap_or("curated source base stats")
+        } else {
+            "Public Export base stats"
+        };
+        format!("{} ({source_label})", string_field(weapon, "name"))
     } else {
         format!(
             "{} ({})",
@@ -1706,6 +1716,7 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
     };
     let mode_name = if attack_profile["isMelee"].as_bool() == Some(true)
         || selected_mode["isIncarnon"].as_bool() == Some(true)
+        || selected_mode["id"].as_str().is_some_and(|id| id != "default")
     {
         format!(
             "{} · {}",
@@ -1804,7 +1815,9 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
         "magazineSize": mode_magazine,
         "realMagazineSize": mode_magazine,
         "reloadTime": final_reload_time,
-        "ammoConsumption": weapon["ammoCostPerAttack"].as_f64().unwrap_or(1.0)
+        "ammoConsumption": selected_mode["ammoCostPerAttack"]
+            .as_f64()
+            .unwrap_or_else(|| weapon["ammoCostPerAttack"].as_f64().unwrap_or(1.0))
     });
     let manifest: Value = if source_root.join("data/normalized/manifest.json").exists() {
         read_json_path(&source_root.join("data/normalized/manifest.json"))?
@@ -2212,6 +2225,13 @@ fn weapon_attack_profile_from_catalog(
     } else {
         modes.push(json!({ "id":"default", "label":"Direct hit", "baseDamage":base_damage, "radius":0, "windUp":0, "isSlam":false, "isHeavyAttack":false }));
     }
+    // Curated sources can provide explicit mode profiles when Public Export
+    // omits the weapon or it has attacks unlike a standard direct-hit profile.
+    if let Some(curated_modes) = weapon["curatedAttackModes"].as_array() {
+        if !curated_modes.is_empty() {
+            modes = curated_modes.clone();
+        }
+    }
     let incarnon_profile = incarnon_catalog["profiles"]
         .as_array()
         .into_iter()
@@ -2251,7 +2271,7 @@ fn weapon_attack_profile_from_catalog(
             }));
         }
     }
-    let is_continuous_beam = weapon["isContinuousBeam"].as_bool().unwrap_or(false);
+    let weapon_is_continuous_beam = weapon["isContinuousBeam"].as_bool().unwrap_or(false);
     let beam_ramp_start_factor = match string_field(weapon, "name").to_ascii_lowercase().as_str() {
         "convectrix" => 0.6,
         "phage" => 0.7,
@@ -2259,6 +2279,9 @@ fn weapon_attack_profile_from_catalog(
         _ => 0.2,
     };
     for mode in &mut modes {
+        let is_continuous_beam = mode["isContinuousBeam"]
+            .as_bool()
+            .unwrap_or(weapon_is_continuous_beam);
         mode["isContinuousBeam"] = json!(is_continuous_beam);
         if is_continuous_beam {
             mode["beamRampStartFactor"] = json!(beam_ramp_start_factor);

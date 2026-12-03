@@ -367,6 +367,7 @@ fn prepare_weapon_case(
         valence_bonus_pct,
         &mod_specs,
     )?;
+    apply_exalted_ability_rank(&mut case, &request.loadout_context);
     let mut loadout_bonuses = request
         .loadout_bonuses
         .iter()
@@ -421,6 +422,61 @@ fn prepare_weapon_case(
     case["generateDebugLog"] = json!(true);
     case["simulationParams"]["maxTime"] = json!(request.simulation_seconds.clamp(0.1, 60.0));
     Ok(case)
+}
+
+/// Apply rank-only scaling for weapons granted by a Warframe ability when the
+/// curated profile explicitly declares additive base-damage rank multipliers.
+fn apply_exalted_ability_rank(case: &mut Value, loadout_context: &Value) {
+    let weapon = &case["weapon"];
+    if weapon["weaponClass"].as_str() != Some("Exalted Weapon")
+        || weapon["ability"].as_str().is_none()
+        || weapon["warframe"].as_str() != loadout_context["warframe"].as_str()
+    {
+        return;
+    }
+    let Some(multipliers) = case["attackProfile"]["abilityDamageMultipliersByRank"].as_array()
+    else {
+        return;
+    };
+    let rank = loadout_context["warframeRank"].as_u64().unwrap_or(30).min(30) as usize;
+    let rank_index = (rank / 10).min(multipliers.len().saturating_sub(1));
+    let Some(multiplier) = multipliers.get(rank_index).and_then(Value::as_f64) else {
+        return;
+    };
+    let rank_bonus = multiplier - 1.0;
+    if rank_bonus <= 0.0 || !rank_bonus.is_finite() {
+        return;
+    }
+    let base_damage = case["attackProfile"]["baseDamage"].as_f64().unwrap_or(0.0);
+    let bonus_damage = base_damage * rank_bonus;
+    let Some(stats) = case["weaponStats"].as_array_mut().and_then(|items| items.first_mut())
+    else {
+        return;
+    };
+    let current_modded_base = stats["moddedBaseDamage"].as_f64().unwrap_or(0.0);
+    if current_modded_base <= 0.0 {
+        return;
+    }
+    // Exalted Solo's weapon-rank bonus is additive with base-damage mods.
+    // Scale the resolved damage types by the equivalent final ratio so the
+    // simulator's critical/status paths consume the same updated totals.
+    let factor = (current_modded_base + bonus_damage) / current_modded_base;
+    if let Some(types) = stats["finalDamageTypes"].as_object_mut() {
+        for value in types.values_mut() {
+            if let Some(amount) = value.as_f64() {
+                *value = json!(amount * factor);
+            }
+        }
+    }
+    let final_damage = stats["totalFinalDamage"].as_f64().unwrap_or(0.0) * factor;
+    stats["moddedBaseDamage"] = json!(current_modded_base + bonus_damage);
+    stats["base_damage"] = json!(final_damage);
+    stats["totalFinalDamage"] = json!(final_damage);
+    case["attackProfile"]["effectiveBaseDamage"] = json!(
+        case["attackProfile"]["effectiveBaseDamage"].as_f64().unwrap_or(base_damage)
+            + bonus_damage
+    );
+    case["attackProfile"]["appliedAbilityRankMultiplier"] = json!(multiplier);
 }
 
 fn apply_loadout_effects(
