@@ -893,8 +893,10 @@ fn list_mods_for_warframe_from_catalog(catalog: &Value) -> Result<Vec<Value>, St
         .ok_or("mod catalog is missing")?
         .iter()
         .filter(|item| {
-            !item["codexSecret"].as_bool().unwrap_or(false)
-                && matches!(item["type"].as_str(), Some("WARFRAME" | "AURA" | "EXILUS"))
+            // DE marks several legitimate Warframe mods (including Primed
+            // and Umbral mods) as codexSecret. Keep those; ranked duplicate
+            // variants are resolved below by prefer_canonical_mod_variant.
+            matches!(item["type"].as_str(), Some("WARFRAME" | "AURA" | "EXILUS"))
         })
     {
         grouped
