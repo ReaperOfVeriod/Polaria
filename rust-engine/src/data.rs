@@ -1945,6 +1945,10 @@ pub fn list_warframe_abilities_db(db: &Path) -> Result<Value, String> {
     list_warframe_abilities_from_catalog(&crate::database::catalog(db)?)
 }
 
+pub fn focus_catalog_db(db: &Path) -> Result<Value, String> {
+    crate::database::focus_catalog(db)
+}
+
 /// Return rank-30 Warframe base stats from DE's Public Export. These are kept
 /// alongside the runtime catalog because the normalized catalog intentionally
 /// stores only Warframe identity and ability data.

@@ -175,7 +175,7 @@ fn open_game_data(path: &Path) -> Result<(Connection, i64), String> {
     let version = conn
         .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
         .map_err(|e| format!("read game data schema version: {e}"))?;
-    if version != 1 && version != 2 && version != 3 {
+    if version != 1 && version != 2 && version != 3 && version != 4 {
         return Err(format!("unsupported game data schema version {version}"));
     }
     Ok((conn, version))
@@ -827,6 +827,109 @@ pub fn catalog(db_path: &Path) -> Result<Value, String> {
         "notes": [],
         "dataSource": "SQLite local index"
     }))
+}
+
+/// Read the versioned Focus catalog when a schema v4 data artifact is active.
+/// Older pinned artifacts remain valid and report Focus data as unavailable.
+pub fn focus_catalog(db_path: &Path) -> Result<Value, String> {
+    let (conn, version) = open_game_data(db_path)?;
+    if version < 4 {
+        return Ok(json!({"available": false, "schemaVersion": version, "schools": []}));
+    }
+
+    let mut schools_statement = conn
+        .prepare(
+            "SELECT school_id,name,display_order,payload_json \
+             FROM focus_schools ORDER BY display_order",
+        )
+        .map_err(|e| format!("prepare Focus school query: {e}"))?;
+    let school_rows = schools_statement
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        })
+        .map_err(|e| format!("query Focus schools: {e}"))?;
+    let mut schools = Vec::new();
+    for row in school_rows {
+        let (school_id, name, display_order, payload) =
+            row.map_err(|e| format!("read Focus school: {e}"))?;
+        let payload: Value = serde_json::from_str(&payload)
+            .map_err(|e| format!("decode {name} Focus school payload: {e}"))?;
+
+        let mut nodes_statement = conn
+            .prepare(
+                "SELECT node_id,name,unique_name,branch,tree_status,rank_count,payload_json,mechanics_json \
+                 FROM focus_nodes WHERE school_id=?1 AND tree_status='current' \
+                 ORDER BY branch,name,node_id",
+            )
+            .map_err(|e| format!("prepare {name} Focus node query: {e}"))?;
+        let node_rows = nodes_statement
+            .query_map([&school_id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, i64>(5)?,
+                    row.get::<_, String>(6)?,
+                    row.get::<_, String>(7)?,
+                ))
+            })
+            .map_err(|e| format!("query {name} Focus nodes: {e}"))?;
+        let mut nodes = Vec::new();
+        for node in node_rows {
+            let (node_id, node_name, unique_name, branch, tree_status, rank_count, raw, mechanics) =
+                node.map_err(|e| format!("read {name} Focus node: {e}"))?;
+            nodes.push(json!({
+                "nodeId": node_id,
+                "name": node_name,
+                "uniqueName": unique_name,
+                "branch": branch,
+                "treeStatus": tree_status,
+                "rankCount": rank_count,
+                "publicExport": serde_json::from_str::<Value>(&raw)
+                    .map_err(|e| format!("decode {node_name} Public Export payload: {e}"))?,
+                "mechanics": serde_json::from_str::<Value>(&mechanics)
+                    .map_err(|e| format!("decode {node_name} Focus mechanics: {e}"))?,
+            }));
+        }
+
+        let artifact: Option<(String, String, String)> = conn
+            .query_row(
+                "SELECT artifact_id,name,payload_json FROM focus_artifacts WHERE school_id=?1",
+                [&school_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(|e| format!("query {name} Tauron artifact: {e}"))?;
+        let artifact = artifact
+            .map(
+                |(artifact_id, artifact_name, raw)| -> Result<Value, String> {
+                    Ok(json!({
+                        "artifactId": artifact_id,
+                        "name": artifact_name,
+                        "payload": serde_json::from_str::<Value>(&raw)
+                            .map_err(|e| format!("decode {name} artifact payload: {e}"))?,
+                    }))
+                },
+            )
+            .transpose()?;
+        schools.push(json!({
+            "schoolId": school_id,
+            "name": name,
+            "displayOrder": display_order,
+            "payload": payload,
+            "artifact": artifact,
+            "nodes": nodes,
+        }));
+    }
+
+    Ok(json!({"available": true, "schemaVersion": version, "schools": schools}))
 }
 
 fn attach_ability_scalings(conn: &Connection, warframes: &mut [Value]) -> Result<(), String> {
