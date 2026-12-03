@@ -17,6 +17,7 @@
   type ModDragSource = { area: 'weapon' | 'warframe' | 'companion' | 'companionClaws' | 'parazon'; index: number };
   type WeaponArcaneConfig = { adapterInstalled: boolean; name: string; rank: number; stacks: number; conditionActive?: boolean };
   type WeaponSlot = 'primary' | 'secondary' | 'melee';
+  type ExaltedWeaponOption = { name: string; weaponSlot: WeaponSlot };
   type SavedLoadout = { name: string; updatedAt: string };
   type RivenStat = { id: string; name: string; kind: string; element?: string; valueUnit: string; supported: boolean; negativeAllowed?: boolean };
   type RivenTrait = { statId: string; value: number; negative: boolean };
@@ -60,15 +61,52 @@
   let weaponPickerSearch = $state('');
   let selectedWeaponSlot = $state<WeaponSlot>('primary');
   const weaponPickerChoices = $derived((selectedWeaponSlot === 'primary' ? data?.primaryWeapons : selectedWeaponSlot === 'secondary' ? data?.secondaryWeapons : data?.meleeWeapons) ?? []);
+  const exaltedWeaponLoadouts: Record<string, ExaltedWeaponOption[]> = {
+    'Titania': [{ name: 'Dex Pixia', weaponSlot: 'secondary' }, { name: 'Diwata', weaponSlot: 'melee' }],
+    'Titania Prime': [{ name: 'Dex Pixia Prime', weaponSlot: 'secondary' }, { name: 'Diwata Prime', weaponSlot: 'melee' }],
+    'Excalibur': [{ name: 'Exalted Blade', weaponSlot: 'melee' }],
+    'Excalibur Prime': [{ name: 'Exalted Prime Blade', weaponSlot: 'melee' }],
+    'Excalibur Umbra': [{ name: 'Exalted Umbra Blade', weaponSlot: 'melee' }],
+    'Ivara': [{ name: 'Artemis Bow', weaponSlot: 'primary' }],
+    'Ivara Prime': [{ name: 'Artemis Bow Prime', weaponSlot: 'primary' }],
+    'Mesa': [{ name: 'Regulators', weaponSlot: 'secondary' }],
+    'Mesa Prime': [{ name: 'Regulators Prime', weaponSlot: 'secondary' }],
+    'Hildryn': [{ name: 'Balefire Charger', weaponSlot: 'secondary' }],
+    'Hildryn Prime': [{ name: 'Balefire Charger Prime', weaponSlot: 'secondary' }],
+    'Baruuk': [{ name: 'Desert Wind', weaponSlot: 'melee' }],
+    'Baruuk Prime': [{ name: 'Desert Wind Prime', weaponSlot: 'melee' }],
+    'Valkyr': [{ name: 'Valkyr Talons', weaponSlot: 'melee' }],
+    'Valkyr Prime': [{ name: 'Valkyr Prime Talons', weaponSlot: 'melee' }],
+    'Wukong': [{ name: 'Iron Staff', weaponSlot: 'melee' }],
+    'Wukong Prime': [{ name: 'Iron Staff Prime', weaponSlot: 'melee' }],
+    'Sevagoth': [{ name: 'Shadow Claws', weaponSlot: 'melee' }],
+    'Sevagoth Prime': [{ name: 'Shadow Claws Prime', weaponSlot: 'melee' }],
+    'Dante': [{ name: 'Noctua', weaponSlot: 'secondary' }],
+    'Jade': [{ name: 'Glory', weaponSlot: 'secondary' }],
+    'Cyte-09': [{ name: 'Neutralizer', weaponSlot: 'primary' }],
+    'Ash': [{ name: 'Shadow Clones', weaponSlot: 'melee' }],
+    'Ash Prime': [{ name: 'Shadow Clones Prime', weaponSlot: 'melee' }],
+    'Atlas': [{ name: 'Landslide Fists', weaponSlot: 'melee' }],
+    'Atlas Prime': [{ name: 'Landslide Fists Prime', weaponSlot: 'melee' }],
+    'Gara': [{ name: 'Shattered Lash', weaponSlot: 'melee' }],
+    'Gara Prime': [{ name: 'Shattered Lash Prime', weaponSlot: 'melee' }],
+    'Khora': [{ name: 'Whipclaw', weaponSlot: 'melee' }],
+    'Khora Prime': [{ name: 'Whipclaw Prime', weaponSlot: 'melee' }],
+    'Garuda': [{ name: 'Garuda Talons', weaponSlot: 'melee' }],
+    'Garuda Prime': [{ name: 'Garuda Prime Talons', weaponSlot: 'melee' }],
+    'Temple': [{ name: 'Lizzie', weaponSlot: 'primary' }],
+  };
   const longestWeaponChoice = $derived(weaponPickerChoices.reduce((longest, name) => name.length > longest.length ? name : longest, ''));
   let activeScreen = $state('simulation');
   let interfaceScale = $state(1);
   const interfaceCanvas = { width: 1920, height: 1012, minScale: 0.6, maxScale: 1.25 };
   let interfaceCanvasHeight = $state(interfaceCanvas.height);
-  const isScaledAppScreen = $derived(['simulation', 'primary', 'secondary', 'melee', 'warframe', 'companion', 'companionWeapon', 'focus', 'parazon', 'loadouts'].includes(activeScreen));
+  const isScaledAppScreen = $derived(['simulation', 'primary', 'secondary', 'melee', 'exalted', 'warframe', 'companion', 'companionWeapon', 'focus', 'parazon', 'loadouts'].includes(activeScreen));
   let railCollapsed = $state(true);
   let loadoutWeapons = $state<Record<WeaponSlot, string>>({ primary: 'Braton', secondary: 'Pyrana', melee: 'Arca Titron' });
   let weaponBuilds = $state<Record<string, Slot[]>>({});
+  let weaponRanks = $state<Record<string, number>>({});
+  let weaponCatalysts = $state<Record<string, boolean>>({});
   let weaponExilusBuilds = $state<Record<string, Slot>>({});
   let weaponExilusAdapters = $state<Record<string, boolean>>({});
   let weaponArcaneConfigs = $state<Record<string, WeaponArcaneConfig>>({});
@@ -80,6 +118,7 @@
   const currentWeaponExilusAdapterInstalled = $derived(weaponExilusAdapters[weapon] ?? true);
   const currentWeaponArcane = $derived(weaponArcaneConfigs[weapon] ?? defaultWeaponArcane);
   let warframe = $state('Nova Prime');
+  const exaltedWeaponOptions = $derived((exaltedWeaponLoadouts[warframe] ?? []).filter(option => data?.weapons.includes(option.name)));
   let companion = $state('');
   let companionView = $state<'companion' | 'weapon'>('companion');
   type CompanionGenetics = { mutagens: string[]; antigens: string[] };
@@ -1096,6 +1135,8 @@
   }
   function saveCurrentWeaponBuild() {
     weaponBuilds = { ...weaponBuilds, [weapon]: slots.map(slot => ({ ...slot })) };
+    weaponRanks = { ...weaponRanks, [weapon]: Number(weaponRank) };
+    weaponCatalysts = { ...weaponCatalysts, [weapon]: catalyst };
   }
   function updateWeaponExilus(patch: Partial<Slot>) {
     const next = { ...currentWeaponExilus, ...patch };
@@ -1168,6 +1209,9 @@
     const [weaponMods, profile] = loaded;
     mods = weaponMods;
     weaponProfile = profile;
+    weaponRank = weaponRanks[forWeapon] ?? 30;
+    catalyst = profile.weaponClass === 'Exalted Weapon' ? true : (weaponCatalysts[forWeapon] ?? true);
+    if (profile.weaponClass === 'Exalted Weapon') weaponCatalysts = { ...weaponCatalysts, [forWeapon]: true };
     if (weaponExilusBuilds[forWeapon] && !weaponMods.some(mod => mod.isUtility && mod.name === weaponExilusBuilds[forWeapon].mod)) {
       weaponExilusBuilds = { ...weaponExilusBuilds, [forWeapon]: { mod: '', rank: 0, polarity: '' } };
     }
@@ -1412,6 +1456,17 @@
     try { await loadMods(weapon); }
     catch (e) { error = String(e); mods = []; }
   }
+  async function editExaltedWeapon(option: ExaltedWeaponOption) {
+    error = '';
+    saveCurrentWeaponBuild();
+    selectedWeaponSlot = option.weaponSlot;
+    weapon = option.name;
+    weaponPickerOpen = false;
+    weaponPickerSearch = '';
+    activeScreen = 'exalted';
+    try { await loadMods(weapon); }
+    catch (e) { error = String(e); mods = []; }
+  }
   async function chooseWeaponFromPicker(value: string) {
     weaponPickerOpen = false;
     weaponPickerSearch = '';
@@ -1431,7 +1486,7 @@
     saveCurrentWeaponBuild();
     saveCurrentWarframeBuild();
     return JSON.parse(JSON.stringify({
-      version: 1, weapon, selectedWeaponSlot, loadoutWeapons, weaponBuilds, weaponModes,
+      version: 1, weapon, selectedWeaponSlot, loadoutWeapons, weaponBuilds, weaponRanks, weaponCatalysts, weaponModes,
       weaponExilusBuilds, weaponExilusAdapters, weaponArcaneConfigs,
       incarnonConfigs, adversaryWeaponConfigs, slamCharges, heavyComboMultiplier,
       warframe, warframeBuilds, warframeSlots, warframeExilus, warframeRank, warframeForma,
@@ -1462,7 +1517,7 @@
       ? build.warframeBuilds[build.warframe]
       : null;
     const defaults: Record<string, unknown> = {
-      weaponModes: {}, weaponExilusBuilds: {}, weaponExilusAdapters: {}, weaponArcaneConfigs: {},
+      weaponRanks: {}, weaponCatalysts: {}, weaponModes: {}, weaponExilusBuilds: {}, weaponExilusAdapters: {}, weaponArcaneConfigs: {},
       incarnonConfigs: {}, adversaryWeaponConfigs: {}, activeWarframeAugments: {}, rivenBuilds: {},
       slamCharges: 0, heavyComboMultiplier: 1, auraSlot2: isPlainRecord(savedFrame) ? savedFrame.aura2 ?? { mod: '', rank: 0, polarity: '' } : { mod: '', rank: 0, polarity: '' },
       activeAbilities: isPlainRecord(savedFrame) && Array.isArray(savedFrame.abilities) ? savedFrame.abilities : createAbilitySlots(String(build.warframe ?? '')),
@@ -1482,6 +1537,7 @@
     if (requiredStrings.some(key => typeof build[key] !== 'string')) throw new Error('This saved loadout is missing required selections.');
     if (!['primary', 'secondary', 'melee'].includes(build.selectedWeaponSlot)) throw new Error('This saved loadout has an invalid weapon slot.');
     if (!isPlainRecord(build.loadoutWeapons) || ['primary', 'secondary', 'melee'].some(key => typeof build.loadoutWeapons[key] !== 'string')) throw new Error('This saved loadout has invalid equipped weapons.');
+    if (!isPlainRecord(build.weaponRanks) || Object.values(build.weaponRanks).some(value => !Number.isFinite(value)) || !isPlainRecord(build.weaponCatalysts) || Object.values(build.weaponCatalysts).some(value => typeof value !== 'boolean')) throw new Error('This saved loadout has invalid weapon rank or Catalyst settings.');
     const requiredRecords = ['weaponBuilds', 'weaponModes', 'warframeBuilds', 'activeWarframeAugments', 'companionBuilds', 'companionWeaponBuilds'];
     if (requiredRecords.some(key => !isPlainRecord(build[key]))) throw new Error('This saved loadout has invalid build data.');
     if (!['companion', 'weapon'].includes(build.companionView)) throw new Error('This saved loadout has an invalid companion view.');
@@ -1525,7 +1581,7 @@
     try {
       const build = validateLoadoutSnapshot(await invoke<unknown>('load_loadout', { name }));
       weapon = build.weapon; selectedWeaponSlot = build.selectedWeaponSlot; activeScreen = 'simulation';
-      loadoutWeapons = build.loadoutWeapons; weaponBuilds = build.weaponBuilds; weaponModes = build.weaponModes;
+      loadoutWeapons = build.loadoutWeapons; weaponBuilds = build.weaponBuilds; weaponRanks = build.weaponRanks ?? {}; weaponCatalysts = build.weaponCatalysts ?? {}; weaponModes = build.weaponModes;
       weaponExilusBuilds = build.weaponExilusBuilds ?? {}; weaponExilusAdapters = build.weaponExilusAdapters ?? {}; weaponArcaneConfigs = build.weaponArcaneConfigs ?? {};
       incarnonConfigs = build.incarnonConfigs ?? {}; adversaryWeaponConfigs = build.adversaryWeaponConfigs ?? {};
       slamCharges = build.slamCharges; heavyComboMultiplier = build.heavyComboMultiplier;
@@ -1879,6 +1935,7 @@
   <header class="topbar">
     <div class="brand"><div class="mark">P</div><div><h1>Polaria</h1></div></div>
     {#if ['primary', 'secondary', 'melee'].includes(activeScreen)}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / {selectedWeaponSlot.toUpperCase()}</div><h2>Weapon & mods</h2></div>
+    {:else if activeScreen === 'exalted'}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / EXALTED WEAPON</div><h2>{weapon}</h2></div>
     {:else if activeScreen === 'warframe'}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / WARFRAME</div><h2>Warframe configuration</h2></div>
     {:else if activeScreen === 'companion'}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / COMPANION</div><h2>Companion configuration</h2></div>
     {:else if activeScreen === 'companionWeapon'}<div class="topbar-page-title"><div class="eyebrow">LOADOUT / COMPANION WEAPON</div><h2>{companion ? companionHasClaws ? `${companion} Claws` : companionWeaponName || `${companion} Weapon` : 'Companion weapon'}</h2></div>
@@ -1903,6 +1960,9 @@
   <aside class="loadout-rail" aria-label="Loadout navigation">
     <div class="rail-heading"><button class="rail-toggle ui-icon-control ui-icon-button" aria-label={railCollapsed ? 'Expand loadout menu' : 'Collapse loadout menu'} aria-expanded={!railCollapsed} title={railCollapsed ? 'Expand menu' : 'Collapse menu'} onclick={() => railCollapsed = !railCollapsed}>{railCollapsed ? '›' : '‹'}</button>{#if !railCollapsed}<div class="eyebrow">LOADOUT</div><span>CONFIG 1</span>{/if}</div>
     <button aria-label="Warframe" title={`Warframe · ${warframe || 'Select frame'}`} class:rail-active={activeScreen === 'warframe'} class="rail-item" onclick={() => activeScreen = 'warframe'}><span class="rail-icon frame-icon">✦</span><span class="rail-copy"><b>WARFRAME</b><small>{warframe || 'Select frame'}</small></span><i>›</i></button>
+    {#each exaltedWeaponOptions as option, index (option.name)}
+      <button aria-label={`Exalted weapon · ${option.name}`} title={`${option.name} · ${warframe}`} class:rail-active={activeScreen === 'exalted' && weapon === option.name} class="rail-item exalted-weapon-nav" onclick={() => editExaltedWeapon(option)}><span class="rail-icon">{exaltedWeaponOptions.length > 1 ? (index === 0 ? 'Ⅰ' : 'Ⅱ') : '⌁'}</span><span class="rail-copy"><b>EXALTED WEAPON</b><small>{option.name}</small></span><i>›</i></button>
+    {/each}
     <button aria-label="Primary" title={`Primary · ${loadoutWeapons.primary}`} class:rail-active={activeScreen === 'primary'} class="rail-item" onclick={() => editWeaponSlot('primary')}><span class="rail-icon">Ⅰ</span><span class="rail-copy"><b>PRIMARY</b><small>{loadoutWeapons.primary}</small></span><i>›</i></button>
     <button aria-label="Secondary" title={`Secondary · ${loadoutWeapons.secondary}`} class:rail-active={activeScreen === 'secondary'} class="rail-item" onclick={() => editWeaponSlot('secondary')}><span class="rail-icon">Ⅱ</span><span class="rail-copy"><b>SECONDARY</b><small>{loadoutWeapons.secondary}</small></span><i>›</i></button>
     <button aria-label="Melee" title={`Melee · ${loadoutWeapons.melee}`} class:rail-active={activeScreen === 'melee'} class="rail-item" onclick={() => editWeaponSlot('melee')}><span class="rail-icon">Ⅲ</span><span class="rail-copy"><b>MELEE</b><small>{loadoutWeapons.melee}</small></span><i>›</i></button>
@@ -1916,11 +1976,11 @@
   </aside>
 
   <div class="layout" class:sim-layout={activeScreen === 'simulation'}>
-    {#if ['primary', 'secondary', 'melee'].includes(activeScreen)}
+    {#if ['primary', 'secondary', 'melee', 'exalted'].includes(activeScreen)}
     <div class="build-column">
     <section class="panel build-panel">
       <div class="weapon-header-row">
-      <div class="weapon-select-row"><span>{selectedWeaponSlot.toUpperCase()}</span><div class="weapon-picker-control">
+      {#if activeScreen === 'exalted'}<div class="weapon-select-row exalted-weapon-heading"><span>EXALTED · {selectedWeaponSlot.toUpperCase()}</span><b>{weapon}</b></div>{:else}<div class="weapon-select-row"><span>{selectedWeaponSlot.toUpperCase()}</span><div class="weapon-picker-control">
         <button class="weapon-picker-trigger" aria-haspopup="listbox" aria-expanded={weaponPickerOpen} onclick={() => { weaponPickerOpen = !weaponPickerOpen; weaponPickerSearch = ''; }}><span class="weapon-picker-name">{weapon}</span><i>{weaponPickerOpen ? '⌃' : '⌄'}</i></button>
         <span class="weapon-picker-measure" aria-hidden="true"><span>{longestWeaponChoice}</span><i>⌄</i></span>
         {#if weaponPickerOpen}
@@ -1933,8 +1993,8 @@
             </div>
           </div>
         {/if}
-      </div></div>
-      <div class="catalyst-toggle weapon-header-controls"><label>WEAPON RANK <input type="number" min="0" max={weaponProfile?.adversary?.maximumRank ?? 30} bind:value={weaponRank}/></label><label>MASTERY RANK <input type="number" min="0" max="30" bind:value={masteryRank}/></label><label class="catalyst-check"><input type="checkbox" bind:checked={catalyst}/><span class="switch" aria-hidden="true"></span><span>Orokin Catalyst</span></label><label class="catalyst-check arcane-adapter-check"><input type="checkbox" checked={currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ adapterInstalled: e.currentTarget.checked })}/><span class="switch" aria-hidden="true"></span><span>Arcane Adapter</span></label><label class="catalyst-check exilus-adapter-check"><input type="checkbox" checked={currentWeaponExilusAdapterInstalled} onchange={(e) => { weaponExilusAdapters = { ...weaponExilusAdapters, [weapon]: e.currentTarget.checked }; result = null; }}/><span class="switch" aria-hidden="true"></span><span>Exilus Adapter</span></label>{#if weaponProfile?.incarnon}{#if weaponProfile.incarnon.requiresAdapter}<label class="catalyst-check incarnon-genesis-check"><input type="checkbox" checked={currentIncarnonConfig.adapterInstalled} onchange={(e) => { updateIncarnonConfig({ adapterInstalled: e.currentTarget.checked }); if (!e.currentTarget.checked) incarnonEditorOpen = false; }}/><span class="switch" aria-hidden="true"></span><span>Incarnon Genesis</span></label>{:else}<span class="incarnon-native-label">Native Incarnon</span>{/if}{#if !weaponProfile?.incarnon?.requiresAdapter || currentIncarnonConfig.adapterInstalled}<label class="incarnon-mode-control"><span>{weaponProfile?.isMelee ? 'ATTACK' : 'MODE'}</span><select use:themedSelect class="incarnon-mode-dropdown" aria-label={weaponProfile?.isMelee ? 'Melee attack mode' : 'Fire mode'} value={attackMode} onchange={(event) => setAttackMode(event.currentTarget.value)}>{#each weaponProfile.attackModes.filter(mode => !mode.isIncarnon || !weaponProfile?.incarnon?.requiresAdapter || currentIncarnonConfig.adapterInstalled) as mode}<option value={mode.id}>{mode.label}</option>{/each}</select></label><button class="incarnon-edit-button" onclick={() => incarnonEditorOpen = true}>EDIT</button>{/if}{/if}<div class="capacity-input"><b>{totalDrain} <i>/ {capacity}</i></b><span class="tag">CAPACITY</span></div></div>
+      </div></div>{/if}
+      <div class="catalyst-toggle weapon-header-controls"><label>WEAPON RANK <input type="number" min="0" max={weaponProfile?.adversary?.maximumRank ?? 30} bind:value={weaponRank}/></label><label>MASTERY RANK <input type="number" min="0" max="30" bind:value={masteryRank}/></label><label class="catalyst-check"><input type="checkbox" bind:checked={catalyst} disabled={weaponProfile?.weaponClass === 'Exalted Weapon'}/><span class="switch" aria-hidden="true"></span><span>Orokin Catalyst</span></label><label class="catalyst-check arcane-adapter-check"><input type="checkbox" checked={currentWeaponArcane.adapterInstalled} onchange={(e) => updateWeaponArcane({ adapterInstalled: e.currentTarget.checked })}/><span class="switch" aria-hidden="true"></span><span>Arcane Adapter</span></label><label class="catalyst-check exilus-adapter-check"><input type="checkbox" checked={currentWeaponExilusAdapterInstalled} onchange={(e) => { weaponExilusAdapters = { ...weaponExilusAdapters, [weapon]: e.currentTarget.checked }; result = null; }}/><span class="switch" aria-hidden="true"></span><span>Exilus Adapter</span></label>{#if weaponProfile?.incarnon}{#if weaponProfile.incarnon.requiresAdapter}<label class="catalyst-check incarnon-genesis-check"><input type="checkbox" checked={currentIncarnonConfig.adapterInstalled} onchange={(e) => { updateIncarnonConfig({ adapterInstalled: e.currentTarget.checked }); if (!e.currentTarget.checked) incarnonEditorOpen = false; }}/><span class="switch" aria-hidden="true"></span><span>Incarnon Genesis</span></label>{:else}<span class="incarnon-native-label">Native Incarnon</span>{/if}{#if !weaponProfile?.incarnon?.requiresAdapter || currentIncarnonConfig.adapterInstalled}<label class="incarnon-mode-control"><span>{weaponProfile?.isMelee ? 'ATTACK' : 'MODE'}</span><select use:themedSelect class="incarnon-mode-dropdown" aria-label={weaponProfile?.isMelee ? 'Melee attack mode' : 'Fire mode'} value={attackMode} onchange={(event) => setAttackMode(event.currentTarget.value)}>{#each weaponProfile.attackModes.filter(mode => !mode.isIncarnon || !weaponProfile?.incarnon?.requiresAdapter || currentIncarnonConfig.adapterInstalled) as mode}<option value={mode.id}>{mode.label}</option>{/each}</select></label><button class="incarnon-edit-button" onclick={() => incarnonEditorOpen = true}>EDIT</button>{/if}{/if}<div class="capacity-input"><b>{totalDrain} <i>/ {capacity}</i></b><span class="tag">CAPACITY</span></div></div>
       </div>
       {#if weaponProfile?.adversary}
         {@const innateTypes = Object.keys(weaponProfile.baseDamageByType ?? {}).join(' · ')}

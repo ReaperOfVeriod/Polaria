@@ -843,7 +843,12 @@ pub fn mod_fits_weapon(weapon: &Value, item: &Value) -> bool {
         "MELEE" => 5,
         _ => return false,
     };
-    if slot != expected_slot {
+    let special_weapon_family = if slot == 7 {
+        exalted_weapon_mod_family(weapon)
+    } else {
+        None
+    };
+    if slot != expected_slot && special_weapon_family.is_none_or(|(special_slot, _)| special_slot != expected_slot) {
         return false;
     }
     let compatibility = string_field(item, "compatibility").to_ascii_lowercase();
@@ -863,30 +868,72 @@ pub fn mod_fits_weapon(weapon: &Value, item: &Value) -> bool {
     match compatibility.as_str() {
         "any" | "primary" | "secondary" | "melee" => true,
         "rifle" => {
-            weapon.get("weaponClass").and_then(Value::as_str) == Some("Rifle")
+            special_weapon_family.is_some_and(|(_, family)| family == "Rifle")
+                || weapon.get("weaponClass").and_then(Value::as_str) == Some("Rifle")
                 || unique_name.contains("/rifle/")
         }
         "pistol" => {
-            weapon.get("weaponClass").and_then(Value::as_str) == Some("Pistol")
+            special_weapon_family.is_some_and(|(_, family)| family == "Pistol")
+                || weapon.get("weaponClass").and_then(Value::as_str) == Some("Pistol")
                 || unique_name.contains("/pistol/")
                 || unique_name.contains("/pistols/")
+                || unique_name.contains("pistols")
         }
         "shotgun" => {
-            weapon.get("weaponClass").and_then(Value::as_str) == Some("Shotgun")
+            special_weapon_family.is_some_and(|(_, family)| family == "Shotgun")
+                || weapon.get("weaponClass").and_then(Value::as_str) == Some("Shotgun")
                 || unique_name.contains("/shotgun/")
         }
         "bow" => {
-            weapon.get("weaponClass").and_then(Value::as_str) == Some("Bow")
+            special_weapon_family.is_some_and(|(_, family)| family == "Bow")
+                || weapon.get("weaponClass").and_then(Value::as_str) == Some("Bow")
                 || unique_name.contains("/bow/")
                 || weapon_name.contains(" bow")
         }
         "sniper" => {
-            weapon.get("weaponClass").and_then(Value::as_str) == Some("Sniper")
+            special_weapon_family.is_some_and(|(_, family)| family == "Sniper")
+                || weapon.get("weaponClass").and_then(Value::as_str) == Some("Sniper")
                 || unique_name.contains("/sniperrifle/")
                 || unique_name.contains("/sniper/")
         }
         _ => compatibility == weapon_name,
     }
+}
+
+/// Public Export places moddable Exalted weapons and Garuda's Talons in the
+/// SpecialItems slot. Use their actual slot and class when checking compatibility.
+fn exalted_weapon_mod_family(weapon: &Value) -> Option<(u64, &'static str)> {
+    let class = weapon.get("weaponClass").and_then(Value::as_str)?;
+    if class != "Exalted Weapon" && class != "Claws" {
+        return None;
+    }
+    if weapon.get("comboDuration").is_some_and(|value| !value.is_null()) {
+        return Some((5, "Melee"));
+    }
+    let name = string_field(weapon, "name").to_ascii_lowercase();
+    if name.contains("artemis bow") {
+        return Some((1, "Bow"));
+    }
+    if name == "neutralizer" {
+        return Some((1, "Sniper"));
+    }
+    if name == "lizzie" {
+        return Some((1, "Rifle"));
+    }
+    if [
+        "dex pixia",
+        "diwata",
+        "regulators",
+        "balefire charger",
+        "noctua",
+        "glory",
+    ]
+        .iter()
+        .any(|base| name == *base || name == format!("{base} prime"))
+    {
+        return Some((0, "Pistol"));
+    }
+    None
 }
 
 /// Return visible Warframe mods from the Public Export's Warframe mod category.
@@ -2120,7 +2167,8 @@ fn weapon_attack_profile_from_catalog(
         return Err(format!("weapon {weapon_name:?} is missing or ambiguous"));
     }
     let weapon = matches[0];
-    let is_melee = weapon["slot"].as_u64() == Some(5);
+    let is_melee = weapon["slot"].as_u64() == Some(5)
+        || exalted_weapon_mod_family(weapon).is_some_and(|(slot, _)| slot == 5);
     let mut modes = Vec::new();
     let base_damage = float_field(weapon, "baseDamageTotal", 0.0);
     if is_melee {
