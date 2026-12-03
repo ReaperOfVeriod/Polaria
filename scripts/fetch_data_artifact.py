@@ -7,9 +7,10 @@ import json
 import os
 import shutil
 import sqlite3
-import subprocess
 import tempfile
 from pathlib import Path
+from urllib.parse import quote
+from urllib.request import Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +53,16 @@ def verify(database: Path, manifest_path: Path, lock: dict) -> None:
         connection.close()
 
 
+def download_release_asset(repository: str, release: str, asset: str, destination: Path) -> None:
+    url = (
+        f"https://github.com/{quote(repository, safe='/')}"
+        f"/releases/download/{quote(release, safe='')}/{quote(asset, safe='')}"
+    )
+    request = Request(url, headers={"User-Agent": "Polaria-data-release-fetcher"})
+    with urlopen(request, timeout=120) as response, destination.open("wb") as output:
+        shutil.copyfileobj(response, output)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--force", action="store_true", help="download the pinned release again")
@@ -71,23 +82,8 @@ def main() -> None:
     INSTALL_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="polaria-data-") as temp_dir:
         temp = Path(temp_dir)
-        subprocess.run(
-            [
-                "gh",
-                "release",
-                "download",
-                lock["release"],
-                "--repo",
-                lock["repository"],
-                "--pattern",
-                lock["artifact"],
-                "--pattern",
-                lock["manifest"],
-                "--dir",
-                str(temp),
-            ],
-            check=True,
-        )
+        download_release_asset(lock["repository"], lock["release"], lock["artifact"], temp / lock["artifact"])
+        download_release_asset(lock["repository"], lock["release"], lock["manifest"], temp / lock["manifest"])
         downloaded_database = temp / lock["artifact"]
         downloaded_manifest = temp / lock["manifest"]
         verify(downloaded_database, downloaded_manifest, lock)

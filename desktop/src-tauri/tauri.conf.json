@@ -25,7 +25,8 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [],
+      "createUpdaterArtifacts": false,
     "resources": {
       "../../rust-engine/data/release/polaria-data.sqlite3": "engine-data/polaria-data.sqlite3",
       "../../rust-engine/data/normalized/catalog.json": "engine-data/data/normalized/catalog.json",
@@ -50,5 +51,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJDM0UyMjZGQ0I4MzREQzYKUldUR1RZUExieUkrTEphR1NDMVRYN0F1ZTdmSmlRUEo1aUQrZTByZEFXRmNpamtOMkc4cTNCTW0K",
+      "endpoints": [
+        "https://github.com/ReaperOfVeriod/Polaria/releases/download/manifest/latest.json"
+      ]
+    }
   }
 }

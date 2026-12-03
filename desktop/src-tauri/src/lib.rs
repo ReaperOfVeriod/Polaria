@@ -782,6 +782,8 @@ fn apply_loadout_effects(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let bundled = app.path().resource_dir()?.join("engine-data");
             let development = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rust-engine");

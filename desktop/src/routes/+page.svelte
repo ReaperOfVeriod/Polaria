@@ -1,7 +1,9 @@
 <script lang="ts">
   import abilityIcons from '$lib/ability-icons.json';
   import { onMount } from 'svelte';
-  import { invoke } from '@tauri-apps/api/core';
+  import { invoke, isTauri } from '@tauri-apps/api/core';
+  import { relaunch } from '@tauri-apps/plugin-process';
+  import { check, type Update } from '@tauri-apps/plugin-updater';
   import { emptyArcaneIcon, weaponArcaneIcon } from '$lib/arcane-icons';
   import { weaponArcaneEffects, weaponArcaneFitsWeapon, type WeaponArcaneDefinition, type WeaponArcaneEffect } from '$lib/weapon-arcanes';
   import { calculateAbilityOutputs, type WikiAbilityDefinition } from '$lib/ability-scaling';
@@ -211,6 +213,11 @@
   });
   let loading = $state(false);
   let error = $state('');
+  let updateStatus = $state<'idle' | 'checking' | 'available' | 'installing' | 'current' | 'error'>('idle');
+  let updatesSupported = $state(false);
+  let pendingUpdate = $state<Update | null>(null);
+  let updateError = $state('');
+  let updateProgress = $state(0);
   let search = $state('');
   let frameSearch = $state('');
   let modPolarityFilter = $state('');
@@ -388,6 +395,49 @@
     interfaceCanvasHeight = Math.max(interfaceCanvas.height, window.innerHeight / interfaceScale);
   }
 
+  async function checkForUpdates() {
+    if (!isTauri()) return;
+    await pendingUpdate?.close();
+    pendingUpdate = null;
+    updateError = '';
+    updateProgress = 0;
+    updateStatus = 'checking';
+    try {
+      pendingUpdate = await check();
+      updateStatus = pendingUpdate ? 'available' : 'current';
+    } catch (cause) {
+      updateError = String(cause);
+      updateStatus = 'error';
+    }
+  }
+
+  async function handleUpdateButton() {
+    if (updateStatus === 'available' && pendingUpdate) {
+      updateStatus = 'installing';
+      let downloaded = 0;
+      let contentLength = 0;
+      try {
+        await pendingUpdate.downloadAndInstall((event) => {
+          if (event.event === 'Started') {
+            contentLength = Number(event.data.contentLength ?? 0);
+            updateProgress = 0;
+          } else if (event.event === 'Progress') {
+            downloaded += event.data.chunkLength;
+            updateProgress = contentLength > 0 ? Math.min(100, Math.round(downloaded / contentLength * 100)) : 0;
+          } else if (event.event === 'Finished') {
+            updateProgress = 100;
+          }
+        });
+        await relaunch();
+      } catch (cause) {
+        updateError = String(cause);
+        updateStatus = 'error';
+      }
+      return;
+    }
+    await checkForUpdates();
+  }
+
   onMount(() => {
     updateInterfaceScale();
     window.addEventListener('resize', updateInterfaceScale);
@@ -397,6 +447,13 @@
   onMount(async () => {
     try { data = await invoke<InitialData>('initial_data'); rivenStats = await invoke<RivenStat[]>('riven_stat_options'); weaponArcaneDefinitions = (await Promise.all((['primary', 'secondary', 'melee'] as const).map(slot => invoke<WeaponArcaneDefinition[]>('weapon_arcane_options', { slot })))).flat(); activeAbilities = createAbilitySlots(warframe); await loadMods(weapon); [warframeMods, parazonMods] = await Promise.all([invoke<ModChoice[]>('mods_for_warframe'), invoke<ModChoice[]>('mods_for_parazon')]); savedLoadouts = await invoke<SavedLoadout[]>('saved_loadouts'); }
     catch (e) { error = String(e); }
+  });
+
+  onMount(() => {
+    if (isTauri()) {
+      updatesSupported = true;
+      void checkForUpdates();
+    }
   });
   const selectedMods = $derived(mods
     .map(mod => ({ mod, score: fuzzySearchScore(search, [mod.name, mod.compatibility, ...mod.rankStats.flat()]) }))
@@ -1951,7 +2008,7 @@
         {#if selectedCatalogHit}<div class="catalog-detail"><div><b>{plainGameText(selectedCatalogHit.name)}</b><span>{selectedCatalogHit.source} snapshot</span></div><p><RichGameText text={selectedCatalogHit.summary}/></p><pre>{plainGameText(JSON.stringify(selectedCatalogHit.payload, null, 2))}</pre></div>{/if}
       </div>{/if}
     </div>
-    <div class="status"><span class="pulse"></span> {data?.indexedRecords?.toLocaleString() ?? '…'} indexed records <span class="separator">/</span> local SQLite</div>
+    <div class="status"><span class="pulse"></span> {data?.indexedRecords?.toLocaleString() ?? '…'} indexed records <span class="separator">/</span> local SQLite {#if updatesSupported}<button class="update-button" class:update-available={updateStatus === 'available'} class:update-error={updateStatus === 'error'} disabled={updateStatus === 'checking' || updateStatus === 'installing'} title={updateStatus === 'error' ? updateError : updateStatus === 'available' ? `Install update ${pendingUpdate?.version}` : 'Check for Polaria updates'} aria-live="polite" onclick={handleUpdateButton}>{updateStatus === 'checking' ? 'CHECKING…' : updateStatus === 'available' ? `INSTALL ${pendingUpdate?.version}` : updateStatus === 'installing' ? (updateProgress ? `INSTALLING ${updateProgress}%` : 'INSTALLING…') : updateStatus === 'current' ? 'UP TO DATE' : updateStatus === 'error' ? 'RETRY UPDATE' : 'CHECK UPDATES'}</button>{/if}</div>
   </header>
   {#if error}<div class="error">{error}</div>{/if}
   {#if !data && !error}<div class="loading">Loading the local catalogs…</div>{/if}
@@ -3002,4 +3059,5 @@
 
   .parazon-page{display:grid;align-content:start;gap:12px}.parazon-build-panel{display:grid;gap:0}.parazon-heading{margin:0 0 10px}.parazon-slots-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.parazon-slot{min-height:178px;padding:8px}.parazon-slot-controls,.parazon-slot-label{display:flex;align-items:center;justify-content:space-between;min-height:24px;color:var(--app-muted);font-size:8px;font-weight:800;letter-spacing:.65px}.parazon-slot-controls .rank-control{gap:5px;font-size:8px}.parazon-slot-controls .rank-control input{width:42px;height:22px;padding:2px 4px;font-size:10px}.parazon-slot .slot-dropzone{width:min(190px,100%);min-height:0;aspect-ratio:190 / 145;align-self:center}.parazon-slot>:global(.mod-card-host.equipped){width:min(190px,100%);height:145px;align-self:center}.parazon-slot.drop-neutral{border-color:var(--app-accent)}.parazon-power-drain{margin-top:12px}.parazon-library{position:relative;margin:0;padding:12px;border:1px solid var(--app-line-soft);background:var(--ed-panel);box-shadow:none;backdrop-filter:none}.parazon-library .subsection-heading{margin:0 0 8px}.parazon-library .search{margin:0 0 10px}.parazon-mod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;max-height:390px;overflow:auto;padding:2px 3px 8px;overscroll-behavior:contain}.parazon-mod-grid :global(.mod-card-host.library){width:100%;height:auto;min-width:0;aspect-ratio:190 / 102}.parazon-mod-grid :global(.mod-card-face){width:100%;height:auto;aspect-ratio:190 / 102}
   @media(max-width:700px){.parazon-slots-grid{grid-template-columns:1fr}.parazon-mod-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+  .update-button{flex:none;padding:5px 8px;border:1px solid var(--app-line);border-radius:var(--app-radius);background:var(--app-control);color:var(--app-muted);font-size:8px;font-weight:800;letter-spacing:.45px;white-space:nowrap;cursor:pointer}.update-button:hover:not(:disabled){border-color:var(--app-focus);color:var(--app-focus)}.update-button.update-available{border-color:var(--app-accent);color:var(--app-accent)}.update-button.update-error{border-color:var(--ed-danger);color:var(--ed-danger)}.update-button:disabled{opacity:.7;cursor:progress}
 </style>
