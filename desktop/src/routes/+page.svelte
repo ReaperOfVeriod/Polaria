@@ -1998,6 +1998,17 @@
         <label class="field compact"><span>SIMULATION DURATION</span><select use:themedSelect bind:value={simulationSeconds} onchange={() => result = null}><option value={5}>5 seconds</option><option value={10}>10 seconds</option><option value={20}>20 seconds</option><option value={30}>30 seconds</option></select></label>
         <div class="divider"></div><div class="eyebrow">INCLUDE IN THIS CALCULATION</div>
         <div class="include-grid"><label><input type="checkbox" bind:checked={includeFrameMods} onchange={() => result = null}/> Warframe mods & Ability Strength</label><label><input type="checkbox" bind:checked={includeAbilities} onchange={() => result = null}/> Active ability buffs</label><label><input type="checkbox" bind:checked={includeAuras} onchange={() => result = null}/> Aura effects</label><label><input type="checkbox" bind:checked={includeShards} onchange={() => result = null}/> Archon Shards</label><label><input type="checkbox" bind:checked={includeArcanes} onchange={() => result = null}/> Warframe Arcanes</label><label><input type="checkbox" bind:checked={includeCompanionEffects} onchange={() => result = null}/> Companion effects</label></div>
+        {#if activeAbilities.some(effect => effect.kind !== 'none' && effect.kind !== 'molecularPrime')}
+          <div class="ability-buff-controls">
+            <div class="eyebrow">MODELED ABILITY BUFFS</div>
+            {#each activeAbilities as effect, i}
+              {@const configuredAbility = abilityForTile(effect, i)}
+              {#if effect.kind !== 'none' && effect.kind !== 'molecularPrime'}
+                <label class="steel-toggle"><input type="checkbox" checked={effect.active} onchange={(event) => { activeAbilities[i].active = event.currentTarget.checked; saveCurrentWarframeBuild(); result = null; }}/><span class="switch"></span><span><b>{configuredAbility?.abilityName ?? helminthChoices.find(choice => choice.kind === effect.kind)?.name ?? ('Ability ' + (i + 1))}</b><small>Include its modeled effect in damage calculations.</small></span><span class="tag">BUFF</span></label>
+              {/if}
+            {/each}
+          </div>
+        {/if}
         <button class="calculate" disabled={!data || loading || Boolean(weaponProfile?.adversary && !currentAdversaryWeaponConfig.element)} onclick={calculate}>{loading ? 'Calculating…' : 'Calculate first hit'}<span>↗</span></button>
       </section>
 
@@ -2133,7 +2144,6 @@
           {#if editorEffect.subsumed}<p class="fineprint">This slot uses {helminthChoices.find(choice => choice.kind === editorEffect.kind)?.name} from {helminthChoices.find(choice => choice.kind === editorEffect.kind)?.from}. Only one Helminth ability can be equipped at a time.</p>{/if}
           {#if editorEffect.kind === 'molecularPrime'}<p class="fineprint">Primed target is configured in the damage simulation target settings.</p>
           {:else if editorEffect.kind !== 'none'}
-            <label class="steel-toggle ability-editor-toggle"><input type="checkbox" bind:checked={editorEffect.active} onchange={() => { saveCurrentWarframeBuild(); result = null; }}/><span class="switch"></span><span><b>Ability buff active</b><small>Include this ability’s modeled effect in damage calculations.</small></span></label>
             {#if editorEffect.kind === 'vexArmor'}<label class="field compact"><span>FURY STACKS (%)</span><input type="number" min="0" max={editorEffect.subsumed ? 137.5 : 275} step="0.1" bind:value={editorEffect.stacks} onchange={() => { saveCurrentWarframeBuild(); result = null; }}/></label>{/if}
           {:else}<p class="fineprint">This ability is recorded, but has no modeled weapon damage effect.</p>{/if}
         </div>
@@ -2242,6 +2252,7 @@
   .target-panel .steel-toggle{padding:8px 10px}
   .target-panel .divider{margin:14px 0}
   .target-panel .include-grid{gap:6px;margin:9px 0 12px}
+  .target-panel .ability-buff-controls{display:grid;gap:7px;margin:9px 0 12px}.target-panel .ability-buff-controls>.eyebrow{margin:0}
   .results-panel .stat-grid{margin:12px 0}
   @media(max-width:1000px){.layout.sim-layout .right-column{grid-template-columns:1fr}}
   @media(max-width:900px){main{padding:0 18px}.workbench{grid-template-columns:178px minmax(0,1fr);gap:12px}}
@@ -2465,7 +2476,6 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-summary{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px;padding:12px;background:var(--app-control);border:1px solid var(--app-line-soft)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-summary img{width:54px;height:54px;object-fit:contain;flex:0 0 auto}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-summary p{margin:0;color:#dce4ea;font-size:11px;line-height:1.5}
-  :global(.scale-viewport.scale-active > main.scaled-canvas) .ability-editor-toggle{margin:14px 0}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-slots{display:grid;gap:10px;min-width:0}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .jade-special-slots .frame-special-card{min-width:0;padding:5px}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-special-card{min-width:0;padding:9px;border:1px solid color-mix(in srgb,var(--app-line) 75%,transparent);background:linear-gradient(145deg,#0e1720,#0a1016)}
