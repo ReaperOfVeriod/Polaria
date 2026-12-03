@@ -659,6 +659,11 @@
     if (!mod || !slot.polarity || !mod.polarity) return 'neutral';
     return slot.polarity === mod.polarity ? 'match' : 'mismatch';
   }
+  function frameSlotDropFeedback(slot: Slot) {
+    const mod = warframeMods.find(item => item.name === draggedModName);
+    if (!mod || !slot.polarity || !mod.polarity) return 'neutral';
+    return slot.polarity === mod.polarity ? 'match' : 'mismatch';
+  }
   function dropWeaponExilusMod(event: DragEvent) {
     allowModDrop(event);
     const name = droppedModName(event);
@@ -1895,7 +1900,7 @@
           {/if}
           <div class="slots weapon-slots-grid frame-slots-grid">
             {#each warframeSlots as slot, i}
-              <div class="slot-row" role="group" aria-label={`Warframe mod slot ${i + 1}; drop a mod here`} ondragover={allowModDrop} ondrop={(event) => dropFrameMod(event, i)}>
+              <div class="slot-row" class:drop-match={draggedModName && frameSlotDropFeedback(slot) === 'match'} class:drop-mismatch={draggedModName && frameSlotDropFeedback(slot) === 'mismatch'} class:drop-neutral={draggedModName && frameSlotDropFeedback(slot) === 'neutral'} role="group" aria-label={`Warframe mod slot ${i + 1}; drop a mod here`} ondragover={allowModDrop} ondrop={(event) => dropFrameMod(event, i)}>
                 <div class="slot-content">
                   {#if slot.mod}
                     {@const frameMod = normalFrameMods.find(mod => mod.name === slot.mod)}
@@ -2338,9 +2343,9 @@
   .weapon-slots-grid .slot-options select{height:22px}
   .weapon-slots-grid .slot-dropzone{min-height:78px;border-radius:4px;background:linear-gradient(145deg,#141b23,#10161d);font-size:10px}
   .weapon-slots-grid .slot-dropzone{width:min(190px,100%);min-height:0;aspect-ratio:190 / 145;align-self:center}
-  .weapon-slots-grid .slot-row.drop-match{border-color:#5bd98c;box-shadow:0 0 0 1px #5bd98c55,inset 0 0 20px #2bcb6d24}
-  .weapon-slots-grid .slot-row.drop-mismatch{border-color:#ee5766;box-shadow:0 0 0 1px #ee576655,inset 0 0 20px #d8314b20}
-  .weapon-slots-grid .slot-row.drop-neutral{border-color:var(--app-accent);box-shadow:0 0 0 1px color-mix(in srgb,var(--app-accent) 45%,transparent)}
+  .slots .slot-row.drop-match{border-color:#5bd98c;box-shadow:0 0 0 1px #5bd98c55,inset 0 0 20px #2bcb6d24}
+  .slots .slot-row.drop-mismatch{border-color:#ee5766;box-shadow:0 0 0 1px #ee576655,inset 0 0 20px #d8314b20}
+  .slots .slot-row.drop-neutral{border-color:var(--app-accent);box-shadow:0 0 0 1px color-mix(in srgb,var(--app-accent) 45%,transparent)}
   .mod-library{position:sticky;bottom:0;z-index:40;width:auto;max-width:none;max-height:264px;margin:12px -10px -10px;padding:9px 10px 8px;border:1px solid var(--app-line);border-radius:3px 3px 0 0;background:linear-gradient(180deg,#111923f5,#080d13 28%);box-shadow:0 -10px 24px #000b;backdrop-filter:blur(14px)}
   .mod-library .subsection-heading{margin:0 0 6px}
   .mod-tray-toolbar{display:grid;grid-template-columns:minmax(160px,.9fr) minmax(260px,1.3fr) minmax(110px,.55fr);align-items:center;gap:12px;margin-bottom:7px}

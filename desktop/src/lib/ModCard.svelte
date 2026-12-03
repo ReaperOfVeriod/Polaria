@@ -32,9 +32,11 @@
   let previewOpen = $state(false);
   let previewStyle = $state('');
   let previewElement: HTMLDivElement | undefined = $state();
+  let hostElement: HTMLDivElement | undefined = $state();
   let closePreviewTimer: ReturnType<typeof setTimeout> | undefined;
   let suppressActivateUntil = 0;
   let dragClickTimer: ReturnType<typeof setTimeout> | undefined;
+  let isDragging = false;
 
   const isRivenMod = $derived(/riven mod$/i.test(mod.name) || mod.rarity.toUpperCase() === 'RIVEN');
   const rarityTier = $derived(({
@@ -77,7 +79,14 @@
     closePreviewTimer = setTimeout(() => previewOpen = false, 150);
   }
 
+  function hidePreviewImmediately() {
+    if (closePreviewTimer) clearTimeout(closePreviewTimer);
+    if (previewElement?.matches(':popover-open')) previewElement.hidePopover();
+    previewOpen = false;
+  }
+
   function showPreview(event: Event) {
+    if (isDragging) return;
     if (closePreviewTimer) clearTimeout(closePreviewTimer);
     previewOpen = true;
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -117,11 +126,18 @@
   }
 
   function startDrag(event: DragEvent) {
+    isDragging = true;
+    hidePreviewImmediately();
+    if (event.dataTransfer && hostElement) {
+      const bounds = hostElement.getBoundingClientRect();
+      event.dataTransfer.setDragImage(hostElement, event.clientX - bounds.left, event.clientY - bounds.top);
+    }
     suppressActivateUntil = Date.now() + 1000;
     onDragStart?.(event);
   }
 
   function finishDrag() {
+    isDragging = false;
     onDragEnd?.();
     suppressActivateUntil = Date.now() + 250;
     if (dragClickTimer) clearTimeout(dragClickTimer);
@@ -136,6 +152,7 @@
 </script>
 
 <div
+  bind:this={hostElement}
   class="mod-card-host {variant} {equipped ? 'is-equipped' : ''} rarity-{mod.rarity.toLowerCase()} family-{assetFamily.toLowerCase()}"
   role="group"
   aria-label={`${mod.name} mod card`}
