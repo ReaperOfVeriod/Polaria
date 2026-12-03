@@ -201,6 +201,28 @@
       duration, efficiency, range, strength,
     };
   });
+  const warframeBaseStatValues = $derived.by(() => {
+    const base = data?.warframeStats?.[warframe];
+    if (!base) return null;
+    const rank = Math.max(0, Math.min(30, Number(warframeRank) || 0));
+    const ranked = (value: number) => 100 + (value - 100) * rank / 30;
+    return {
+      health: ranked(base.health),
+      shield: ranked(base.shield),
+      armor: base.armor,
+      energy: ranked(base.energy),
+      sprintSpeed: base.sprintSpeed,
+      duration: 100,
+      efficiency: 100,
+      range: 100,
+      strength: 100,
+    };
+  });
+  function frameStatColor(value: number, baseValue: number) {
+    const delta = value - baseValue;
+    if (Math.abs(delta) < 0.0001) return null;
+    return delta > 0 ? '#65d38e' : '#ff737b';
+  }
   const focusSchools = ['Madurai', 'Vazarin', 'Naramon', 'Zenurik', 'Unairu'];
   const damageStatusTypes = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Corrosive', 'Gas', 'Magnetic', 'Radiation', 'Viral', 'Void'];
   const shardColors = [
@@ -1761,18 +1783,18 @@
           <div class="subsection-heading"><b>WARFRAME STATS</b><small>{warframe}</small></div>
           {#if warframeStatValues}
             <div class="frame-vitals-list">
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Health'} aria-pressed={frameStatFilter === 'Health'} title="Show mods that affect Health" onclick={() => filterFrameModsByStat('Health')}><span>Health</span><b>{warframeStatValues.health.toLocaleString()}</b></button>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Shield'} aria-pressed={frameStatFilter === 'Shield'} title="Show mods that affect Shield" onclick={() => filterFrameModsByStat('Shield')}><span>Shield</span><b>{warframeStatValues.shield.toLocaleString()}</b></button>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Armor'} aria-pressed={frameStatFilter === 'Armor'} title="Show mods that affect Armor" onclick={() => filterFrameModsByStat('Armor')}><span>Armor</span><b>{warframeStatValues.armor.toLocaleString()}</b></button>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Energy'} aria-pressed={frameStatFilter === 'Energy'} title="Show mods that affect Energy" onclick={() => filterFrameModsByStat('Energy')}><span>Energy</span><b>{warframeStatValues.energy.toLocaleString()}</b></button>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Sprint Speed'} aria-pressed={frameStatFilter === 'Sprint Speed'} title="Show mods that affect Sprint Speed" onclick={() => filterFrameModsByStat('Sprint Speed')}><span>Sprint Speed</span><b>{warframeStatValues.sprintSpeed.toFixed(2)}</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Health'} aria-pressed={frameStatFilter === 'Health'} title="Show mods that affect Health" onclick={() => filterFrameModsByStat('Health')}><span>Health</span><b style:color={frameStatColor(warframeStatValues.health, warframeBaseStatValues?.health ?? warframeStatValues.health)}>{warframeStatValues.health.toLocaleString()}</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Shield'} aria-pressed={frameStatFilter === 'Shield'} title="Show mods that affect Shield" onclick={() => filterFrameModsByStat('Shield')}><span>Shield</span><b style:color={frameStatColor(warframeStatValues.shield, warframeBaseStatValues?.shield ?? warframeStatValues.shield)}>{warframeStatValues.shield.toLocaleString()}</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Armor'} aria-pressed={frameStatFilter === 'Armor'} title="Show mods that affect Armor" onclick={() => filterFrameModsByStat('Armor')}><span>Armor</span><b style:color={frameStatColor(warframeStatValues.armor, warframeBaseStatValues?.armor ?? warframeStatValues.armor)}>{warframeStatValues.armor.toLocaleString()}</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Energy'} aria-pressed={frameStatFilter === 'Energy'} title="Show mods that affect Energy" onclick={() => filterFrameModsByStat('Energy')}><span>Energy</span><b style:color={frameStatColor(warframeStatValues.energy, warframeBaseStatValues?.energy ?? warframeStatValues.energy)}>{warframeStatValues.energy.toLocaleString()}</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Sprint Speed'} aria-pressed={frameStatFilter === 'Sprint Speed'} title="Show mods that affect Sprint Speed" onclick={() => filterFrameModsByStat('Sprint Speed')}><span>Sprint Speed</span><b style:color={frameStatColor(warframeStatValues.sprintSpeed, warframeBaseStatValues?.sprintSpeed ?? warframeStatValues.sprintSpeed)}>{warframeStatValues.sprintSpeed.toFixed(2)}</b></button>
             </div>
             <div class="frame-ability-stats">
               <b>ABILITY</b>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Duration'} aria-pressed={frameStatFilter === 'Duration'} title="Show mods that affect Ability Duration" onclick={() => filterFrameModsByStat('Duration')}><span>Duration</span><b>{warframeStatValues.duration}%</b></button>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Efficiency'} aria-pressed={frameStatFilter === 'Efficiency'} title="Show mods that affect Ability Efficiency" onclick={() => filterFrameModsByStat('Efficiency')}><span>Efficiency</span><b>{warframeStatValues.efficiency}%</b></button>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Range'} aria-pressed={frameStatFilter === 'Range'} title="Show mods that affect Ability Range" onclick={() => filterFrameModsByStat('Range')}><span>Range</span><b>{warframeStatValues.range}%</b></button>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Strength'} aria-pressed={frameStatFilter === 'Strength'} title="Show mods that affect Ability Strength" onclick={() => filterFrameModsByStat('Strength')}><span>Strength</span><b>{warframeStatValues.strength}%</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Duration'} aria-pressed={frameStatFilter === 'Duration'} title="Show mods that affect Ability Duration" onclick={() => filterFrameModsByStat('Duration')}><span>Duration</span><b style:color={frameStatColor(warframeStatValues.duration, warframeBaseStatValues?.duration ?? warframeStatValues.duration)}>{warframeStatValues.duration}%</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Efficiency'} aria-pressed={frameStatFilter === 'Efficiency'} title="Show mods that affect Ability Efficiency" onclick={() => filterFrameModsByStat('Efficiency')}><span>Efficiency</span><b style:color={frameStatColor(warframeStatValues.efficiency, warframeBaseStatValues?.efficiency ?? warframeStatValues.efficiency)}>{warframeStatValues.efficiency}%</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Range'} aria-pressed={frameStatFilter === 'Range'} title="Show mods that affect Ability Range" onclick={() => filterFrameModsByStat('Range')}><span>Range</span><b style:color={frameStatColor(warframeStatValues.range, warframeBaseStatValues?.range ?? warframeStatValues.range)}>{warframeStatValues.range}%</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Strength'} aria-pressed={frameStatFilter === 'Strength'} title="Show mods that affect Ability Strength" onclick={() => filterFrameModsByStat('Strength')}><span>Strength</span><b style:color={frameStatColor(warframeStatValues.strength, warframeBaseStatValues?.strength ?? warframeStatValues.strength)}>{warframeStatValues.strength}%</b></button>
             </div>
           {/if}
           <div class="frame-ability-grid">
