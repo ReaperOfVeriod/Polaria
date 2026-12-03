@@ -1794,7 +1794,7 @@
                   <RichGameText class="frame-ability-copy" text={shownAbility?.description ?? nativeAbility?.description ?? 'Ability details are not available.'}/>
                   {#if abilityStatsRows.length}<span class="ability-tooltip-scaling"><b>ABILITY STATS · MAX ABILITY RANK</b><span class="ability-tooltip-scaling-grid">
                     {#each abilityStatsRows as stat}
-                      <span class:positive={stat.favorable} class:negative={stat.changed && !stat.favorable}><span>{stat.label}</span><b>{stat.value}</b></span>
+                      <span class:positive={stat.favorable} class:negative={stat.changed && !stat.favorable}><span>{stat.label}</span><b style:color={stat.changed ? (stat.favorable ? '#65d38e' : '#ff737b') : null}>{stat.value}</b></span>
                     {/each}
                   </span></span>{/if}
                   {#if effect.subsumed}<small>Helminth replacement · {helminthChoices.find(choice => choice.kind === effect.kind)?.from}</small>{/if}
@@ -2370,8 +2370,6 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid){display:grid;grid-template-columns:1fr;gap:1px}
   :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span){display:flex;justify-content:space-between;gap:10px;padding:3px 0;color:var(--app-muted);font-size:13px}
   :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span b){color:var(--app-text);font-size:13px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span.positive b){color:#65d38e}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span.negative b){color:#ff737b}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:first-child .frame-ability-tooltip:not(.ability-tooltip){left:0;transform:none}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:last-child .frame-ability-tooltip:not(.ability-tooltip){left:auto;right:0;transform:none}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:hover .frame-ability-tooltip,:global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:focus-visible .frame-ability-tooltip{visibility:visible;opacity:1}
