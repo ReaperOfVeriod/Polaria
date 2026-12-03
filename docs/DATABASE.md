@@ -1,6 +1,6 @@
 # Local game-data database
 
-The app loads the project's pinned snapshots into a local SQLite database at startup. The snapshots remain the rebuildable source and provenance record; SQLite is the app's runtime catalog for weapon, mod, Warframe, companion, enemy, and Incarnon lookups, as well as damage-case preparation. No external service or network connection is needed for lookups or calculations after indexing. Mod-card artwork is loaded from the Public Export CDN when available.
+The app reads a versioned, immutable SQLite game-data artifact built by [Polaria-data](https://github.com/ReaperOfVeriod/Polaria-data). This separates reviewed upstream snapshots and their provenance from the app and from user-owned data. The v2 game database opens read-only and requires no indexing at startup. Until a v2 artifact is bundled, older installs can still use the legacy v1 index fallback. Mod-card artwork is loaded from the Public Export CDN when available.
 
 ## What is indexed
 
@@ -8,12 +8,20 @@ The global search covers normalized weapons, mods, Warframes and abilities, comp
 
 ## Where it lives
 
-- Desktop app: Tauri's OS-specific application data directory, as `polaria.sqlite3` (migrated from the former `warframe-damage-lab.sqlite3` filename on first launch after the rename).
-- CLI index: `rust-engine/data/local-index.sqlite3` by default. This generated file is ignored by Git and can be rebuilt from the checked-in snapshots.
+- Game data: the bundled `engine-data/polaria-data.sqlite3` when present. During development, set `POLARIA_DATA_DB` to the artifact file, or set `POLARIA_DATA_DIR` to the Polaria-data checkout. `POLARIA_DATA_DB` takes precedence.
+- User data: Tauri's OS-specific application data directory as `polaria-user.sqlite3`. Saved loadouts and future user-owned records live here, separate from the read-only game catalog.
+- Legacy CLI index: `rust-engine/data/local-index.sqlite3` remains available for the existing indexing CLI and compatibility fallback.
 
-The Tauri application identifier remains `com.reaper.warframedamagelab` so existing OS-specific user data stays in the same directory. New desktop installs use the Polaria product name and database filename.
+The Tauri application identifier remains `com.reaper.warframedamagelab`, preserving the existing OS-specific user-data directory. On first launch with the split storage, saved builds and related user tables are copied idempotently from the previous combined database; the original file is left in place.
 
-On app startup the indexer compares the source-manifest hashes and its own indexer version. It rebuilds the searchable tables only when either changes. The Arcane classification fix increments that version so an existing local database is refreshed on next startup. User-specific app data is kept outside the repository; the CLI database is a reproducible local convenience.
+For local development with an artifact built by Polaria-data:
+
+```sh
+cd desktop
+POLARIA_DATA_DB=/path/to/Polaria-data/artifacts/local/polaria-data.sqlite3 npm run tauri dev
+```
+
+Public artifact releases remain a separate publishing step. The app can consume local schema-v2 artifacts now; a release pin and bundling policy should be added after the data repository's source and redistribution review is complete.
 
 ## Commands
 
@@ -24,17 +32,16 @@ cargo run --manifest-path rust-engine/Cargo.toml -- db-index
 cargo run --manifest-path rust-engine/Cargo.toml -- db-index /tmp/warframe-index.sqlite3
 cargo run --manifest-path rust-engine/Cargo.toml -- db-search 'fresh havoc'
 cargo run --manifest-path rust-engine/Cargo.toml -- db-search 'Nova Molecular Prime'
+POLARIA_DATA_DB=/path/to/polaria-data.sqlite3 cargo run --manifest-path rust-engine/Cargo.toml -- db-search 'Nova Molecular Prime'
 ```
 
 The desktop header has a global search field with category filtering. Selecting a result opens its indexed JSON record and source snapshot label. The Tauri calculator reads indexed SQLite records for its loadout pickers, compatible mod lists, weapon attack profiles, Incarnon data, and first-hit case construction. The standalone CLI still reads the pinned files directly when generating cases; both paths use the same Rust calculation code and snapshot data. Arbitrary search results are not converted into editable builds.
 
-## Current database tables
+## Database boundaries
 
-- `entities` stores the indexed records and source category.
-- `entity_search` is the SQLite FTS5 index used for prefix search.
-- `sources` stores the source manifests and hashes attached to the indexed data.
-- `saved_builds`, `reference_scenarios`, and `damage_observations` establish the schema for persistent builds and comparison evidence; these workflows are not connected to the UI yet.
-- `app_meta` stores schema/indexer versions and the source fingerprint.
+The v2 game-data artifact uses typed tables such as `weapons`, `mods`, `warframes`, `abilities`, `enemies`, `arcanes`, and `search_documents`, plus source manifests. The old v1 `entities` and `entity_search` schema remains readable for compatibility and powers the legacy index CLI.
+
+The separate user database owns `saved_builds`, `reference_scenarios`, and `damage_observations`; it does not contain game catalogs or source manifests.
 
 ## Limits
 

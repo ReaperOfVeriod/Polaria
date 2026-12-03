@@ -1,4 +1,4 @@
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -51,7 +51,7 @@ pub fn save_build(path: &Path, name: &str, loadout: &Value) -> Result<(), String
     let serialized =
         serde_json::to_string(loadout).map_err(|e| format!("serialize loadout: {e}"))?;
     let now = unix_timestamp().to_string();
-    let conn = open(path)?;
+    let conn = open_user(path)?;
     conn.execute(
         "INSERT INTO saved_builds(build_id,name,loadout_json,created_at,updated_at)
          VALUES(?1,?2,?3,?4,?4)
@@ -64,7 +64,7 @@ pub fn save_build(path: &Path, name: &str, loadout: &Value) -> Result<(), String
 }
 
 pub fn list_saved_builds(path: &Path) -> Result<Vec<SavedBuildSummary>, String> {
-    let conn = open(path)?;
+    let conn = open_user(path)?;
     let mut statement = conn
         .prepare("SELECT name,updated_at FROM saved_builds ORDER BY lower(name),name")
         .map_err(|e| format!("prepare saved loadout list: {e}"))?;
@@ -81,7 +81,7 @@ pub fn list_saved_builds(path: &Path) -> Result<Vec<SavedBuildSummary>, String> 
 }
 
 pub fn load_build(path: &Path, name: &str) -> Result<Value, String> {
-    let conn = open(path)?;
+    let conn = open_user(path)?;
     let serialized: String = conn
         .query_row(
             "SELECT loadout_json FROM saved_builds WHERE build_id=?1",
@@ -93,7 +93,7 @@ pub fn load_build(path: &Path, name: &str) -> Result<Value, String> {
 }
 
 pub fn delete_build(path: &Path, name: &str) -> Result<bool, String> {
-    let conn = open(path)?;
+    let conn = open_user(path)?;
     conn.execute(
         "DELETE FROM saved_builds WHERE build_id=?1",
         [name.trim().to_lowercase()],
@@ -163,6 +163,142 @@ fn open(path: &Path) -> Result<Connection, String> {
             .map_err(|e| e.to_string())?;
     }
     Ok(conn)
+}
+
+/// Open the immutable game catalog without creating tables or enabling WAL.
+/// Polaria-data artifacts use schema v2; schema v1 remains readable for older
+/// local indexes during the transition.
+fn open_game_data(path: &Path) -> Result<(Connection, i64), String> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| format!("open game data {} read-only: {e}", path.display()))?;
+    let version = conn
+        .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
+        .map_err(|e| format!("read game data schema version: {e}"))?;
+    if version != 1 && version != 2 {
+        return Err(format!("unsupported game data schema version {version}"));
+    }
+    Ok((conn, version))
+}
+
+fn open_user(path: &Path) -> Result<Connection, String> {
+    initialize_user_database(path, &[])?;
+    Connection::open(path).map_err(|e| format!("open user database: {e}"))
+}
+
+fn v2_table(category: &str) -> Option<(&'static str, &'static str)> {
+    Some(match category {
+        "weapon" => ("weapons", "weapon_id"),
+        "mod" => ("mods", "mod_id"),
+        "warframe" => ("warframes", "frame_id"),
+        "ability" => ("abilities", "ability_id"),
+        "enemy" => ("enemies", "enemy_id"),
+        "companion" => ("companions", "companion_id"),
+        "companion_item" => ("companion_items", "companion_item_id"),
+        "arcane" => ("arcanes", "arcane_id"),
+        "incarnon" => ("incarnon_profiles", "profile_id"),
+        "incarnon_perk" => ("incarnon_perks", "perk_id"),
+        "riven_stat" => ("riven_stats", "riven_stat_id"),
+        _ => return None,
+    })
+}
+
+fn records_for_v2(conn: &Connection, category: &str) -> Result<Vec<Value>, String> {
+    let (table, _) = v2_table(category)
+        .ok_or_else(|| format!("game data category {category:?} is not available in schema v2"))?;
+    let mut statement = conn
+        .prepare(&format!("SELECT payload_json FROM {table} ORDER BY name"))
+        .map_err(|e| format!("prepare {category} data query: {e}"))?;
+    let rows = statement
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(|e| format!("query {category} data: {e}"))?;
+    rows.map(|row| {
+        let value = row.map_err(|e| e.to_string())?;
+        serde_json::from_str(&value).map_err(|e| format!("decode {category} record: {e}"))
+    })
+    .collect()
+}
+
+fn payload_for_v2(conn: &Connection, category: &str, id: &str) -> Result<Value, String> {
+    let (table, id_column) = v2_table(category)
+        .ok_or_else(|| format!("game data category {category:?} is not available in schema v2"))?;
+    let sql = format!("SELECT payload_json FROM {table} WHERE {id_column}=?1");
+    let encoded: String = conn
+        .query_row(&sql, [id], |row| row.get(0))
+        .map_err(|e| format!("load {category} search payload {id:?}: {e}"))?;
+    serde_json::from_str(&encoded).map_err(|e| format!("decode {category} payload: {e}"))
+}
+
+/// Initialize only user-owned tables in their own database. Existing v1
+/// combined databases are attached and copied once by primary key.
+pub fn initialize_user_database(path: &Path, legacy_paths: &[PathBuf]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("create user database directory: {e}"))?;
+    }
+    let conn = Connection::open(path).map_err(|e| format!("open user database: {e}"))?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
+    conn.pragma_update(None, "foreign_keys", "ON")
+        .map_err(|e| e.to_string())?;
+    let version = conn
+        .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
+        .map_err(|e| e.to_string())?;
+    if version > 1 {
+        return Err(format!(
+            "user database schema version {version} is newer than supported version 1"
+        ));
+    }
+    conn.execute_batch(
+        "PRAGMA journal_mode=WAL;
+         CREATE TABLE IF NOT EXISTS saved_builds(
+           build_id TEXT PRIMARY KEY, name TEXT NOT NULL, loadout_json TEXT NOT NULL,
+           created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS reference_scenarios(
+           scenario_id TEXT PRIMARY KEY, name TEXT NOT NULL, game_version TEXT,
+           conditions_json TEXT NOT NULL, expected_json TEXT, evidence TEXT NOT NULL DEFAULT '',
+           verification_status TEXT NOT NULL DEFAULT 'unverified', updated_at TEXT NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS damage_observations(
+           observation_id TEXT PRIMARY KEY, scenario_id TEXT, observed_json TEXT NOT NULL,
+           evidence TEXT NOT NULL DEFAULT '', observed_at TEXT NOT NULL,
+           FOREIGN KEY(scenario_id) REFERENCES reference_scenarios(scenario_id)
+         );",
+    )
+    .map_err(|e| format!("initialize user database schema: {e}"))?;
+    if version < 1 {
+        conn.pragma_update(None, "user_version", 1)
+            .map_err(|e| e.to_string())?;
+    }
+
+    for (index, legacy) in legacy_paths.iter().enumerate() {
+        if !legacy.exists() || legacy == path {
+            continue;
+        }
+        let alias = format!("legacy_{index}");
+        conn.execute(
+            &format!("ATTACH DATABASE ?1 AS {alias}"),
+            [legacy.to_string_lossy().as_ref()],
+        )
+        .map_err(|e| format!("attach legacy user database {}: {e}", legacy.display()))?;
+        for table in ["saved_builds", "reference_scenarios", "damage_observations"] {
+            let exists: bool = conn
+                .query_row(
+                    &format!("SELECT EXISTS(SELECT 1 FROM {alias}.sqlite_master WHERE type='table' AND name=?1)"),
+                    [table],
+                    |row| row.get(0),
+                )
+                .map_err(|e| format!("inspect legacy table {table}: {e}"))?;
+            if exists {
+                conn.execute_batch(&format!(
+                    "INSERT OR IGNORE INTO main.{table} SELECT * FROM {alias}.{table};"
+                ))
+                .map_err(|e| format!("migrate legacy {table}: {e}"))?;
+            }
+        }
+        conn.execute_batch(&format!("DETACH DATABASE {alias}"))
+            .map_err(|e| format!("detach legacy user database: {e}"))?;
+    }
+    Ok(())
 }
 
 fn read_json(path: &Path) -> Result<Value, String> {
@@ -609,7 +745,37 @@ fn index_status_from_connection(
 }
 
 pub fn status(db_path: &Path) -> Result<IndexStatus, String> {
-    let conn = open(db_path)?;
+    let (conn, version) = open_game_data(db_path)?;
+    if version == 2 {
+        let entity_count: u64 = conn
+            .query_row("SELECT count(*) FROM search_documents", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .map_err(|e| e.to_string())?
+            .max(0) as u64;
+        let source_count: u64 = conn
+            .query_row("SELECT count(*) FROM source_manifests", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .map_err(|e| e.to_string())?
+            .max(0) as u64;
+        let fingerprint = conn
+            .query_row(
+                "SELECT value FROM game_meta WHERE key='source_fingerprint'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?
+            .unwrap_or_default();
+        return Ok(IndexStatus {
+            database_path: db_path.to_string_lossy().to_string(),
+            entity_count,
+            source_count,
+            schema_version: version,
+            fingerprint,
+        });
+    }
     let fingerprint: String = conn
         .query_row(
             "SELECT value FROM app_meta WHERE key='source_fingerprint'",
@@ -640,12 +806,19 @@ fn records_for(conn: &Connection, category: &str) -> Result<Vec<Value>, String> 
 
 /// Read the normalized calculation catalogs from SQLite, preserving the JSON value shape used by the engine.
 pub fn catalog(db_path: &Path) -> Result<Value, String> {
-    let conn = open(db_path)?;
+    let (conn, version) = open_game_data(db_path)?;
+    let records = |category| {
+        if version == 2 {
+            records_for_v2(&conn, category)
+        } else {
+            records_for(&conn, category)
+        }
+    };
     Ok(json!({
-        "weapons": records_for(&conn, "weapon")?,
-        "mods": records_for(&conn, "mod")?,
-        "warframes": records_for(&conn, "warframe")?,
-        "companions": records_for(&conn, "companion")?,
+        "weapons": records("weapon")?,
+        "mods": records("mod")?,
+        "warframes": records("warframe")?,
+        "companions": records("companion")?,
         "notes": [],
         "dataSource": "SQLite local index"
     }))
@@ -658,35 +831,39 @@ pub fn weapon_arcane_options(db_path: &Path, slot: &str) -> Result<Vec<Value>, S
     if !matches!(slot, "primary" | "secondary" | "melee") {
         return Err(format!("unknown weapon slot {slot:?}"));
     }
-    let conn = open(db_path)?;
-    records_for(&conn, "arcane")?
-        .into_iter()
-        .filter_map(|record| {
-            let name = record["name"].as_str()?;
-            let compatibility = weapon_arcane_compatibility(name)?;
-            (compatibility.0 == slot).then_some((record, compatibility.1))
-        })
-        .map(|(mut record, compatibility)| {
-            let ranks = record["levelStats"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|rank| {
-                    rank["stats"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .map(str::to_string)
-                        .collect::<Vec<_>>()
-                })
-                .collect::<Vec<_>>();
-            record["weaponSlot"] = json!(slot);
-            record["weaponCompatibility"] = json!(compatibility);
-            record["rankStats"] = json!(ranks);
-            Ok(record)
-        })
-        .collect()
+    let (conn, version) = open_game_data(db_path)?;
+    (if version == 2 {
+        records_for_v2(&conn, "arcane")?
+    } else {
+        records_for(&conn, "arcane")?
+    })
+    .into_iter()
+    .filter_map(|record| {
+        let name = record["name"].as_str()?;
+        let compatibility = weapon_arcane_compatibility(name)?;
+        (compatibility.0 == slot).then_some((record, compatibility.1))
+    })
+    .map(|(mut record, compatibility)| {
+        let ranks = record["levelStats"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|rank| {
+                rank["stats"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        record["weaponSlot"] = json!(slot);
+        record["weaponCompatibility"] = json!(compatibility);
+        record["rankStats"] = json!(ranks);
+        Ok(record)
+    })
+    .collect()
 }
 
 /// Slot compatibility is maintained separately from display names because
@@ -712,14 +889,23 @@ fn weapon_arcane_compatibility(name: &str) -> Option<(&'static str, &'static str
 }
 
 pub fn enemy_catalog(db_path: &Path) -> Result<Value, String> {
-    let conn = open(db_path)?;
-    Ok(json!({"enemies": records_for(&conn, "enemy")?, "notes": []}))
+    let (conn, version) = open_game_data(db_path)?;
+    let enemies = if version == 2 {
+        records_for_v2(&conn, "enemy")?
+    } else {
+        records_for(&conn, "enemy")?
+    };
+    Ok(json!({"enemies": enemies, "notes": []}))
 }
 
 /// List all stored payloads in a category, in deterministic display order.
 pub fn records(db_path: &Path, category: &str) -> Result<Vec<Value>, String> {
-    let conn = open(db_path)?;
-    records_for(&conn, category)
+    let (conn, version) = open_game_data(db_path)?;
+    if version == 2 {
+        records_for_v2(&conn, category)
+    } else {
+        records_for(&conn, category)
+    }
 }
 
 pub fn riven_stats(db_path: &Path) -> Result<Vec<Value>, String> {
@@ -727,8 +913,12 @@ pub fn riven_stats(db_path: &Path) -> Result<Vec<Value>, String> {
 }
 
 pub fn incarnon_catalog(db_path: &Path) -> Result<Value, String> {
-    let conn = open(db_path)?;
-    let profiles = records_for(&conn, "incarnon")?;
+    let (conn, version) = open_game_data(db_path)?;
+    let profiles = if version == 2 {
+        records_for_v2(&conn, "incarnon")?
+    } else {
+        records_for(&conn, "incarnon")?
+    };
     let manifest = source_manifest(db_path, "incarnon_wiki")?;
     let urls = manifest["sources"].as_array().cloned().unwrap_or_default();
     Ok(json!({
@@ -739,10 +929,15 @@ pub fn incarnon_catalog(db_path: &Path) -> Result<Value, String> {
 }
 
 pub fn source_manifest(db_path: &Path, source_id: &str) -> Result<Value, String> {
-    let conn = open(db_path)?;
+    let (conn, version) = open_game_data(db_path)?;
+    let table = if version == 2 {
+        "source_manifests"
+    } else {
+        "sources"
+    };
     let payload: String = conn
         .query_row(
-            "SELECT manifest_json FROM sources WHERE source_id=?1",
+            &format!("SELECT manifest_json FROM {table} WHERE source_id=?1"),
             [source_id],
             |row| row.get(0),
         )
@@ -777,7 +972,33 @@ pub fn search(
     if q.is_empty() {
         return Ok(Vec::new());
     }
-    let conn = open(db_path)?;
+    let (conn, version) = open_game_data(db_path)?;
+    if version == 2 {
+        let mut stmt = conn.prepare(
+            "SELECT d.entity_type,d.entity_id,d.display_name,d.summary,d.source_id,bm25(search_fts) \
+             FROM search_fts JOIN search_documents d ON d.document_id=search_fts.rowid \
+             WHERE search_fts MATCH ?1 AND (?2 IS NULL OR d.entity_type=?2) \
+             ORDER BY bm25(search_fts),d.display_name LIMIT ?3"
+        ).map_err(|e| format!("prepare v2 search: {e}"))?;
+        let mut rows = stmt
+            .query(params![q, category, limit.clamp(1, 100) as i64])
+            .map_err(|e| format!("run v2 search: {e}"))?;
+        let mut hits = Vec::new();
+        while let Some(row) = rows.next().map_err(|e| e.to_string())? {
+            let category: String = row.get(0).map_err(|e| e.to_string())?;
+            let id: String = row.get(1).map_err(|e| e.to_string())?;
+            hits.push(SearchHit {
+                payload: payload_for_v2(&conn, &category, &id)?,
+                id,
+                category,
+                name: row.get(2).map_err(|e| e.to_string())?,
+                summary: row.get(3).map_err(|e| e.to_string())?,
+                source: row.get(4).map_err(|e| e.to_string())?,
+                score: row.get(5).map_err(|e| e.to_string())?,
+            });
+        }
+        return Ok(hits);
+    }
     let mut stmt = conn.prepare(
         "SELECT e.entity_id,e.category,e.name,e.summary,e.source_id,e.payload_json,bm25(entity_search,0.0,0.0,8.0,1.0) \
          FROM entity_search JOIN entities e USING(entity_id) \

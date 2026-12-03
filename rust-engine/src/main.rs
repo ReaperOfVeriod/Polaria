@@ -1060,7 +1060,9 @@ fn main() {
             }
         }
         "db-search" => {
-            let db = database::default_db_path(&root);
+            let db = env::var_os("POLARIA_DATA_DB")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| database::default_db_path(&root));
             let query = args.iter().skip(2).cloned().collect::<Vec<_>>().join(" ");
             match database::search(&db, &query, None, 25) {
                 Ok(hits) => println!("{}", serde_json::to_string_pretty(&hits).unwrap()),

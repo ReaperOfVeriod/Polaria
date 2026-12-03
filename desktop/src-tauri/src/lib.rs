@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use tauri::{Manager, State};
 
 struct AppState {
-    database_path: PathBuf,
+    game_database_path: PathBuf,
+    user_database_path: PathBuf,
 }
 
 #[derive(Serialize)]
@@ -93,7 +94,7 @@ fn valence_for_case(element: Option<&str>, bonus_pct: f64) -> (Option<&str>, f64
 
 #[tauri::command]
 fn initial_data(state: State<'_, AppState>) -> Result<InitialData, String> {
-    let db = &state.database_path;
+    let db = &state.game_database_path;
     let weapons = polaria_engine::data::list_weapon_names_db(db)?;
     let enemies = polaria_engine::data::list_enemy_names_db(db)?;
     Ok(InitialData {
@@ -105,7 +106,7 @@ fn initial_data(state: State<'_, AppState>) -> Result<InitialData, String> {
         warframes: polaria_engine::data::list_warframe_names_db(db)?,
         warframe_abilities: polaria_engine::data::list_warframe_abilities_db(db)?,
         companions: polaria_engine::data::list_companion_names_db(db)?,
-        indexed_records: polaria_engine::database::status(&state.database_path)?.entity_count,
+        indexed_records: polaria_engine::database::status(&state.game_database_path)?.entity_count,
     })
 }
 
@@ -113,22 +114,22 @@ fn initial_data(state: State<'_, AppState>) -> Result<InitialData, String> {
 fn saved_loadouts(
     state: State<'_, AppState>,
 ) -> Result<Vec<polaria_engine::database::SavedBuildSummary>, String> {
-    polaria_engine::database::list_saved_builds(&state.database_path)
+    polaria_engine::database::list_saved_builds(&state.user_database_path)
 }
 
 #[tauri::command]
 fn save_loadout(state: State<'_, AppState>, name: String, loadout: Value) -> Result<(), String> {
-    polaria_engine::database::save_build(&state.database_path, &name, &loadout)
+    polaria_engine::database::save_build(&state.user_database_path, &name, &loadout)
 }
 
 #[tauri::command]
 fn load_loadout(state: State<'_, AppState>, name: String) -> Result<Value, String> {
-    polaria_engine::database::load_build(&state.database_path, &name)
+    polaria_engine::database::load_build(&state.user_database_path, &name)
 }
 
 #[tauri::command]
 fn delete_loadout(state: State<'_, AppState>, name: String) -> Result<bool, String> {
-    polaria_engine::database::delete_build(&state.database_path, &name)
+    polaria_engine::database::delete_build(&state.user_database_path, &name)
 }
 
 #[tauri::command]
@@ -137,12 +138,12 @@ fn search_game_data(
     category: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<polaria_engine::database::SearchHit>, String> {
-    polaria_engine::database::search(&state.database_path, &query, category.as_deref(), 30)
+    polaria_engine::database::search(&state.game_database_path, &query, category.as_deref(), 30)
 }
 
 #[tauri::command]
 fn riven_stat_options(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
-    polaria_engine::database::riven_stats(&state.database_path)
+    polaria_engine::database::riven_stats(&state.game_database_path)
 }
 
 fn to_mod_choices(mods: Vec<Value>) -> Vec<ModChoice> {
@@ -181,29 +182,29 @@ fn to_mod_choices(mods: Vec<Value>) -> Vec<ModChoice> {
 
 #[tauri::command]
 fn mods_for_weapon(weapon: String, state: State<'_, AppState>) -> Result<Vec<ModChoice>, String> {
-    let mods = polaria_engine::data::list_mods_for_weapon_db(&state.database_path, &weapon)?;
+    let mods = polaria_engine::data::list_mods_for_weapon_db(&state.game_database_path, &weapon)?;
     Ok(to_mod_choices(mods))
 }
 
 #[tauri::command]
 fn weapon_arcane_options(slot: String, state: State<'_, AppState>) -> Result<Vec<Value>, String> {
-    polaria_engine::database::weapon_arcane_options(&state.database_path, &slot)
+    polaria_engine::database::weapon_arcane_options(&state.game_database_path, &slot)
 }
 
 #[tauri::command]
 fn mods_for_warframe(state: State<'_, AppState>) -> Result<Vec<ModChoice>, String> {
-    let mods = polaria_engine::data::list_mods_for_warframe_db(&state.database_path)?;
+    let mods = polaria_engine::data::list_mods_for_warframe_db(&state.game_database_path)?;
     Ok(to_mod_choices(mods))
 }
 
 #[tauri::command]
 fn weapon_profile(weapon: String, state: State<'_, AppState>) -> Result<Value, String> {
-    polaria_engine::data::weapon_attack_profile_db(&state.database_path, &weapon)
+    polaria_engine::data::weapon_attack_profile_db(&state.game_database_path, &weapon)
 }
 
 #[tauri::command]
 fn build_result(request: BuildRequest, state: State<'_, AppState>) -> Result<Value, String> {
-    let case = prepare_weapon_case(&request, &state.database_path)?;
+    let case = prepare_weapon_case(&request, &state.game_database_path)?;
     let simulation =
         polaria_engine::simulate_batch(&case, request.samples.clamp(1, 100), 20261130)?;
     Ok(json!({ "case": case, "simulation": simulation }))
@@ -214,7 +215,7 @@ fn preview_weapon_stats(
     request: BuildRequest,
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
-    let case = prepare_weapon_case(&request, &state.database_path)?;
+    let case = prepare_weapon_case(&request, &state.game_database_path)?;
     case["weaponStats"]
         .as_array()
         .and_then(|stats| stats.first())
@@ -633,18 +634,80 @@ pub fn run() {
             let data_root = if bundled_data_complete {
                 bundled
             } else {
-                development
+                development.clone()
             };
             let app_data = app.path().app_data_dir()?;
             std::fs::create_dir_all(&app_data)?;
-            let database_path = app_data.join("polaria.sqlite3");
-            let legacy_database_path = app_data.join("warframe-damage-lab.sqlite3");
-            if !database_path.exists() && legacy_database_path.exists() {
-                std::fs::rename(&legacy_database_path, &database_path)?;
+            let user_database_path = app_data.join("polaria-user.sqlite3");
+            let legacy_database_paths = vec![
+                app_data.join("polaria.sqlite3"),
+                app_data.join("warframe-damage-lab.sqlite3"),
+            ];
+            polaria_engine::database::initialize_user_database(
+                &user_database_path,
+                &legacy_database_paths,
+            )
+            .map_err(std::io::Error::other)?;
+
+            let bundled_game_data = app
+                .path()
+                .resource_dir()?
+                .join("engine-data/polaria-data.sqlite3");
+            let configured_game_data = std::env::var_os("POLARIA_DATA_DB").map(PathBuf::from);
+            if let Some(path) = configured_game_data.as_ref() {
+                if !path.is_file() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        format!(
+                            "POLARIA_DATA_DB does not point to a file: {}",
+                            path.display()
+                        ),
+                    )
+                    .into());
+                }
             }
-            polaria_engine::database::sync_index(&data_root, &database_path)
-                .map_err(std::io::Error::other)?;
-            app.manage(AppState { database_path });
+            let configured_data_dir = std::env::var_os("POLARIA_DATA_DIR")
+                .map(PathBuf::from)
+                .map(|dir| dir.join("artifacts/local/polaria-data.sqlite3"));
+            if let Some(path) = configured_data_dir.as_ref() {
+                if !path.is_file() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        format!(
+                            "POLARIA_DATA_DIR has no local artifact at {}",
+                            path.display()
+                        ),
+                    )
+                    .into());
+                }
+            }
+            let development_game_data = development.join("data/local-index.sqlite3");
+            let legacy_game_data = legacy_database_paths
+                .iter()
+                .find(|candidate| candidate.exists())
+                .cloned();
+            let game_database_path = configured_game_data
+                .or(configured_data_dir)
+                .or_else(|| bundled_game_data.is_file().then_some(bundled_game_data))
+                .or_else(|| {
+                    development_game_data
+                        .is_file()
+                        .then_some(development_game_data)
+                })
+                .or(legacy_game_data)
+                .unwrap_or_else(|| app_data.join("polaria-game-v1.sqlite3"));
+
+            // Keep the existing desktop usable until a versioned v2 artifact is
+            // packaged. This is a one-time compatibility index, never used when
+            // POLARIA_DATA_DB or the bundled data artifact is available.
+            if !game_database_path.exists() {
+                polaria_engine::database::sync_index(&data_root, &game_database_path)
+                    .map_err(std::io::Error::other)?;
+            }
+            app.manage(AppState {
+                game_database_path,
+                user_database_path,
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

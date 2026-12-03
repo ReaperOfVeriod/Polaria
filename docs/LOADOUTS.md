@@ -1,6 +1,6 @@
 # Named loadouts
 
-Named loadouts are saved in the app's local SQLite database. They remain available after closing and reopening the desktop app and are stored on this device; no account or network service is involved.
+Named loadouts are saved in the app's separate local user SQLite database (`polaria-user.sqlite3`). They remain available after closing and reopening the desktop app and are stored on this device; no account or network service is involved. Game catalogs are stored separately in a read-only database. Existing saved records are copied from the old combined database the first time the app starts with split storage.
 
 Open **Saved Loadouts** from the left menu to manage named builds:
 
