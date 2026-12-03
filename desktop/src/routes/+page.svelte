@@ -1642,8 +1642,6 @@
         <aside class="frame-stats-panel">
           <div class="subsection-heading"><b>WARFRAME STATS</b><small>{warframe}</small></div>
           <div class="weapon-stat-row"><span>Ability strength</span><b>{abilityStrength}%</b></div>
-          <div class="weapon-stat-row"><span>Installed mods</span><b>{warframeSlots.filter(slot => slot.mod).length + Number(Boolean(warframeExilus.mod)) + Number(Boolean(auraSlot.mod)) + Number(jadeHasSecondAura && Boolean(auraSlot2.mod))} / {jadeHasSecondAura ? 11 : 10}</b></div>
-          <div class="weapon-stat-row"><span>Forma applied</span><b>{warframeForma}</b></div>
           <div class="frame-ability-grid">
             <div class="frame-ability-tile passive-tile" role="img" aria-label={`Warframe passive: ${currentPassive}`}>
               <span class="frame-ability-icon passive-ability-icon" aria-hidden="true">✦</span>
