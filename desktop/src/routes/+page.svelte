@@ -137,7 +137,6 @@
   let error = $state('');
   let search = $state('');
   let frameSearch = $state('');
-  let frameStatFilter = $state('');
   let modPolarityFilter = $state('');
   let modSort = $state<'drain' | 'name'>('drain');
   let draggedModName = $state('');
@@ -320,6 +319,7 @@
   const availableMods = $derived(selectedMods.filter(mod => !slots.some(slot => slot.mod === mod.name) && currentWeaponExilus.mod !== mod.name));
   const weaponExilusMods = $derived(mods.filter(m => m.isUtility).sort((a, b) => a.name.localeCompare(b.name)));
   const normalFrameMods = $derived(warframeMods.filter(m => m.kind === 'WARFRAME' && compatibleWithWarframe(m)));
+  const frameSearchStat = $derived(frameStatFromSearch(frameSearch));
   const baseAbilitySlots = $derived(data?.warframeAbilities?.[warframe] ?? []);
   const canPrimeSelectedTarget = $derived(
     warframe.toLowerCase().replace(/ (prime|umbra)$/i, '') === 'nova'
@@ -334,7 +334,13 @@
   const currentPassive = $derived(passiveForWarframe(warframe));
   const auraMods = $derived(warframeMods.filter(m => m.kind === 'AURA'));
   const exilusMods = $derived(warframeMods.filter(m => m.kind === 'WARFRAME' && m.isUtility && compatibleWithWarframe(m)));
-  const framePickerMods = $derived([...normalFrameMods, ...exilusMods, ...auraMods].filter((mod, index, catalog) => catalog.findIndex(item => item.name === mod.name) === index && (!frameSearch || mod.name.toLowerCase().includes(frameSearch.toLowerCase())) && (!frameStatFilter || frameModAffectsStat(mod, frameStatFilter))).sort((a, b) => a.name.localeCompare(b.name)));
+  const framePickerMods = $derived([...normalFrameMods, ...exilusMods, ...auraMods].filter((mod, index, catalog) => {
+    if (catalog.findIndex(item => item.name === mod.name) !== index) return false;
+    const query = frameSearch.trim().toLowerCase();
+    const matchesName = !query || mod.name.toLowerCase().includes(query);
+    const matchesStat = Boolean(frameSearchStat && frameModAffectsStat(mod, frameSearchStat));
+    return matchesName || matchesStat;
+  }).sort((a, b) => a.name.localeCompare(b.name)));
   const availableFrameMods = $derived(framePickerMods.filter(mod => !warframeSlots.some(slot => slot.mod === mod.name) && warframeExilus.mod !== mod.name && auraSlot.mod !== mod.name && auraSlot2.mod !== mod.name));
   const weaponAugments = $derived([...warframeSlots, warframeExilus].map(slot => ({ slot, element: augmentElement(slot.mod) })).filter(item => item.element));
   const warframeCapacity = $derived(30 + Number(warframeRank) + equippedAuraSlots.reduce((sum, slot) => sum + auraCapacityBonus(slot, auraMods), 0));
@@ -695,9 +701,20 @@
     const term = terms[stat];
     return Boolean(term && mod.rankStats.some(rank => rank.some(line => term.test(line.replace(/<[^>]*>/g, '')))));
   }
+  function frameStatFromSearch(query: string) {
+    const normalized = query.trim().toLowerCase().replace(/[^a-z]+/g, ' ');
+    const aliases: Record<string, string> = {
+      health: 'Health', 'max health': 'Health', 'maximum health': 'Health',
+      shield: 'Shield', shields: 'Shield', 'shield capacity': 'Shield',
+      armor: 'Armor', armour: 'Armor', energy: 'Energy', 'maximum energy': 'Energy',
+      'sprint speed': 'Sprint Speed', duration: 'Duration', 'ability duration': 'Duration',
+      efficiency: 'Efficiency', 'ability efficiency': 'Efficiency', range: 'Range', 'ability range': 'Range',
+      strength: 'Strength', 'ability strength': 'Strength',
+    };
+    return aliases[normalized] ?? '';
+  }
   function filterFrameModsByStat(stat: string) {
-    frameStatFilter = frameStatFilter === stat ? '' : stat;
-    frameSearch = '';
+    frameSearch = frameSearchStat === stat ? '' : stat;
   }
   function augmentElement(name: string) {
     return ({ 'Shock Trooper': 'Electricity', 'Venom Dose': 'Corrosive', 'Smite Infusion': 'Radiation', 'Freeze Force': 'Cold', 'Fireball Frenzy': 'Heat' } as Record<string, string>)[name] ?? '';
@@ -1783,18 +1800,18 @@
           <div class="subsection-heading"><b>WARFRAME STATS</b><small>{warframe}</small></div>
           {#if warframeStatValues}
             <div class="frame-vitals-list">
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Health'} aria-pressed={frameStatFilter === 'Health'} title="Show mods that affect Health" onclick={() => filterFrameModsByStat('Health')}><span>Health</span><b style:color={frameStatColor(warframeStatValues.health, warframeBaseStatValues?.health ?? warframeStatValues.health)}>{warframeStatValues.health.toLocaleString()}</b></button>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Shield'} aria-pressed={frameStatFilter === 'Shield'} title="Show mods that affect Shield" onclick={() => filterFrameModsByStat('Shield')}><span>Shield</span><b style:color={frameStatColor(warframeStatValues.shield, warframeBaseStatValues?.shield ?? warframeStatValues.shield)}>{warframeStatValues.shield.toLocaleString()}</b></button>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Armor'} aria-pressed={frameStatFilter === 'Armor'} title="Show mods that affect Armor" onclick={() => filterFrameModsByStat('Armor')}><span>Armor</span><b style:color={frameStatColor(warframeStatValues.armor, warframeBaseStatValues?.armor ?? warframeStatValues.armor)}>{warframeStatValues.armor.toLocaleString()}</b></button>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Energy'} aria-pressed={frameStatFilter === 'Energy'} title="Show mods that affect Energy" onclick={() => filterFrameModsByStat('Energy')}><span>Energy</span><b style:color={frameStatColor(warframeStatValues.energy, warframeBaseStatValues?.energy ?? warframeStatValues.energy)}>{warframeStatValues.energy.toLocaleString()}</b></button>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Sprint Speed'} aria-pressed={frameStatFilter === 'Sprint Speed'} title="Show mods that affect Sprint Speed" onclick={() => filterFrameModsByStat('Sprint Speed')}><span>Sprint Speed</span><b style:color={frameStatColor(warframeStatValues.sprintSpeed, warframeBaseStatValues?.sprintSpeed ?? warframeStatValues.sprintSpeed)}>{warframeStatValues.sprintSpeed.toFixed(2)}</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameSearchStat === 'Health'} aria-pressed={frameSearchStat === 'Health'} title="Show mods that affect Health" onclick={() => filterFrameModsByStat('Health')}><span>Health</span><b style:color={frameStatColor(warframeStatValues.health, warframeBaseStatValues?.health ?? warframeStatValues.health)}>{warframeStatValues.health.toLocaleString()}</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameSearchStat === 'Shield'} aria-pressed={frameSearchStat === 'Shield'} title="Show mods that affect Shield" onclick={() => filterFrameModsByStat('Shield')}><span>Shield</span><b style:color={frameStatColor(warframeStatValues.shield, warframeBaseStatValues?.shield ?? warframeStatValues.shield)}>{warframeStatValues.shield.toLocaleString()}</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameSearchStat === 'Armor'} aria-pressed={frameSearchStat === 'Armor'} title="Show mods that affect Armor" onclick={() => filterFrameModsByStat('Armor')}><span>Armor</span><b style:color={frameStatColor(warframeStatValues.armor, warframeBaseStatValues?.armor ?? warframeStatValues.armor)}>{warframeStatValues.armor.toLocaleString()}</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameSearchStat === 'Energy'} aria-pressed={frameSearchStat === 'Energy'} title="Show mods that affect Energy" onclick={() => filterFrameModsByStat('Energy')}><span>Energy</span><b style:color={frameStatColor(warframeStatValues.energy, warframeBaseStatValues?.energy ?? warframeStatValues.energy)}>{warframeStatValues.energy.toLocaleString()}</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameSearchStat === 'Sprint Speed'} aria-pressed={frameSearchStat === 'Sprint Speed'} title="Show mods that affect Sprint Speed" onclick={() => filterFrameModsByStat('Sprint Speed')}><span>Sprint Speed</span><b style:color={frameStatColor(warframeStatValues.sprintSpeed, warframeBaseStatValues?.sprintSpeed ?? warframeStatValues.sprintSpeed)}>{warframeStatValues.sprintSpeed.toFixed(2)}</b></button>
             </div>
             <div class="frame-ability-stats">
               <b>ABILITY</b>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Duration'} aria-pressed={frameStatFilter === 'Duration'} title="Show mods that affect Ability Duration" onclick={() => filterFrameModsByStat('Duration')}><span>Duration</span><b style:color={frameStatColor(warframeStatValues.duration, warframeBaseStatValues?.duration ?? warframeStatValues.duration)}>{warframeStatValues.duration}%</b></button>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Efficiency'} aria-pressed={frameStatFilter === 'Efficiency'} title="Show mods that affect Ability Efficiency" onclick={() => filterFrameModsByStat('Efficiency')}><span>Efficiency</span><b style:color={frameStatColor(warframeStatValues.efficiency, warframeBaseStatValues?.efficiency ?? warframeStatValues.efficiency)}>{warframeStatValues.efficiency}%</b></button>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Range'} aria-pressed={frameStatFilter === 'Range'} title="Show mods that affect Ability Range" onclick={() => filterFrameModsByStat('Range')}><span>Range</span><b style:color={frameStatColor(warframeStatValues.range, warframeBaseStatValues?.range ?? warframeStatValues.range)}>{warframeStatValues.range}%</b></button>
-              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Strength'} aria-pressed={frameStatFilter === 'Strength'} title="Show mods that affect Ability Strength" onclick={() => filterFrameModsByStat('Strength')}><span>Strength</span><b style:color={frameStatColor(warframeStatValues.strength, warframeBaseStatValues?.strength ?? warframeStatValues.strength)}>{warframeStatValues.strength}%</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameSearchStat === 'Duration'} aria-pressed={frameSearchStat === 'Duration'} title="Show mods that affect Ability Duration" onclick={() => filterFrameModsByStat('Duration')}><span>Duration</span><b style:color={frameStatColor(warframeStatValues.duration, warframeBaseStatValues?.duration ?? warframeStatValues.duration)}>{warframeStatValues.duration}%</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameSearchStat === 'Efficiency'} aria-pressed={frameSearchStat === 'Efficiency'} title="Show mods that affect Ability Efficiency" onclick={() => filterFrameModsByStat('Efficiency')}><span>Efficiency</span><b style:color={frameStatColor(warframeStatValues.efficiency, warframeBaseStatValues?.efficiency ?? warframeStatValues.efficiency)}>{warframeStatValues.efficiency}%</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameSearchStat === 'Range'} aria-pressed={frameSearchStat === 'Range'} title="Show mods that affect Ability Range" onclick={() => filterFrameModsByStat('Range')}><span>Range</span><b style:color={frameStatColor(warframeStatValues.range, warframeBaseStatValues?.range ?? warframeStatValues.range)}>{warframeStatValues.range}%</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameSearchStat === 'Strength'} aria-pressed={frameSearchStat === 'Strength'} title="Show mods that affect Ability Strength" onclick={() => filterFrameModsByStat('Strength')}><span>Strength</span><b style:color={frameStatColor(warframeStatValues.strength, warframeBaseStatValues?.strength ?? warframeStatValues.strength)}>{warframeStatValues.strength}%</b></button>
             </div>
           {/if}
           <div class="frame-ability-grid">
@@ -1857,8 +1874,8 @@
       </div>
       </div>
       <section class="mod-library frame-mod-library" aria-label="Available Warframe mods">
-        <div class="subsection-heading"><b>MOD COLLECTION</b><small>{frameStatFilter ? `${availableFrameMods.length} mods affect ${frameStatFilter}` : `${availableFrameMods.length} available · click or drag to equip`}{#if frameStatFilter}<button type="button" class="clear-frame-filter" onclick={() => frameStatFilter = ''}>CLEAR FILTER</button>{/if}</small></div>
-        <div class="search"><span>⌕</span><input aria-label="Search compatible Warframe mods" placeholder="Find a mod…" bind:value={frameSearch}/><small>{availableFrameMods.length}</small></div>
+        <div class="subsection-heading"><b>MOD COLLECTION</b><small>{frameSearchStat ? `${availableFrameMods.length} mods affect ${frameSearchStat}` : `${availableFrameMods.length} available · click or drag to equip`}{#if frameSearchStat}<button type="button" class="clear-frame-filter" onclick={() => frameSearch = ''}>CLEAR FILTER</button>{/if}</small></div>
+        <div class="search"><span>⌕</span><input aria-label="Search compatible Warframe mods by name or stat" placeholder="Find mods by name or stat…" bind:value={frameSearch}/><small>{availableFrameMods.length}</small></div>
         <div class="mod-library-grid" onwheel={scrollModCollection} aria-label="Warframe mod collection; scroll vertically to browse horizontally">
           {#each framePickerMods as mod (mod.name)}
             {@const alreadyEquipped = isFrameModEquipped(mod.name)}
