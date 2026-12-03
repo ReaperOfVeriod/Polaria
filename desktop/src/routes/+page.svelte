@@ -1,4 +1,5 @@
 <script lang="ts">
+  import abilityIcons from '$lib/ability-icons.json';
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { emptyArcaneIcon, weaponArcaneIcon } from '$lib/arcane-icons';
@@ -629,16 +630,11 @@
     return name ? Object.values(data.warframeAbilities).flat().find(ability => ability.abilityName.toLowerCase() === name) ?? nativeAbility : nativeAbility;
   }
   function abilityIconUrl(ability?: WarframeAbility) {
-    const localIcons: Record<string, string> = {
-      'null star': '/ability-icons/NullStarIcon.png',
-      'antimatter drop': '/ability-icons/AntimatterDropIcon.png',
-      wormhole: '/ability-icons/WormholeIcon.png',
-      'molecular prime': '/ability-icons/MolecularPrimeIcon.png',
-    };
-    const localIcon = ability?.abilityName.toLowerCase();
-    if (localIcon && localIcons[localIcon]) return localIcons[localIcon];
-    const iconName = ability?.abilityUniqueName.split('/').pop()?.replace(/Ability$/, '');
-    return iconName ? `https://wiki.warframe.com/images/thumb/${iconName}Icon%28xWhite%29.png/50px-${iconName}Icon%28xWhite%29.png` : '';
+    if (!ability) return '';
+    const icons = abilityIcons as { byUniqueName: Record<string, string>; byAbilityName: Record<string, string> };
+    const localIcon = icons.byUniqueName[ability.abilityUniqueName]
+      ?? icons.byAbilityName[ability.abilityName.toLowerCase()];
+    return localIcon ? `/ability-icons/${localIcon}` : '';
   }
   function canInfuseInSlot(kind: string, index: number) {
     if (!['roar', 'eclipse', 'xata'].includes(kind)) return true;

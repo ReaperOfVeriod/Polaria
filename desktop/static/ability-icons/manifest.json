@@ -1,0 +1,1591 @@
+{
+  "source": "https://wiki.warframe.com/w/Module:Ability/data",
+  "retrieved": "2026-12-03",
+  "catalogSource": "rust-engine/data/normalized/catalog.json",
+  "entries": [
+    {
+      "ability": "Absorb",
+      "wikiFile": "AbsorbIcon(xWhite).png",
+      "file": "AbsorbIcon-xWhite-c2ab4e60cf.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:AbsorbIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Aegis Storm",
+      "wikiFile": "AegisStormIcon(xWhite).png",
+      "file": "AegisStormIcon-xWhite-1b8f4994a5.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:AegisStormIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Airburst",
+      "wikiFile": "AirburstIcon(xWhite).png",
+      "file": "AirburstIcon-xWhite-db098550f3.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:AirburstIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Amp",
+      "wikiFile": "AmpIcon(xWhite).png",
+      "file": "AmpIcon-xWhite-9cb4d443da.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:AmpIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Antimatter Drop",
+      "wikiFile": "AntimatterDropIcon(xWhite).png",
+      "file": "AntimatterDropIcon-xWhite-69f28a9f3c.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:AntimatterDropIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Aquablades",
+      "wikiFile": "AquabladesIcon(xWhite).png",
+      "file": "AquabladesIcon-xWhite-4317275f09.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:AquabladesIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Arcsphere",
+      "wikiFile": "ArcsphereIcon(xWhite).png",
+      "file": "ArcsphereIcon-xWhite-43b02d6beb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArcsphereIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Artemis Bow",
+      "wikiFile": "ArtemisBowIcon(xWhite).png",
+      "file": "ArtemisBowIcon-xWhite-c0a4363dce.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ArtemisBowIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Avalanche",
+      "wikiFile": "AvalancheIcon(xWhite).png",
+      "file": "AvalancheIcon-xWhite-3119981277.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:AvalancheIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Axios Javelin",
+      "wikiFile": "AxiosJavelinIcon(xWhite).png",
+      "file": "AxiosJavelinIcon-xWhite-fdff06579d.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:AxiosJavelinIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Balefire",
+      "wikiFile": "BalefireIcon(xWhite).png",
+      "file": "BalefireIcon-xWhite-895c4fb0c5.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:BalefireIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Ballistic Battery",
+      "wikiFile": "BallisticBatteryIcon(xWhite).png",
+      "file": "BallisticBatteryIcon-xWhite-72afc89dc4.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:BallisticBatteryIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Banish",
+      "wikiFile": "BanishIcon(xWhite).png",
+      "file": "BanishIcon-xWhite-4ebda24464.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:BanishIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Bastille",
+      "wikiFile": "BastilleIcon(xWhite).png",
+      "file": "BastilleIcon-xWhite-9449a00a55.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:BastilleIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Blade Storm",
+      "wikiFile": "BladeStormIcon(xWhite).png",
+      "file": "BladeStormIcon-xWhite-d3d4b9d1b2.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:BladeStormIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Blaze Artillery",
+      "wikiFile": "BlazeArtilleryIcon(xWhite).png",
+      "file": "BlazeArtilleryIcon-xWhite-9ebf5a39ce.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:BlazeArtilleryIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Blazing Chakram",
+      "wikiFile": "BlazingChakramIcon(xWhite).png",
+      "file": "BlazingChakramIcon-xWhite-d7a36c86a0.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:BlazingChakramIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Blessing",
+      "wikiFile": "BlessingIcon(xWhite).png",
+      "file": "BlessingIcon-xWhite-58dee63c83.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:BlessingIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Blood Altar",
+      "wikiFile": "BloodAltarIcon(xWhite).png",
+      "file": "BloodAltarIcon-xWhite-edb58b5221.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:BloodAltarIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Bloodletting",
+      "wikiFile": "BloodlettingIcon(xWhite).png",
+      "file": "BloodlettingIcon-xWhite-cca2d73632.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:BloodlettingIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Breach Surge",
+      "wikiFile": "BreachSurgeIcon(xWhite).png",
+      "file": "BreachSurgeIcon-xWhite-3f741a3419.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:BreachSurgeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Brightbonnet",
+      "wikiFile": "BrightbonnetIcon(xWhite).png",
+      "file": "BrightbonnetIcon-xWhite-2244308e59.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:BrightbonnetIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Brimstone",
+      "wikiFile": "BrimstoneIcon(xWhite).png",
+      "file": "BrimstoneIcon-xWhite-0dbab657ce.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:BrimstoneIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Bunraku",
+      "wikiFile": "BunrakuIcon(xWhite).png",
+      "file": "BunrakuIcon-xWhite-aaf39297ab.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:BunrakuIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Cataclysm",
+      "wikiFile": "CataclysmIcon(xWhite).png",
+      "file": "CataclysmIcon-xWhite-7387abf8a7.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CataclysmIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Catalyze",
+      "wikiFile": "CatalyzeIcon(xWhite).png",
+      "file": "CatalyzeIcon-xWhite-de437c1126.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CatalyzeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Cathode Grace",
+      "wikiFile": "CathodeGraceIcon(xWhite).png",
+      "file": "CathodeGraceIcon-xWhite-21bb51f25e.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CathodeGraceIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Celestial Clash",
+      "wikiFile": "CelestialClashIcon(xWhite).png",
+      "file": "CelestialClashIcon-xWhite-3428731c9c.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CelestialClashIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Celestial Twin",
+      "wikiFile": "CelestialTwinIcon(xWhite).png",
+      "file": "CelestialTwinIcon-xWhite-2f52ef82c9.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CelestialTwinIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Chaos",
+      "wikiFile": "ChaosIcon(xWhite).png",
+      "file": "ChaosIcon-xWhite-81ac5fa190.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ChaosIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Chyrinka Pillar",
+      "wikiFile": "ChyrinkaPillarIcon(xWhite).png",
+      "file": "ChyrinkaPillarIcon-xWhite-05abd436f9.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ChyrinkaPillarIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Cloud Walker",
+      "wikiFile": "CloudWalkerIcon(xWhite).png",
+      "file": "CloudWalkerIcon-xWhite-287222e64d.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CloudWalkerIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Coil Horizon",
+      "wikiFile": "CoilHorizonIcon(xWhite).png",
+      "file": "CoilHorizonIcon-xWhite-391d060122.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CoilHorizonIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Collective Curse",
+      "wikiFile": "CollectiveCurseIcon(xWhite).png",
+      "file": "CollectiveCurseIcon-xWhite-1819a4dfd4.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CollectiveCurseIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Condemn",
+      "wikiFile": "CondemnIcon(xWhite).png",
+      "file": "CondemnIcon-xWhite-505bf9c71d.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CondemnIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Containment Wall",
+      "wikiFile": "ContainmentWallIcon(xWhite).png",
+      "file": "ContainmentWallIcon-xWhite-300e607c48.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ContainmentWallIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Coronal Ejection",
+      "wikiFile": "CoronalEjectionIcon(xWhite).png",
+      "file": "CoronalEjectionIcon-xWhite-54bb8a7dc6.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CoronalEjectionIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Covenant",
+      "wikiFile": "CovenantIcon(xWhite).png",
+      "file": "CovenantIcon-xWhite-481a526783.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CovenantIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Crucible Blast",
+      "wikiFile": "CrucibleBlastIcon(xWhite).png",
+      "file": "CrucibleBlastIcon-xWhite-17377afaa1.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CrucibleBlastIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Crush",
+      "wikiFile": "CrushIcon(xWhite).png",
+      "file": "CrushIcon-xWhite-47281c7448.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CrushIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Crystallize",
+      "wikiFile": "CrystallizeIcon(xWhite).png",
+      "file": "CrystallizeIcon-xWhite-b1c9959030.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:CrystallizeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Danse Macabre",
+      "wikiFile": "DanseMacabreIcon(xWhite).png",
+      "file": "DanseMacabreIcon-xWhite-f4bbc818bc.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:DanseMacabreIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Dark Verse",
+      "wikiFile": "DarkVerseIcon(xWhite).png",
+      "file": "DarkVerseIcon-xWhite-48b52bf9a3.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:DarkVerseIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Decoy",
+      "wikiFile": "DecoyIcon(xWhite).png",
+      "file": "DecoyIcon-xWhite-2cc70e17a4.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:DecoyIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Defy",
+      "wikiFile": "DefyIcon(xWhite).png",
+      "file": "DefyIcon-xWhite-4dad0a6e36.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:DefyIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Demonium",
+      "wikiFile": "DemoniumIcon(xWhite).png",
+      "file": "DemoniumIcon-xWhite-0d436027cc.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:DemoniumIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Desecrate",
+      "wikiFile": "DesecrateIcon(xWhite).png",
+      "file": "DesecrateIcon-xWhite-c5a1a5afe6.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:DesecrateIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Desiccation",
+      "wikiFile": "DesiccationIcon(xWhite).png",
+      "file": "DesiccationIcon-xWhite-6d453305d2.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:DesiccationIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Desolate Hands",
+      "wikiFile": "DesolateHandsIcon(xWhite).png",
+      "file": "DesolateHandsIcon-xWhite-ffc780b5ae.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:DesolateHandsIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Discharge",
+      "wikiFile": "DischargeIcon(xWhite).png",
+      "file": "DischargeIcon-xWhite-2cb15d7070.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:DischargeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Disometric Guard",
+      "wikiFile": "DisometricGuardIcon(xWhite).png",
+      "file": "DisometricGuardIcon-xWhite-69700acfb2.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:DisometricGuardIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Dispensary",
+      "wikiFile": "DispensaryIcon(xWhite).png",
+      "file": "DispensaryIcon-xWhite-80c0209c90.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:DispensaryIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Divine Spears",
+      "wikiFile": "DivineSpearsIcon(xWhite).png",
+      "file": "DivineSpearsIcon-xWhite-e46ba63762.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:DivineSpearsIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Doom",
+      "wikiFile": "DoomIcon(xWhite).png",
+      "file": "DoomIcon-xWhite-7589247ca5.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:DoomIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Dread Mirror",
+      "wikiFile": "DreadMirrorIcon(xWhite).png",
+      "file": "DreadMirrorIcon-xWhite-82b5d2f270.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:DreadMirrorIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Eclipse",
+      "wikiFile": "EclipseIcon(xWhite).png",
+      "file": "EclipseIcon-xWhite-dc99146303.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:EclipseIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Effigy",
+      "wikiFile": "EffigyIcon(xWhite).png",
+      "file": "EffigyIcon-xWhite-4f0adc9f2c.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:EffigyIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Electric Shield",
+      "wikiFile": "ElectricShieldIcon(xWhite).png",
+      "file": "ElectricShieldIcon-xWhite-24713237b1.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ElectricShieldIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Elemental Ward",
+      "wikiFile": "ElementalWardIcon(xWhite).png",
+      "file": "ElementalWardIcon-xWhite-2d283e3d00.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ElementalWardIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Elude",
+      "wikiFile": "EludeIcon(xWhite).png",
+      "file": "EludeIcon-xWhite-876b4e1aa6.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:EludeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Energy Vampire",
+      "wikiFile": "EnergyVampireIcon(xWhite).png",
+      "file": "EnergyVampireIcon-xWhite-ec0f823f89.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:EnergyVampireIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Ensnare",
+      "wikiFile": "EnsnareIcon(xWhite).png",
+      "file": "EnsnareIcon-xWhite-a44d5a25e8.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:EnsnareIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Enthrall",
+      "wikiFile": "EnthrallIcon(xWhite).png",
+      "file": "EnthrallIcon-xWhite-6e07a2d2db.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:EnthrallIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Evade",
+      "wikiFile": "EvadeIcon(xWhite).png",
+      "file": "EvadeIcon-xWhite-ef9988ea52.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:EvadeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Exalted Blade",
+      "wikiFile": "ExaltedBladeIcon(xWhite).png",
+      "file": "ExaltedBladeIcon-xWhite-7a58c9321f.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ExaltedBladeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Exalted Shadow",
+      "wikiFile": "ExaltedShadowIcon(xWhite).png",
+      "file": "ExaltedShadowIcon-xWhite-4cd6d70189.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ExaltedShadowIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Exalted Solo",
+      "wikiFile": "ExaltedSoloIcon(xWhite).png",
+      "file": "ExaltedSoloIcon-xWhite-b6db8968a1.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ExaltedSoloIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Fangs of Raksh",
+      "wikiFile": "FangsofRakshIcon(xWhite).png",
+      "file": "FangsofRakshIcon-xWhite-e4501fcf72.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:FangsofRakshIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Feast",
+      "wikiFile": "FeastIcon(xWhite).png",
+      "file": "FeastIcon-xWhite-8be099da21.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:FeastIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Final Stand",
+      "wikiFile": "FinalStandIcon(xWhite).png",
+      "file": "FinalStandIcon-xWhite-fd17028a22.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:FinalStandIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Final Verse",
+      "wikiFile": "FinalVerseIcon(xWhite).png",
+      "file": "FinalVerseIcon-xWhite-d24f5b059e.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:FinalVerseIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Fire Blast",
+      "wikiFile": "FireBlastIcon(xWhite).png",
+      "file": "FireBlastIcon-xWhite-3b32446dc3.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:FireBlastIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Fire Walker",
+      "wikiFile": "FireWalkerIcon(xWhite).png",
+      "file": "FireWalkerIcon-xWhite-85af04364d.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:FireWalkerIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Fireball",
+      "wikiFile": "FireballIcon(xWhite).png",
+      "file": "FireballIcon-xWhite-cc80c29751.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:FireballIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Forced Perspective",
+      "wikiFile": "ForcedPerspectiveIcon(xWhite).png",
+      "file": "ForcedPerspectiveIcon-xWhite-b6de117abb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ForcedPerspectiveIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Fractured Blast",
+      "wikiFile": "FracturedBlastIcon(xWhite).png",
+      "file": "FracturedBlastIcon-xWhite-7abcc84389.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:FracturedBlastIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Freeze",
+      "wikiFile": "FreezeIcon(xWhite).png",
+      "file": "FreezeIcon-xWhite-edbffcdff9.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:FreezeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Fusion Strike",
+      "wikiFile": "FusionStrikeIcon(xWhite).png",
+      "file": "FusionStrikeIcon-xWhite-8458f5c10b.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:FusionStrikeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Gloom",
+      "wikiFile": "GloomIcon(xWhite).png",
+      "file": "GloomIcon-xWhite-ed679fe0fb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:GloomIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Glory on High",
+      "wikiFile": "GloryOnHighIcon(xWhite).png",
+      "file": "GloryOnHighIcon-xWhite-c20a00fcad.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:GloryOnHighIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Grasp of Lohk",
+      "wikiFile": "GraspOfLohkIcon(xWhite).png",
+      "file": "GraspOfLohkIcon-xWhite-6832704416.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:GraspOfLohkIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Grave Spirit",
+      "wikiFile": "GraveSpiritIcon(xWhite).png",
+      "file": "GraveSpiritIcon-xWhite-ee33fbcbe1.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:GraveSpiritIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Grenade Fan",
+      "wikiFile": "GrenadeFanIcon(xWhite).png",
+      "file": "GrenadeFanIcon-xWhite-93108ceed6.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:GrenadeFanIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Hakchum",
+      "wikiFile": "Hakchum(xWhite).png",
+      "file": "Hakchum-xWhite-1361419cd0.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Hakchum%28xWhite%29.png"
+    },
+    {
+      "ability": "Hall of Mirrors",
+      "wikiFile": "HallOfMirrorsIcon(xWhite).png",
+      "file": "HallOfMirrorsIcon-xWhite-05664a1f08.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:HallOfMirrorsIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Hallowed Ground",
+      "wikiFile": "HallowedGroundIcon(xWhite).png",
+      "file": "HallowedGroundIcon-xWhite-af9f6b7461.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:HallowedGroundIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Haven",
+      "wikiFile": "HavenIcon(xWhite).png",
+      "file": "HavenIcon-xWhite-655eb39472.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:HavenIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Hysteria",
+      "wikiFile": "HysteriaIcon(xWhite).png",
+      "file": "HysteriaIcon-xWhite-41d883c30a.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:HysteriaIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Ice Wave",
+      "wikiFile": "IceWaveIcon(xWhite).png",
+      "file": "IceWaveIcon-xWhite-3d62347584.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:IceWaveIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Immolation",
+      "wikiFile": "ImmolationIcon(xWhite).png",
+      "file": "ImmolationIcon-xWhite-7b7e5ee32a.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ImmolationIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Infernalis",
+      "wikiFile": "InfernalisIcon(xWhite).png",
+      "file": "InfernalisIcon-xWhite-f68d0d084f.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:InfernalisIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Inferno",
+      "wikiFile": "InfernoIcon(xWhite).png",
+      "file": "InfernoIcon-xWhite-bc4eaab2e1.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:InfernoIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Invisibility",
+      "wikiFile": "InvisibilityIcon(xWhite).png",
+      "file": "InvisibilityIcon-xWhite-40f0c02499.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:InvisibilityIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Iron Skin",
+      "wikiFile": "IronSkinIcon(xWhite).png",
+      "file": "IronSkinIcon-xWhite-6c958c5b38.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:IronSkinIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Jade Stars",
+      "wikiFile": "JadeStarsIcon(xWhite).png",
+      "file": "JadeStarsIcon-xWhite-85d4b1efc9.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:JadeStarsIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Kinetic Plating",
+      "wikiFile": "KineticPlatingIcon(xWhite).png",
+      "file": "KineticPlatingIcon-xWhite-1bedb16659.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:KineticPlatingIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Kumihimo",
+      "wikiFile": "KumihimoIcon(xWhite).png",
+      "file": "KumihimoIcon-xWhite-c29046f2aa.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:KumihimoIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Landslide",
+      "wikiFile": "LandslideIcon(xWhite).png",
+      "file": "LandslideIcon-xWhite-d70d514dfe.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:LandslideIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Lantern",
+      "wikiFile": "LanternIcon(xWhite).png",
+      "file": "LanternIcon-xWhite-2005008151.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:LanternIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Larva",
+      "wikiFile": "LarvaIcon(xWhite).png",
+      "file": "LarvaIcon-xWhite-caca87a071.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:LarvaIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Lethal Progeny",
+      "wikiFile": "LethalProgenyIcon(xWhite).png",
+      "file": "LethalProgenyIcon-xWhite-b3e6a823d3.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:LethalProgenyIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Light's Judgment",
+      "wikiFile": "Light'sJudgmentIcon(xWhite).png",
+      "file": "Light-sJudgmentIcon-xWhite-34dd9ff415.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Light%27sJudgmentIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Light's Sanctuary",
+      "wikiFile": "Light'sSanctuaryIcon(xWhite).png",
+      "file": "Light-sSanctuaryIcon-xWhite-36a9671fc4.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Light%27sSanctuaryIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Light Verse",
+      "wikiFile": "LightVerseIcon(xWhite).png",
+      "file": "LightVerseIcon-xWhite-3b22515c42.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:LightVerseIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Link",
+      "wikiFile": "LinkIcon(xWhite).png",
+      "file": "LinkIcon-xWhite-aff85fc535.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:LinkIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Lull",
+      "wikiFile": "LullIcon(xWhite).png",
+      "file": "LullIcon-xWhite-fa04399ebc.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:LullIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Lycath's Hunt",
+      "wikiFile": "Lycath'sHuntIcon(xWhite).png",
+      "file": "Lycath-sHuntIcon-xWhite-4278a71468.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Lycath%27sHuntIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Mach Rush",
+      "wikiFile": "MachRushIcon(xWhite).png",
+      "file": "MachRushIcon-xWhite-21dcbb189e.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MachRushIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Magnetize",
+      "wikiFile": "MagnetizeIcon(xWhite).png",
+      "file": "MagnetizeIcon-xWhite-fe88138108.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MagnetizeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Mallet",
+      "wikiFile": "MalletIcon(xWhite).png",
+      "file": "MalletIcon-xWhite-091435b223.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MalletIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Mass Vitrify",
+      "wikiFile": "MassVitrifyIcon(xWhite).png",
+      "file": "MassVitrifyIcon-xWhite-f4d8e33f71.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MassVitrifyIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Mend & Maim",
+      "wikiFile": "MendMaimIcon(xWhite).png",
+      "file": "MendMaimIcon-xWhite-0fab4f6681.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MendMaimIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Mercy's Kiss",
+      "wikiFile": "Mercy'sKissIcon(xWhite).png",
+      "file": "Mercy-sKissIcon-xWhite-a09c78f810.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Mercy%27sKissIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Merulina",
+      "wikiFile": "MerulinaIcon(xWhite).png",
+      "file": "MerulinaIcon-xWhite-72e48bec48.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MerulinaIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Mesmer Skin",
+      "wikiFile": "MesmerSkinIcon(xWhite).png",
+      "file": "MesmerSkinIcon-xWhite-07bd060ec0.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MesmerSkinIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Metamorphosis",
+      "wikiFile": "MetamorphosisIcon(xWhite).png",
+      "file": "MetamorphosisIcon-xWhite-91f9e6a8d6.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MetamorphosisIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Metronome",
+      "wikiFile": "MetronomeIcon(xWhite).png",
+      "file": "MetronomeIcon-xWhite-be6bd133af.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MetronomeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Miasma",
+      "wikiFile": "MiasmaIcon(xWhite).png",
+      "file": "MiasmaIcon-xWhite-0d08a9dde9.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MiasmaIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Mind Control",
+      "wikiFile": "MindControlIcon(xWhite).png",
+      "file": "MindControlIcon-xWhite-13556602f4.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MindControlIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Minelayer",
+      "wikiFile": "MinelayerIcon(xWhite).png",
+      "file": "MinelayerIcon-xWhite-5805c3f012.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MinelayerIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Molecular Prime",
+      "wikiFile": "MolecularPrimeIcon(xWhite).png",
+      "file": "MolecularPrimeIcon-xWhite-1c9f00ac0e.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MolecularPrimeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Molt",
+      "wikiFile": "MoltIcon(xWhite).png",
+      "file": "MoltIcon-xWhite-80da5123d7.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:MoltIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Naraemagi",
+      "wikiFile": "Naraemagi(xWhite).png",
+      "file": "Naraemagi-xWhite-ccd6e6e2a6.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Naraemagi%28xWhite%29.png"
+    },
+    {
+      "ability": "Navigator",
+      "wikiFile": "NavigatorIcon(xWhite).png",
+      "file": "NavigatorIcon-xWhite-f1603093a4.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:NavigatorIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Neote",
+      "wikiFile": "Neote(xWhite).png",
+      "file": "Neote-xWhite-4835857749.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Neote%28xWhite%29.png"
+    },
+    {
+      "ability": "Neutralize",
+      "wikiFile": "NeutralizeIcon(xWhite).png",
+      "file": "NeutralizeIcon-xWhite-7c95889888.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:NeutralizeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Noctua",
+      "wikiFile": "NoctuaIcon(xWhite).png",
+      "file": "NoctuaIcon-xWhite-83d6a883e2.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:NoctuaIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Nourish",
+      "wikiFile": "NourishIcon(xWhite).png",
+      "file": "NourishIcon-xWhite-b77bac3469.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:NourishIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Null Star",
+      "wikiFile": "NullStarIcon(xWhite).png",
+      "file": "NullStarIcon-xWhite-5f5fd61f81.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:NullStarIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Nurinarim",
+      "wikiFile": "Nurinarim(xWhite).png",
+      "file": "Nurinarim-xWhite-94c676ad67.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Nurinarim%28xWhite%29.png"
+    },
+    {
+      "ability": "Omamori",
+      "wikiFile": "OmamoriIcon(xWhite).png",
+      "file": "OmamoriIcon-xWhite-a0b8eece94.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:OmamoriIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Omikuji",
+      "wikiFile": "OmikujiIcon(xWhite).png",
+      "file": "OmikujiIcon-xWhite-79785e4c0a.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:OmikujiIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Ophanim Eyes",
+      "wikiFile": "OphanimEyesIcon(xWhite).png",
+      "file": "OphanimEyesIcon-xWhite-2d43bbb34b.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:OphanimEyesIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Ophidian Bite",
+      "wikiFile": "OphidianBiteIcon(xWhite).png",
+      "file": "OphidianBiteIcon-xWhite-878a83f22c.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:OphidianBiteIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Overdrive",
+      "wikiFile": "OverdriveIcon(xWhite).png",
+      "file": "OverdriveIcon-xWhite-6284c284b9.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:OverdriveIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Pacify & Provoke",
+      "wikiFile": "PacifyProvokeIcon(xWhite).png",
+      "file": "PacifyProvokeIcon-xWhite-50db84badf.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PacifyProvokeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Paralysis",
+      "wikiFile": "ParalysisIcon(xWhite).png",
+      "file": "ParalysisIcon-xWhite-e871e2e46a.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ParalysisIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Parasitic Link",
+      "wikiFile": "ParasiticLinkIcon(xWhite).png",
+      "file": "ParasiticLinkIcon-xWhite-4a74990998.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ParasiticLinkIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Peacemaker",
+      "wikiFile": "PeacemakerIcon(xWhite).png",
+      "file": "PeacemakerIcon-xWhite-30c6b74389.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PeacemakerIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Penance",
+      "wikiFile": "PenanceIcon(xWhite).png",
+      "file": "PenanceIcon-xWhite-f78151184b.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PenanceIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Petrify",
+      "wikiFile": "PetrifyIcon(xWhite).png",
+      "file": "PetrifyIcon-xWhite-826173cb0e.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PetrifyIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Photon Strike",
+      "wikiFile": "PhotonStrikeIcon(xWhite).png",
+      "file": "PhotonStrikeIcon-xWhite-6bcd0ba16e.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PhotonStrikeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Pillage",
+      "wikiFile": "PillageIcon(xWhite).png",
+      "file": "PillageIcon-xWhite-cc41917955.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PillageIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Plein Air",
+      "wikiFile": "PleinAirIcon(xWhite).png",
+      "file": "PleinAirIcon-xWhite-cc9c5686e5.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PleinAirIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Plunder",
+      "wikiFile": "PlunderIcon(xWhite).png",
+      "file": "PlunderIcon-xWhite-be474fc83f.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PlunderIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Polarize",
+      "wikiFile": "PolarizeIcon(xWhite).png",
+      "file": "PolarizeIcon-xWhite-3c279078a4.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PolarizeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Preserving Shell",
+      "wikiFile": "PreservingShellIcon(xWhite).png",
+      "file": "PreservingShellIcon-xWhite-d4e5b8b01f.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PreservingShellIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Primal Fury",
+      "wikiFile": "PrimalFuryIcon(xWhite).png",
+      "file": "PrimalFuryIcon-xWhite-cc1d327a73.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrimalFuryIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Prism",
+      "wikiFile": "PrismIcon(xWhite).png",
+      "file": "PrismIcon-xWhite-e7b903257d.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrismIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Prismatic Gem",
+      "wikiFile": "PrismaticGemIcon(xWhite).png",
+      "file": "PrismaticGemIcon-xWhite-6322405968.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PrismaticGemIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Prowl",
+      "wikiFile": "ProwlIcon(xWhite).png",
+      "file": "ProwlIcon-xWhite-ea0885c020.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ProwlIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Psychic Bolts",
+      "wikiFile": "PsychicBoltsIcon(xWhite).png",
+      "file": "PsychicBoltsIcon-xWhite-98b22238ed.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PsychicBoltsIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Pull",
+      "wikiFile": "PullIcon(xWhite).png",
+      "file": "PullIcon-xWhite-5493cf12ce.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PullIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Pulverize",
+      "wikiFile": "PulverizeIcon(xWhite).png",
+      "file": "PulverizeIcon-xWhite-6ccffabbd0.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PulverizeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Pyrotechnics",
+      "wikiFile": "PyrotechnicsIcon(xWhite).png",
+      "file": "PyrotechnicsIcon-xWhite-6b1f088164.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:PyrotechnicsIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Quiver",
+      "wikiFile": "QuiverIcon(xWhite).png",
+      "file": "QuiverIcon-xWhite-df39bd712b.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:QuiverIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Radial Blind",
+      "wikiFile": "RadialBlindIcon(xWhite).png",
+      "file": "RadialBlindIcon-xWhite-e38a2a7118.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RadialBlindIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Radial Disarm",
+      "wikiFile": "RadialDisarmIcon(xWhite).png",
+      "file": "RadialDisarmIcon-xWhite-1e1ea60101.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RadialDisarmIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Radial Javelin",
+      "wikiFile": "RadialJavelinIcon(xWhite).png",
+      "file": "RadialJavelinIcon-xWhite-6d1e6f55b2.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RadialJavelinIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Rakhali's Cavalry",
+      "wikiFile": "RakhalisCavalryIcon(xWhite).png",
+      "file": "RakhalisCavalryIcon-xWhite-155aa4cffe.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RakhalisCavalryIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Rally Point",
+      "wikiFile": "RallyPointIcon(xWhite).png",
+      "file": "RallyPointIcon-xWhite-3802937757.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RallyPointIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Ravenous",
+      "wikiFile": "RavenousIcon(xWhite).png",
+      "file": "RavenousIcon-xWhite-70fa876bf0.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RavenousIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Razor Gyre",
+      "wikiFile": "RazorGyreIcon(xWhite).png",
+      "file": "RazorGyreIcon-xWhite-f6fe2aeefd.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RazorGyreIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Razorwing",
+      "wikiFile": "RazorwingIcon(xWhite).png",
+      "file": "RazorwingIcon-xWhite-50779970f2.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RazorwingIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Reap",
+      "wikiFile": "ReapIcon(xWhite).png",
+      "file": "ReapIcon-xWhite-a4d885ced8.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ReapIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Reave",
+      "wikiFile": "ReaveIcon(xWhite).png",
+      "file": "ReaveIcon-xWhite-6b27e5e692.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ReaveIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Reckoning",
+      "wikiFile": "ReckoningIcon(xWhite).png",
+      "file": "ReckoningIcon-xWhite-0fcfed792f.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ReckoningIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Recompense",
+      "wikiFile": "RecompenseIcon(xWhite).png",
+      "file": "RecompenseIcon-xWhite-180ed49d2b.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RecompenseIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Redline",
+      "wikiFile": "RedlineIcon(xWhite).png",
+      "file": "RedlineIcon-xWhite-ac7f5ed2be.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RedlineIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Regurgitate",
+      "wikiFile": "RegurgitateIcon(xWhite).png",
+      "file": "RegurgitateIcon-xWhite-88ac3e7283.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RegurgitateIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Remedium",
+      "wikiFile": "RemediumIcon(xWhite).png",
+      "file": "RemediumIcon-xWhite-4cafaba288.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RemediumIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Renewal",
+      "wikiFile": "RenewalIcon(xWhite).png",
+      "file": "RenewalIcon-xWhite-0eec83cb1a.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RenewalIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Reroot",
+      "wikiFile": "RerootIcon(xWhite).png",
+      "file": "RerootIcon-xWhite-afc0495b95.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RerootIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Reservoirs",
+      "wikiFile": "ReservoirsIcon(xWhite).png",
+      "file": "ReservoirsIcon-xWhite-d6064247f2.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ReservoirsIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Resonator",
+      "wikiFile": "ResonatorIcon(xWhite).png",
+      "file": "ResonatorIcon-xWhite-d4c5b2ef6d.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ResonatorIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Rest & Rage",
+      "wikiFile": "RestRageIcon(xWhite).png",
+      "file": "RestRageIcon-xWhite-a0e01ea4ff.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RestRageIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Resupply",
+      "wikiFile": "ResupplyIcon(xWhite).png",
+      "file": "ResupplyIcon-xWhite-286eb6610b.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ResupplyIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Rhino Charge",
+      "wikiFile": "RhinoChargeIcon(xWhite).png",
+      "file": "RhinoChargeIcon-xWhite-9189b1405e.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RhinoChargeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Rhino Stomp",
+      "wikiFile": "RhinoStompIcon(xWhite).png",
+      "file": "RhinoStompIcon-xWhite-a5214f98dc.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RhinoStompIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Rift Surge",
+      "wikiFile": "RiftSurgeIcon(xWhite).png",
+      "file": "RiftSurgeIcon-xWhite-b1f456e6ff.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RiftSurgeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Rip Line",
+      "wikiFile": "RipLineIcon(xWhite).png",
+      "file": "RipLineIcon-xWhite-59e2dca77c.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RipLineIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Ripper's Wail",
+      "wikiFile": "Ripper'sWailIcon(xWhite).png",
+      "file": "Ripper-sWailIcon-xWhite-d1a8d1497e.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Ripper%27sWailIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Riptide",
+      "wikiFile": "RiptideIcon(xWhite).png",
+      "file": "RiptideIcon-xWhite-f44d4495bd.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RiptideIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Roar",
+      "wikiFile": "RoarIcon(xWhite).png",
+      "file": "RoarIcon-xWhite-abd26e00a7.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RoarIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Rotorswell",
+      "wikiFile": "RotorswellIcon(xWhite).png",
+      "file": "RotorswellIcon-xWhite-fff3e85c25.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RotorswellIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Rumblers",
+      "wikiFile": "RumblersIcon(xWhite).png",
+      "file": "RumblersIcon-xWhite-e70a4f5699.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RumblersIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Sandstorm",
+      "wikiFile": "SandstormIcon(xWhite).png",
+      "file": "SandstormIcon-xWhite-5a50b60dda.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SandstormIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Scarab Shell",
+      "wikiFile": "ScarabShellIcon(xWhite).png",
+      "file": "ScarabShellIcon-xWhite-0274052de0.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ScarabShellIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Scarab Swarm",
+      "wikiFile": "ScarabSwarmIcon(xWhite).png",
+      "file": "ScarabSwarmIcon-xWhite-6c6b7c161b.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ScarabSwarmIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Sea Snares",
+      "wikiFile": "SeaSnaresIcon(xWhite).png",
+      "file": "SeaSnaresIcon-xWhite-5f29c29b56.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SeaSnaresIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Seek",
+      "wikiFile": "SeekIcon(xWhite).png",
+      "file": "SeekIcon-xWhite-be79ac1b36.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SeekIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Seeking Talons",
+      "wikiFile": "SeekingTalonsIcon(xWhite).png",
+      "file": "SeekingTalonsIcon-xWhite-3620878202.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SeekingTalonsIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Self Portrait",
+      "wikiFile": "SelfPortraitIcon(xWhite).png",
+      "file": "SelfPortraitIcon-xWhite-ab7a5622ac.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SelfPortraitIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Sentient Wrath",
+      "wikiFile": "SentientWrathIcon(xWhite).png",
+      "file": "SentientWrathIcon-xWhite-2ddc3c6304.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SentientWrathIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Serene Storm",
+      "wikiFile": "SereneStormIcon(xWhite).png",
+      "file": "SereneStormIcon-xWhite-0012f6013f.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SereneStormIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Shadowgraph",
+      "wikiFile": "ShadowgraphIcon(xWhite).png",
+      "file": "ShadowgraphIcon-xWhite-583846a53e.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ShadowgraphIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Shadows of the Dead",
+      "wikiFile": "ShadowsOfTheDeadIcon(xWhite).png",
+      "file": "ShadowsOfTheDeadIcon-xWhite-b74d5a9f9b.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ShadowsOfTheDeadIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Shatter Shield",
+      "wikiFile": "ShatterShieldIcon(xWhite).png",
+      "file": "ShatterShieldIcon-xWhite-2ee688e012.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ShatterShieldIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Shattered Lash",
+      "wikiFile": "ShatteredLashIcon(xWhite).png",
+      "file": "ShatteredLashIcon-xWhite-8647b04ec5.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ShatteredLashIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Shock",
+      "wikiFile": "ShockIcon(xWhite).png",
+      "file": "ShockIcon-xWhite-64342ce673.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ShockIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Shooting Gallery",
+      "wikiFile": "ShootingGalleryIcon(xWhite).png",
+      "file": "ShootingGalleryIcon-xWhite-d81fff2310.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ShootingGalleryIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Shroud of Dynar",
+      "wikiFile": "ShroudofDynarIcon(xWhite).png",
+      "file": "ShroudofDynarIcon-xWhite-80256d354a.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ShroudofDynarIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Shuriken",
+      "wikiFile": "ShurikenIcon(xWhite).png",
+      "file": "ShurikenIcon-xWhite-b6553c9298.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ShurikenIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Silence",
+      "wikiFile": "SilenceIcon(xWhite).png",
+      "file": "SilenceIcon-xWhite-8810b8e8fb.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SilenceIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Silken Stride",
+      "wikiFile": "SilkenStrideIcon(xWhite).png",
+      "file": "SilkenStrideIcon-xWhite-c61640796a.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SilkenStrideIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Slash Dash",
+      "wikiFile": "SlashDashIcon(xWhite).png",
+      "file": "SlashDashIcon-xWhite-42e1e15d8a.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SlashDashIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Sleight of Hand",
+      "wikiFile": "SleightOfHandIcon(xWhite).png",
+      "file": "SleightOfHandIcon-xWhite-958aa39e4e.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SleightOfHandIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Smite",
+      "wikiFile": "SmiteIcon(xWhite).png",
+      "file": "SmiteIcon-xWhite-fafaed96ea.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SmiteIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Smoke Screen",
+      "wikiFile": "SmokeScreenIcon(xWhite).png",
+      "file": "SmokeScreenIcon-xWhite-98936b9743.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SmokeScreenIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Snow Globe",
+      "wikiFile": "SnowGlobeIcon(xWhite).png",
+      "file": "SnowGlobeIcon-xWhite-1ee52f05a6.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SnowGlobeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Sol Gate",
+      "wikiFile": "SolGateIcon(xWhite).png",
+      "file": "SolGateIcon-xWhite-8fda19490e.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SolGateIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Sonar",
+      "wikiFile": "SonarIcon(xWhite).png",
+      "file": "SonarIcon-xWhite-d2948d56b9.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SonarIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Sonic Boom",
+      "wikiFile": "SonicBoomIcon(xWhite).png",
+      "file": "SonicBoomIcon-xWhite-b5b970168d.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SonicBoomIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Soul Punch",
+      "wikiFile": "SoulPunchIcon(xWhite).png",
+      "file": "SoulPunchIcon-xWhite-2ab905c8bc.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SoulPunchIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Sound Quake",
+      "wikiFile": "SoundQuakeIcon(xWhite).png",
+      "file": "SoundQuakeIcon-xWhite-ba47215574.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SoundQuakeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Sow",
+      "wikiFile": "SowIcon(xWhite).png",
+      "file": "SowIcon-xWhite-444f840121.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SowIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Spectral Scream",
+      "wikiFile": "SpectralScreamIcon(xWhite).png",
+      "file": "SpectralScreamIcon-xWhite-7526fac603.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SpectralScreamIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Spectrorage",
+      "wikiFile": "SpectrorageIcon(xWhite).png",
+      "file": "SpectrorageIcon-xWhite-54a7e373ea.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SpectrorageIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Speed",
+      "wikiFile": "SpeedIcon(xWhite).png",
+      "file": "SpeedIcon-xWhite-ccd9cff06b.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SpeedIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Spellbind",
+      "wikiFile": "SpellbindIcon(xWhite).png",
+      "file": "SpellbindIcon-xWhite-0c0d4e4fc6.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SpellbindIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Splinter Storm",
+      "wikiFile": "SplinterStormIcon(xWhite).png",
+      "file": "SplinterStormIcon-xWhite-deb55a0523.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SplinterStormIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Spores",
+      "wikiFile": "SporesIcon(xWhite).png",
+      "file": "SporesIcon-xWhite-cfb265a52c.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SporesIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Sporespring",
+      "wikiFile": "SporespringIcon(xWhite).png",
+      "file": "SporespringIcon-xWhite-555d00989c.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SporespringIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Stasis",
+      "wikiFile": "StasisIcon(xWhite).png",
+      "file": "StasisIcon-xWhite-4084dbd8da.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:StasisIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Stinkbrain",
+      "wikiFile": "StinkbrainIcon(xWhite).png",
+      "file": "StinkbrainIcon-xWhite-d39db26ff6.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:StinkbrainIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Storm of Ukko",
+      "wikiFile": "StormOfUkkoIcon(xWhite).png",
+      "file": "StormOfUkkoIcon-xWhite-1d528bf09f.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:StormOfUkkoIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Strangledome",
+      "wikiFile": "StrangledomeIcon(xWhite).png",
+      "file": "StrangledomeIcon-xWhite-9c56094e1a.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:StrangledomeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Switch Teleport",
+      "wikiFile": "SwitchTeleportIcon(xWhite).png",
+      "file": "SwitchTeleportIcon-xWhite-e6029ebe37.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SwitchTeleportIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Symphony of Mercy",
+      "wikiFile": "SymphonyOfMercyIcon(xWhite).png",
+      "file": "SymphonyOfMercyIcon-xWhite-21f1dc23c1.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:SymphonyOfMercyIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Tail Wind",
+      "wikiFile": "TailWindIcon(xWhite).png",
+      "file": "TailWindIcon-xWhite-2f56523a25.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TailWindIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Tectonics",
+      "wikiFile": "TectonicsIcon(xWhite).png",
+      "file": "TectonicsIcon-xWhite-f1be2931b8.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TectonicsIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Teleport",
+      "wikiFile": "TeleportIcon(xWhite).png",
+      "file": "TeleportIcon-xWhite-5d58f12e3a.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TeleportIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Tempest Barrage",
+      "wikiFile": "TempestBarrageIcon(xWhite).png",
+      "file": "TempestBarrageIcon-xWhite-79bb0f5f6a.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TempestBarrageIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Temporal Anchor",
+      "wikiFile": "TemporalAnchorIcon(xWhite).png",
+      "file": "TemporalAnchorIcon-xWhite-251762fb80.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TemporalAnchorIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Tentacle Swarm",
+      "wikiFile": "TentacleSwarmIcon(xWhite).png",
+      "file": "TentacleSwarmIcon-xWhite-0686a0d77b.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TentacleSwarmIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Terrify",
+      "wikiFile": "TerrifyIcon(xWhite).png",
+      "file": "TerrifyIcon-xWhite-9260ed0d62.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TerrifyIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Tesla Nervos",
+      "wikiFile": "TeslaNervosIcon(xWhite).png",
+      "file": "TeslaNervosIcon-xWhite-f50f291899.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TeslaNervosIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Tharros Strike",
+      "wikiFile": "TharrosStrikeIcon(xWhite).png",
+      "file": "TharrosStrikeIcon-xWhite-21f60b527e.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TharrosStrikeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "The Lost",
+      "wikiFile": "TheLostIcon(xWhite).png",
+      "file": "TheLostIcon-xWhite-7ef6a9d964.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TheLostIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "The Vast Untime",
+      "wikiFile": "TheVastUntimeIcon(xWhite).png",
+      "file": "TheVastUntimeIcon-xWhite-7d5ad636c9.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TheVastUntimeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Thermal Sunder",
+      "wikiFile": "ThermalSunderIcon(xWhite).png",
+      "file": "ThermalSunderIcon-xWhite-efee93f447.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ThermalSunderIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Thurible",
+      "wikiFile": "ThuribleIcon(xWhite).png",
+      "file": "ThuribleIcon-xWhite-abaf158d21.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ThuribleIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Tidal Surge",
+      "wikiFile": "TidalSurgeIcon(xWhite).png",
+      "file": "TidalSurgeIcon-xWhite-8da8fe1fed.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TidalSurgeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Tornado",
+      "wikiFile": "TornadoIcon(xWhite).png",
+      "file": "TornadoIcon-xWhite-534589d469.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TornadoIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Toxic Lash",
+      "wikiFile": "ToxicLashIcon(xWhite).png",
+      "file": "ToxicLashIcon-xWhite-ee9910492b.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:ToxicLashIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Transmutation Probe",
+      "wikiFile": "TransmutationProbeIcon(xWhite).png",
+      "file": "TransmutationProbeIcon-xWhite-74bf550b87.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TransmutationProbeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Tribute",
+      "wikiFile": "TributeIcon(xWhite).png",
+      "file": "TributeIcon-xWhite-521193cf35.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TributeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Turbulence",
+      "wikiFile": "TurbulenceIcon(xWhite).png",
+      "file": "TurbulenceIcon-xWhite-43d19c9a9c.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:TurbulenceIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Ulfrun's Descent",
+      "wikiFile": "Ulfrun'sDescentIcon(xWhite).png",
+      "file": "Ulfrun-sDescentIcon-xWhite-67507e32f8.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Ulfrun%27sDescentIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Venari",
+      "wikiFile": "VenariIcon(xWhite).png",
+      "file": "VenariIcon-xWhite-5fe4af94ef.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:VenariIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Vex Armor",
+      "wikiFile": "VexArmorIcon(xWhite).png",
+      "file": "VexArmorIcon-xWhite-5d746bf43a.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:VexArmorIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Vial Rush",
+      "wikiFile": "VialRushIcon(xWhite).png",
+      "file": "VialRushIcon-xWhite-5c50baad36.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:VialRushIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Virulence",
+      "wikiFile": "VirulenceIcon(xWhite).png",
+      "file": "VirulenceIcon-xWhite-d211b04a59.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:VirulenceIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Warcry",
+      "wikiFile": "WarcryIcon(xWhite).png",
+      "file": "WarcryIcon-xWhite-75e2bb489d.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:WarcryIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Warding Halo",
+      "wikiFile": "WardingHaloIcon(xWhite).png",
+      "file": "WardingHaloIcon-xWhite-5fe63de677.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:WardingHaloIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Webbed Embrace",
+      "wikiFile": "WebbedEmbraceIcon(xWhite).png",
+      "file": "WebbedEmbraceIcon-xWhite-7d9171cba7.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:WebbedEmbraceIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Well of Life",
+      "wikiFile": "WellOfLifeIcon(xWhite).png",
+      "file": "WellOfLifeIcon-xWhite-6badd6ca12.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:WellOfLifeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Whipclaw",
+      "wikiFile": "WhipclawIcon(xWhite).png",
+      "file": "WhipclawIcon-xWhite-d7b122f421.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:WhipclawIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Widow's Brood",
+      "wikiFile": "Widow'sBroodIcon(xWhite).png",
+      "file": "Widow-sBroodIcon-xWhite-f201b4e274.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Widow%27sBroodIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Wil-O-Wisp",
+      "wikiFile": "Wil-O-WispIcon(xWhite).png",
+      "file": "Wil-O-WispIcon-xWhite-f6b6b4bbb7.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Wil-O-WispIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Wormhole",
+      "wikiFile": "WormholeIcon(xWhite).png",
+      "file": "WormholeIcon-xWhite-38646d81df.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:WormholeIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Wrathful Advance",
+      "wikiFile": "WrathfulAdvanceIcon(xWhite).png",
+      "file": "WrathfulAdvanceIcon-xWhite-17511cdbec.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:WrathfulAdvanceIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Wyrd Scythes",
+      "wikiFile": "WyrdScythesIcon(xWhite).png",
+      "file": "WyrdScythesIcon-xWhite-e2a43f29e3.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:WyrdScythesIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Xata's Whisper",
+      "wikiFile": "Xata'sWhisperIcon(xWhite).png",
+      "file": "Xata-sWhisperIcon-xWhite-aea5606efc.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:Xata%27sWhisperIcon%28xWhite%29.png"
+    }
+  ]
+}
