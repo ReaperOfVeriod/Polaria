@@ -1920,6 +1920,30 @@ pub fn list_warframe_abilities_db(db: &Path) -> Result<Value, String> {
     list_warframe_abilities_from_catalog(&crate::database::catalog(db)?)
 }
 
+/// Return rank-30 Warframe base stats from DE's Public Export. These are kept
+/// alongside the runtime catalog because the normalized catalog intentionally
+/// stores only Warframe identity and ability data.
+pub fn list_warframe_stats(root: &Path) -> Result<Value, String> {
+    let export = read_json_path(&root.join("data/public-export/ExportWarframes_en.json"))?;
+    let mut stats = serde_json::Map::new();
+    for frame in export["ExportWarframes"].as_array().into_iter().flatten() {
+        if frame["productCategory"].as_str() != Some("Suits")
+            || frame["codexSecret"].as_bool().unwrap_or(false)
+        {
+            continue;
+        }
+        let Some(name) = frame["name"].as_str() else { continue };
+        stats.insert(name.to_string(), json!({
+            "health": frame["health"],
+            "shield": frame["shield"],
+            "armor": frame["armor"],
+            "energy": frame["power"],
+            "sprintSpeed": frame["sprintSpeed"],
+        }));
+    }
+    Ok(Value::Object(stats))
+}
+
 fn list_warframe_abilities_from_catalog(catalog: &Value) -> Result<Value, String> {
     let mut abilities = serde_json::Map::new();
     for frame in catalog["warframes"].as_array().into_iter().flatten() {

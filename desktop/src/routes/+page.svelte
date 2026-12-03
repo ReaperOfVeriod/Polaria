@@ -16,12 +16,13 @@
   type RivenBuild = { enabled: boolean; rank: number; modPolarity: string; slotPolarity: string; traits: RivenTrait[] };
   type ActiveAbility = { kind: string; active: boolean; subsumed: boolean; stacks: number };
   type WarframeAbility = { abilityName: string; abilityUniqueName: string; description: string };
+  type WarframeBaseStats = { health: number; shield: number; armor: number; energy: number; sprintSpeed: number };
   type IncarnonConfig = { adapterInstalled: boolean; evolution2: string; evolution3: string; evolution4: string; evolution5: string; freshHavocStacks: number; activeConditions: string[]; conditionStacks: Record<string, number>; statusTypes: string[] };
   type IncarnonEffect = { kind: string; value: number; chance?: number; condition?: string | null; sourceText: string; stackMax?: number };
   type EvolutionOption = { evolution: string; name: string; description: string; effects: IncarnonEffect[] };
   type AdversaryWeaponProfile = { family: 'Kuva' | 'Tenet' | 'Coda'; bonusSource: string; bonusTypes: string[]; minimumBonusPct: number; maximumBonusPct: number; maximumRank: number; valenceFusion: boolean; elementalVice: boolean };
   type AdversaryWeaponConfig = { element: string; bonusPct: number };
-  type InitialData = { weapons: string[]; primaryWeapons: string[]; secondaryWeapons: string[]; meleeWeapons: string[]; enemies: string[]; warframes: string[]; warframeAbilities: Record<string, WarframeAbility[]>; companions: string[]; indexedRecords: number };
+  type InitialData = { weapons: string[]; primaryWeapons: string[]; secondaryWeapons: string[]; meleeWeapons: string[]; enemies: string[]; warframes: string[]; warframeAbilities: Record<string, WarframeAbility[]>; warframeStats: Record<string, WarframeBaseStats>; companions: string[]; indexedRecords: number };
   type CatalogHit = { id: string; category: string; name: string; summary: string; source: string; payload: Record<string, any>; score: number };
   type AttackMode = { id: string; label: string; baseDamage: number; radius: number; windUp: number; isSlam: boolean; isHeavyAttack: boolean; isIncarnon?: boolean; isContinuousBeam?: boolean; forcedProcs?: string[]; shotType?: string; isArea?: boolean };
   type WeaponProfile = { name: string; isMelee: boolean; weaponCategory?: string; weaponClass?: string; weaponUniqueName?: string; attackModes: AttackMode[]; baseDamageTotal?: number; baseDamageByType?: Record<string, number>; criticalChance?: number; criticalMultiplier?: number; statusChance?: number; fireRate?: number; magazineSize?: number; reloadTime?: number; multishot?: number; accuracy?: number; adversary?: AdversaryWeaponProfile | null; incarnon?: { adapterName: string; requiresAdapter: boolean; naturalIncarnon: boolean; evolutions: Record<string, string[]>; evolutionOptions: Record<string, EvolutionOption[]>; notes: string[]; sourceUrls: string[]; hasFormModes?: boolean } | null; slamCapacitor?: { maxCharges: number; damageBonusPerCharge: number; rangeBonusPerCharge: number; forcedStatus: string } | null; range?: number; followThrough?: number; comboDuration?: number };
@@ -167,6 +168,34 @@
   let includeCompanionEffects = $state(true);
   let growingPowerActive = $state(false);
   let abilityStrength = $derived(100 + (includeFrameMods ? warframeSlots.reduce((sum, slot) => sum + frameModStat(slot, 'Ability Strength'), 0) + frameModStat(warframeExilus, 'Ability Strength') : 0) + (includeAuras && equippedAuraSlots.some(slot => slot.mod === 'Growing Power') && growingPowerActive ? auraPercent(equippedAuraSlots.find(slot => slot.mod === 'Growing Power')!, 'Ability Strength') : 0));
+  const warframeStatValues = $derived.by(() => {
+    const base = data?.warframeStats?.[warframe];
+    if (!base) return null;
+    const rank = Math.max(0, Math.min(30, Number(warframeRank) || 0));
+    // Export values are rank-30 values; health, shields, and energy start at
+    // 100 at rank 0 and scale linearly as the frame ranks up.
+    const ranked = (value: number) => 100 + (value - 100) * rank / 30;
+    const pct = (aliases: string[]) => frameStatModPercent(aliases);
+    const shardFlat = (effect: string) => shards.reduce((sum, shard) => shard.effect === effect ? sum + (shard.tauforged ? 225 : 150) : sum, 0);
+    const shardPct = (effect: string) => shards.reduce((sum, shard) => shard.effect === effect ? sum + (shard.tauforged ? 15 : 10) : sum, 0);
+    const healthBase = ranked(base.health) + shardFlat('azureHealth');
+    const shieldBase = ranked(base.shield) + shardFlat('azureShields');
+    const energyBase = ranked(base.energy) + shardFlat('azureEnergy');
+    const growingPowerBonus = equippedAuraSlots.some(slot => slot.mod === 'Growing Power') && growingPowerActive
+      ? auraPercent(equippedAuraSlots.find(slot => slot.mod === 'Growing Power')!, 'Ability Strength') : 0;
+    const strength = 100 + pct(['Ability Strength']) + growingPowerBonus + shardPct('crimsonStrength');
+    const duration = 100 + pct(['Ability Duration']) + shardPct('crimsonDuration');
+    const efficiency = 100 + pct(['Ability Efficiency']);
+    const range = 100 + pct(['Ability Range']);
+    return {
+      health: Math.round(healthBase * (1 + pct(['Health', 'Maximum Health']) / 100)),
+      shield: Math.round(shieldBase * (1 + pct(['Shield Capacity', 'Shields']) / 100)),
+      armor: Math.round(base.armor * (1 + pct(['Armor']) / 100)),
+      energy: Math.round(energyBase * (1 + pct(['Energy Max', 'Maximum Energy']) / 100)),
+      sprintSpeed: Number((base.sprintSpeed * (1 + pct(['Sprint Speed']) / 100)).toFixed(2)),
+      duration, efficiency, range, strength,
+    };
+  });
   const focusSchools = ['Madurai', 'Vazarin', 'Naramon', 'Zenurik', 'Unairu'];
   const damageStatusTypes = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Corrosive', 'Gas', 'Magnetic', 'Radiation', 'Viral', 'Void'];
   const shardColors = [
@@ -606,6 +635,23 @@
     const escaped = statName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const match = text.map(line => line.replace(/<[^>]*>/g, '').replaceAll('−', '-').match(new RegExp(`([+-]?[0-9.]+)%\\s*${escaped}`, 'i'))).find(Boolean);
     return match ? Number(match[1]) : 0;
+  }
+  function frameStatModPercent(terms: string[]) {
+    const slots = [...warframeSlots, warframeExilus];
+    // Stat modifiers place the stat label immediately after the percentage;
+    // requiring that avoids mistaking text like "Health pickups give +110% Energy" for Health.
+    const patterns = terms.map(term => new RegExp(`([+-]?[0-9.]+)%\\s*${term}`, 'i'));
+    const modBonus = (slot: Slot, catalog: ModChoice[]) => {
+      const mod = catalog.find(item => item.name === slot.mod);
+      const lines = mod?.rankStats?.[Math.min(slot.rank, (mod.rankStats?.length ?? 1) - 1)] ?? [];
+      return lines.reduce((total, raw) => {
+        const line = raw.replace(/<[^>]*>/g, '').replaceAll('−', '-');
+        const match = patterns.map(pattern => line.match(pattern)).find(Boolean);
+        return total + (match ? Number(match[1]) : 0);
+      }, 0);
+    };
+    return slots.reduce((sum, slot) => sum + modBonus(slot, normalFrameMods), 0)
+      + equippedAuraSlots.reduce((sum, slot) => sum + modBonus(slot, auraMods), 0);
   }
   function augmentElement(name: string) {
     return ({ 'Shock Trooper': 'Electricity', 'Venom Dose': 'Corrosive', 'Smite Infusion': 'Radiation', 'Freeze Force': 'Cold', 'Fireball Frenzy': 'Heat' } as Record<string, string>)[name] ?? '';
@@ -1641,7 +1687,22 @@
       <div class="frame-loadout-layout" class:jade-frame-layout={jadeHasSecondAura}>
         <aside class="frame-stats-panel">
           <div class="subsection-heading"><b>WARFRAME STATS</b><small>{warframe}</small></div>
-          <div class="weapon-stat-row"><span>Ability strength</span><b>{abilityStrength}%</b></div>
+          {#if warframeStatValues}
+            <div class="frame-vitals-list">
+              <div class="weapon-stat-row"><span>Health</span><b>{warframeStatValues.health.toLocaleString()}</b></div>
+              <div class="weapon-stat-row"><span>Shield</span><b>{warframeStatValues.shield.toLocaleString()}</b></div>
+              <div class="weapon-stat-row"><span>Armor</span><b>{warframeStatValues.armor.toLocaleString()}</b></div>
+              <div class="weapon-stat-row"><span>Energy</span><b>{warframeStatValues.energy.toLocaleString()}</b></div>
+              <div class="weapon-stat-row"><span>Sprint Speed</span><b>{warframeStatValues.sprintSpeed.toFixed(2)}</b></div>
+            </div>
+            <div class="frame-ability-stats">
+              <b>ABILITY</b>
+              <div class="weapon-stat-row"><span>Duration</span><b>{warframeStatValues.duration}%</b></div>
+              <div class="weapon-stat-row"><span>Efficiency</span><b>{warframeStatValues.efficiency}%</b></div>
+              <div class="weapon-stat-row"><span>Range</span><b>{warframeStatValues.range}%</b></div>
+              <div class="weapon-stat-row"><span>Strength</span><b>{warframeStatValues.strength}%</b></div>
+            </div>
+          {/if}
           <div class="frame-ability-grid">
             <div class="frame-ability-tile passive-tile" role="img" aria-label={`Warframe passive: ${currentPassive}`}>
               <span class="frame-ability-icon passive-ability-icon" aria-hidden="true">✦</span>
@@ -2195,6 +2256,9 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas) .jade-special-slots{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel{align-self:stretch;display:flex;height:100%;min-height:100%;flex-direction:column;box-sizing:border-box;padding:11px;border:1px solid var(--app-line-soft);background:linear-gradient(180deg,#0d151e,#0a0f15);border-radius:var(--app-radius)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel .subsection-heading{margin:2px 0 12px}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-stats{margin-top:7px;padding-top:7px;border-top:1px solid var(--app-line-soft)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-stats> b{display:block;margin:0 0 2px;color:#ed5cce;font-size:12px;letter-spacing:.04em}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel .weapon-stat-row{padding:5px 0}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:auto;padding-top:14px}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile{position:relative;z-index:1;display:grid;place-items:center;aspect-ratio:1/1;min-width:0;padding:3px;border:1px solid var(--app-line-soft);border-radius:2px;background:linear-gradient(145deg,#101923,#0a1016);color:var(--app-text);cursor:pointer}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:hover,:global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:focus-visible{z-index:20;border-color:var(--app-focus);outline:none;box-shadow:0 0 0 1px color-mix(in srgb,var(--app-focus) 28%,transparent)}

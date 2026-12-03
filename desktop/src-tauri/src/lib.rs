@@ -6,6 +6,7 @@ use tauri::{Manager, State};
 struct AppState {
     game_database_path: PathBuf,
     user_database_path: PathBuf,
+    game_data_root: PathBuf,
 }
 
 #[derive(Serialize)]
@@ -18,6 +19,7 @@ struct InitialData {
     enemies: Vec<String>,
     warframes: Vec<String>,
     warframe_abilities: Value,
+    warframe_stats: Value,
     companions: Vec<String>,
     indexed_records: u64,
 }
@@ -105,6 +107,7 @@ fn initial_data(state: State<'_, AppState>) -> Result<InitialData, String> {
         enemies,
         warframes: polaria_engine::data::list_warframe_names_db(db)?,
         warframe_abilities: polaria_engine::data::list_warframe_abilities_db(db)?,
+        warframe_stats: polaria_engine::data::list_warframe_stats(&state.game_data_root)?,
         companions: polaria_engine::data::list_companion_names_db(db)?,
         indexed_records: polaria_engine::database::status(&state.game_database_path)?.entity_count,
     })
@@ -712,6 +715,7 @@ pub fn run() {
             app.manage(AppState {
                 game_database_path,
                 user_database_path,
+                game_data_root: data_root,
             });
             Ok(())
         })
