@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::PathBuf;
 use tauri::{Manager, State};
 
@@ -207,7 +207,14 @@ fn weapon_profile(weapon: String, state: State<'_, AppState>) -> Result<Value, S
 
 #[tauri::command]
 fn build_result(request: BuildRequest, state: State<'_, AppState>) -> Result<Value, String> {
-    let case = prepare_weapon_case(&request, &state.game_database_path)?;
+    build_result_from_database(request, &state.game_database_path)
+}
+
+fn build_result_from_database(
+    request: BuildRequest,
+    database_path: &std::path::Path,
+) -> Result<Value, String> {
+    let case = prepare_weapon_case(&request, database_path)?;
     let simulation =
         polaria_engine::simulate_batch(&case, request.samples.clamp(1, 100), 20261130)?;
     Ok(json!({ "case": case, "simulation": simulation }))
@@ -546,14 +553,12 @@ fn apply_loadout_effects(
         dot_element_bonuses.insert(element.clone(), json!(prior + pct / 100.0));
     }
     stats["simulationDotElementDamageBonuses"] = json!(dot_element_bonuses);
-    stats["base_damage"] = json!(
-        stats["finalDamageTypes"]
-            .as_object()
-            .into_iter()
-            .flat_map(|types| types.values())
-            .filter_map(Value::as_f64)
-            .sum::<f64>()
-    );
+    stats["base_damage"] = json!(stats["finalDamageTypes"]
+        .as_object()
+        .into_iter()
+        .flat_map(|types| types.values())
+        .filter_map(Value::as_f64)
+        .sum::<f64>());
     stats["totalFinalDamage"] = stats["base_damage"].clone();
     stats["finalCritChance"] = json!(
         stats["finalCritChance"].as_f64().unwrap_or(0.0) * (1.0 + extra_crit_chance_pct / 100.0)
@@ -765,8 +770,24 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{LoadoutBonus, apply_loadout_effects, valence_for_case};
+    use super::{
+        apply_loadout_effects, build_result_from_database, valence_for_case, BuildRequest,
+        LoadoutBonus,
+    };
     use serde_json::json;
+    use std::{path::PathBuf, sync::OnceLock};
+
+    fn indexed_database() -> &'static PathBuf {
+        static PATH: OnceLock<PathBuf> = OnceLock::new();
+        PATH.get_or_init(|| {
+            let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rust-engine");
+            let path = std::env::temp_dir()
+                .join(format!("polaria-tauri-e2e-{}.sqlite3", std::process::id()));
+            polaria_engine::database::sync_index(&root, &path)
+                .expect("index the checked-in game data for the command integration test");
+            path
+        })
+    }
 
     #[test]
     fn no_valence_element_discards_stale_bonus_percentage() {
@@ -819,5 +840,44 @@ mod tests {
             5.0
         );
         assert_eq!(case["loadoutBonusEffects"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn build_result_command_path_builds_and_simulates_a_real_catalog_request() {
+        let request: BuildRequest = serde_json::from_value(json!({
+            "weapon": "Braton",
+            "enemy": "Lancer",
+            "level": 50,
+            "steelPath": false,
+            "mods": [{"name": "Serration", "rank": 10}],
+            "hitZone": "body",
+            "critMode": "normal",
+            "targetPrimed": false,
+            "incarnonAdapterInstalled": false,
+            "valenceElement": null,
+            "valenceBonusPct": 0.0,
+            "headshotMultiplier": 2.0,
+            "samples": 1,
+            "simulationSeconds": 1.0,
+            "attackMode": "default",
+            "slamCapacitorCharges": 0,
+            "heavyAttackComboMultiplier": 1.0,
+            "loadoutBonuses": [
+                {"source": "Emerald", "kind": "corrosiveStatusStackBonus", "value": 2.0, "element": null, "chance": null},
+                {"source": "Tauforged Emerald", "kind": "corrosiveStatusStackBonus", "value": 3.0, "element": null, "chance": null}
+            ],
+            "enemyArmorReductionPct": 0.0,
+            "loadoutContext": {}
+        }))
+        .expect("deserialize the same JSON shape sent by the Svelte screen");
+
+        let result = build_result_from_database(request, indexed_database()).unwrap();
+        assert_eq!(result["case"]["weapon"]["name"], "Braton");
+        assert_eq!(
+            result["case"]["weaponStats"][0]["simulationCorrosiveStatusStackBonus"],
+            5.0
+        );
+        assert_eq!(result["simulation"]["runs"].as_array().unwrap().len(), 1);
+        assert!(result["simulation"]["runs"][0]["debugLog"].is_array());
     }
 }
