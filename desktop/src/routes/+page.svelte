@@ -133,6 +133,8 @@
   let loading = $state(false);
   let error = $state('');
   let search = $state('');
+  let frameSearch = $state('');
+  let frameStatFilter = $state('');
   let modPolarityFilter = $state('');
   let modSort = $state<'drain' | 'name'>('drain');
   let draggedModName = $state('');
@@ -307,7 +309,7 @@
   const currentPassive = $derived(passiveForWarframe(warframe));
   const auraMods = $derived(warframeMods.filter(m => m.kind === 'AURA'));
   const exilusMods = $derived(warframeMods.filter(m => m.kind === 'WARFRAME' && m.isUtility && compatibleWithWarframe(m)));
-  const framePickerMods = $derived([...normalFrameMods, ...exilusMods, ...auraMods].filter((mod, index, catalog) => catalog.findIndex(item => item.name === mod.name) === index && (!search || mod.name.toLowerCase().includes(search.toLowerCase()))).sort((a, b) => a.name.localeCompare(b.name)));
+  const framePickerMods = $derived([...normalFrameMods, ...exilusMods, ...auraMods].filter((mod, index, catalog) => catalog.findIndex(item => item.name === mod.name) === index && (!frameSearch || mod.name.toLowerCase().includes(frameSearch.toLowerCase())) && (!frameStatFilter || frameModAffectsStat(mod, frameStatFilter))).sort((a, b) => a.name.localeCompare(b.name)));
   const availableFrameMods = $derived(framePickerMods.filter(mod => !warframeSlots.some(slot => slot.mod === mod.name) && warframeExilus.mod !== mod.name && auraSlot.mod !== mod.name && auraSlot2.mod !== mod.name));
   const weaponAugments = $derived([...warframeSlots, warframeExilus].map(slot => ({ slot, element: augmentElement(slot.mod) })).filter(item => item.element));
   const warframeCapacity = $derived(30 + Number(warframeRank) + equippedAuraSlots.reduce((sum, slot) => sum + auraCapacityBonus(slot, auraMods), 0));
@@ -652,6 +654,25 @@
     };
     return slots.reduce((sum, slot) => sum + modBonus(slot, normalFrameMods), 0)
       + equippedAuraSlots.reduce((sum, slot) => sum + modBonus(slot, auraMods), 0);
+  }
+  function frameModAffectsStat(mod: ModChoice, stat: string) {
+    const terms: Record<string, RegExp> = {
+      Health: /\bhealth\b/i,
+      Shield: /\b(?:shield|shields)\b/i,
+      Armor: /\barmor\b/i,
+      Energy: /\benergy\b/i,
+      'Sprint Speed': /\bsprint speed\b/i,
+      Duration: /\bability duration\b/i,
+      Efficiency: /\bability efficiency\b/i,
+      Range: /\bability range\b/i,
+      Strength: /\bability strength\b/i,
+    };
+    const term = terms[stat];
+    return Boolean(term && mod.rankStats.some(rank => rank.some(line => term.test(line.replace(/<[^>]*>/g, '')))));
+  }
+  function filterFrameModsByStat(stat: string) {
+    frameStatFilter = frameStatFilter === stat ? '' : stat;
+    frameSearch = '';
   }
   function augmentElement(name: string) {
     return ({ 'Shock Trooper': 'Electricity', 'Venom Dose': 'Corrosive', 'Smite Infusion': 'Radiation', 'Freeze Force': 'Cold', 'Fireball Frenzy': 'Heat' } as Record<string, string>)[name] ?? '';
@@ -1689,18 +1710,18 @@
           <div class="subsection-heading"><b>WARFRAME STATS</b><small>{warframe}</small></div>
           {#if warframeStatValues}
             <div class="frame-vitals-list">
-              <div class="weapon-stat-row"><span>Health</span><b>{warframeStatValues.health.toLocaleString()}</b></div>
-              <div class="weapon-stat-row"><span>Shield</span><b>{warframeStatValues.shield.toLocaleString()}</b></div>
-              <div class="weapon-stat-row"><span>Armor</span><b>{warframeStatValues.armor.toLocaleString()}</b></div>
-              <div class="weapon-stat-row"><span>Energy</span><b>{warframeStatValues.energy.toLocaleString()}</b></div>
-              <div class="weapon-stat-row"><span>Sprint Speed</span><b>{warframeStatValues.sprintSpeed.toFixed(2)}</b></div>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Health'} aria-pressed={frameStatFilter === 'Health'} title="Show mods that affect Health" onclick={() => filterFrameModsByStat('Health')}><span>Health</span><b>{warframeStatValues.health.toLocaleString()}</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Shield'} aria-pressed={frameStatFilter === 'Shield'} title="Show mods that affect Shield" onclick={() => filterFrameModsByStat('Shield')}><span>Shield</span><b>{warframeStatValues.shield.toLocaleString()}</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Armor'} aria-pressed={frameStatFilter === 'Armor'} title="Show mods that affect Armor" onclick={() => filterFrameModsByStat('Armor')}><span>Armor</span><b>{warframeStatValues.armor.toLocaleString()}</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Energy'} aria-pressed={frameStatFilter === 'Energy'} title="Show mods that affect Energy" onclick={() => filterFrameModsByStat('Energy')}><span>Energy</span><b>{warframeStatValues.energy.toLocaleString()}</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Sprint Speed'} aria-pressed={frameStatFilter === 'Sprint Speed'} title="Show mods that affect Sprint Speed" onclick={() => filterFrameModsByStat('Sprint Speed')}><span>Sprint Speed</span><b>{warframeStatValues.sprintSpeed.toFixed(2)}</b></button>
             </div>
             <div class="frame-ability-stats">
               <b>ABILITY</b>
-              <div class="weapon-stat-row"><span>Duration</span><b>{warframeStatValues.duration}%</b></div>
-              <div class="weapon-stat-row"><span>Efficiency</span><b>{warframeStatValues.efficiency}%</b></div>
-              <div class="weapon-stat-row"><span>Range</span><b>{warframeStatValues.range}%</b></div>
-              <div class="weapon-stat-row"><span>Strength</span><b>{warframeStatValues.strength}%</b></div>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Duration'} aria-pressed={frameStatFilter === 'Duration'} title="Show mods that affect Ability Duration" onclick={() => filterFrameModsByStat('Duration')}><span>Duration</span><b>{warframeStatValues.duration}%</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Efficiency'} aria-pressed={frameStatFilter === 'Efficiency'} title="Show mods that affect Ability Efficiency" onclick={() => filterFrameModsByStat('Efficiency')}><span>Efficiency</span><b>{warframeStatValues.efficiency}%</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Range'} aria-pressed={frameStatFilter === 'Range'} title="Show mods that affect Ability Range" onclick={() => filterFrameModsByStat('Range')}><span>Range</span><b>{warframeStatValues.range}%</b></button>
+              <button type="button" class="weapon-stat-row frame-stat-filter" class:active={frameStatFilter === 'Strength'} aria-pressed={frameStatFilter === 'Strength'} title="Show mods that affect Ability Strength" onclick={() => filterFrameModsByStat('Strength')}><span>Strength</span><b>{warframeStatValues.strength}%</b></button>
             </div>
           {/if}
           <div class="frame-ability-grid">
@@ -1751,8 +1772,8 @@
       </div>
       </div>
       <section class="mod-library frame-mod-library" aria-label="Available Warframe mods">
-        <div class="subsection-heading"><b>MOD COLLECTION</b><small>{availableFrameMods.length} available · click or drag to equip</small></div>
-        <div class="search"><span>⌕</span><input aria-label="Search compatible Warframe mods" placeholder="Find a mod…" bind:value={search}/><small>{availableFrameMods.length}</small></div>
+        <div class="subsection-heading"><b>MOD COLLECTION</b><small>{frameStatFilter ? `${availableFrameMods.length} mods affect ${frameStatFilter}` : `${availableFrameMods.length} available · click or drag to equip`}{#if frameStatFilter}<button type="button" class="clear-frame-filter" onclick={() => frameStatFilter = ''}>CLEAR FILTER</button>{/if}</small></div>
+        <div class="search"><span>⌕</span><input aria-label="Search compatible Warframe mods" placeholder="Find a mod…" bind:value={frameSearch}/><small>{availableFrameMods.length}</small></div>
         <div class="mod-library-grid" onwheel={scrollModCollection} aria-label="Warframe mod collection; scroll vertically to browse horizontally">
           {#each framePickerMods as mod (mod.name)}
             {@const alreadyEquipped = isFrameModEquipped(mod.name)}
@@ -2259,6 +2280,10 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-stats{margin-top:7px;padding-top:7px;border-top:1px solid var(--app-line-soft)}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-stats> b{display:block;margin:0 0 2px;color:#ed5cce;font-size:12px;letter-spacing:.04em}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-stats-panel .weapon-stat-row{padding:5px 0}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) button.frame-stat-filter{width:100%;border:0;border-bottom:1px solid color-mix(in srgb,var(--app-line-soft) 65%,transparent);background:transparent;text-align:left;cursor:pointer}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) button.frame-stat-filter:hover,:global(.scale-viewport.scale-active > main.scaled-canvas) button.frame-stat-filter.active{background:color-mix(in srgb,var(--app-accent) 9%,transparent)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) button.frame-stat-filter:hover span,:global(.scale-viewport.scale-active > main.scaled-canvas) button.frame-stat-filter.active span{color:var(--app-accent)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas) .clear-frame-filter{margin-left:8px;padding:2px 5px;border:1px solid var(--app-line-soft);background:transparent;color:var(--app-accent);font-size:8px;cursor:pointer}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:auto;padding-top:14px}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile{position:relative;z-index:1;display:grid;place-items:center;aspect-ratio:1/1;min-width:0;padding:3px;border:1px solid var(--app-line-soft);border-radius:2px;background:linear-gradient(145deg,#101923,#0a1016);color:var(--app-text);cursor:pointer}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:hover,:global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:focus-visible{z-index:20;border-color:var(--app-focus);outline:none;box-shadow:0 0 0 1px color-mix(in srgb,var(--app-focus) 28%,transparent)}
