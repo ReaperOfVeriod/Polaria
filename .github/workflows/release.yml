@@ -161,9 +161,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 || \
-            gh release create "${GITHUB_REF_NAME}" --verify-tag --title "Polaria ${GITHUB_REF_NAME}" --generate-notes
-          gh release upload "${GITHUB_REF_NAME}" release-assets/linux/* release-assets/windows/* --clobber
+          gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1 || \
+            gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --verify-tag --title "Polaria ${GITHUB_REF_NAME}" --generate-notes
+          gh release upload "${GITHUB_REF_NAME}" release-assets/linux/* release-assets/windows/* --repo "${GITHUB_REPOSITORY}" --clobber
 
       - name: Create signed updater manifest
         run: |
@@ -176,6 +176,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view manifest >/dev/null 2>&1 || \
-            gh release create manifest --title "Polaria Update Manifest" --notes "Stable update feed for installed Polaria clients."
-          gh release upload manifest release-assets/latest.json --clobber
+          gh release view manifest --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1 || \
+            gh release create manifest --repo "${GITHUB_REPOSITORY}" --title "Polaria Update Manifest" --notes "Stable update feed for installed Polaria clients."
+          gh release upload manifest release-assets/latest.json --repo "${GITHUB_REPOSITORY}" --clobber
