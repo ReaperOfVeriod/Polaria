@@ -532,6 +532,18 @@ fn apply_loadout_effects(
         }
     }
     stats["moddedBaseDamage"] = json!(current_base * weapon_damage_ratio);
+    let mut dot_element_bonuses = stats["simulationDotElementDamageBonuses"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    for (element, pct) in &elemental_bonuses {
+        let prior = dot_element_bonuses
+            .get(element)
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        dot_element_bonuses.insert(element.clone(), json!(prior + pct / 100.0));
+    }
+    stats["simulationDotElementDamageBonuses"] = json!(dot_element_bonuses);
     stats["base_damage"] = json!(
         stats["finalDamageTypes"]
             .as_object()
@@ -577,7 +589,11 @@ fn apply_loadout_effects(
     stats["simulationFactionDamageBonus"] = json!(extra_faction_damage_pct / 100.0);
     stats["simulationMultiplicativeDamageBonus"] = json!(extra_multiplicative_damage_pct / 100.0);
     stats["simulationTargetDamageVulnerability"] = json!(target_damage_vulnerability_pct / 100.0);
-    stats["simulationTargetStatusDamageBonus"] = json!(target_status_damage_pct / 100.0);
+    let mod_status_damage_bonus = stats["simulationTargetStatusDamageBonus"]
+        .as_f64()
+        .unwrap_or(0.0);
+    stats["simulationTargetStatusDamageBonus"] =
+        json!(mod_status_damage_bonus + target_status_damage_pct / 100.0);
     if extra_reload_speed_pct != 0.0 {
         let reload_multiplier = 1.0 + extra_reload_speed_pct / 100.0;
         if reload_multiplier <= 0.0 {

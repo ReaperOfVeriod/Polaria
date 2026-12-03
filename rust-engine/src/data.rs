@@ -783,6 +783,7 @@ pub fn update_enemy_wiki(root: &Path) -> Result<Value, String> {
 #[derive(Default)]
 struct ModBonuses {
     damage_pct: f64,
+    status_damage_pct: f64,
     critical_chance_pct: f64,
     critical_damage_pct: f64,
     status_chance_pct: f64,
@@ -1059,6 +1060,7 @@ fn add_mod_effect(bonuses: &mut ModBonuses, stat: &str) -> Result<(), String> {
     let (pct, label) = parse_percent_effect(stat)?;
     match label.to_ascii_lowercase().as_str() {
         "damage" | "melee damage" => bonuses.damage_pct += pct,
+        "status damage" => bonuses.status_damage_pct += pct,
         "critical chance" => bonuses.critical_chance_pct += pct,
         "critical damage" => bonuses.critical_damage_pct += pct,
         "status chance" => bonuses.status_chance_pct += pct,
@@ -1086,7 +1088,7 @@ fn add_mod_effect(bonuses: &mut ModBonuses, stat: &str) -> Result<(), String> {
                     .push(((*element).to_string(), pct));
             } else {
                 return Err(format!(
-                    "mod stat {stat:?} is not supported yet; supported: Damage, Critical Chance, Critical Damage, Status Chance, Multishot, Fire Rate, and elemental damage types"
+                "mod stat {stat:?} is not supported yet; supported: Damage, Status Damage, Critical Chance, Critical Damage, Status Chance, Multishot, Fire Rate, and elemental damage types"
                 ));
             }
         }
@@ -1671,6 +1673,14 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
         .unwrap_or_else(|| weapon["reloadTime"].as_f64().unwrap_or(0.0));
     let final_reload_time =
         reload_time_after_speed_bonus(mode_reload, bonuses.reload_speed_pct)?;
+    let mut dot_element_damage_bonuses = serde_json::Map::new();
+    for (element, pct) in &bonuses.ordered_element_pct {
+        let prior = dot_element_damage_bonuses
+            .get(element)
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        dot_element_damage_bonuses.insert(element.clone(), json!(prior + pct / 100.0));
+    }
     let stats = json!({
         "mode_name": mode_name,
         "base_damage": modified_total,
@@ -1686,6 +1696,8 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
         "finalStatusChance": mode_status_chance * 100.0 * (1.0 + bonuses.status_chance_pct / 100.0),
         "statusChanceModFactor": 1.0 + bonuses.status_chance_pct / 100.0,
         "simulationPerProjectileStatusChance": mode_status_chance * 100.0 * (1.0 + bonuses.status_chance_pct / 100.0),
+        "simulationStatusDamageBonus": bonuses.status_damage_pct / 100.0,
+        "simulationDotElementDamageBonuses": dot_element_damage_bonuses,
         "finalFireRate": mode_fire_rate * (1.0 + bonuses.fire_rate_pct / 100.0),
         "baseFireRate": mode_fire_rate,
         "finalMultishot": mode_multishot * (1.0 + bonuses.multishot_pct / 100.0),

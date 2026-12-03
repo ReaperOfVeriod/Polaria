@@ -65,7 +65,9 @@ struct Dot {
     status: String,
     next_tick: f64,
     end: f64,
-    per_tick: f64,
+    seed: f64,
+    tick_multiplier: f64,
+    fixed_per_tick: Option<f64>,
     bypass_armor: bool,
     bypass_shields: bool,
 }
@@ -191,6 +193,15 @@ impl Target {
 fn num(v: &Value, k: &str, default: f64) -> f64 {
     v.get(k).and_then(Value::as_f64).unwrap_or(default)
 }
+fn dot_element_multiplier(stats: &Value, status: &str) -> f64 {
+    (1.0 + stats
+        .get("simulationDotElementDamageBonuses")
+        .and_then(Value::as_object)
+        .and_then(|bonuses| bonuses.get(status))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0))
+    .max(0.0)
+}
 fn strv<'a>(v: &'a Value, k: &str, default: &'a str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or(default)
 }
@@ -290,7 +301,9 @@ fn queue_magnetic_break_damage(target: &mut Target, time: f64, max_defense: f64)
         status: "Magnetic Break Electricity".into(),
         next_tick: time,
         end: time + 5.0,
-        per_tick: total_damage / 6.0,
+        seed: 0.0,
+        tick_multiplier: 0.0,
+        fixed_per_tick: Some(total_damage / 6.0),
         bypass_armor: false,
         bypass_shields: false,
     });
@@ -515,6 +528,10 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         * (1.0 + num(stats, "simulationTargetDamageVulnerability", 0.0));
     let direct_damage_scale =
         global_scale * (1.0 + num(stats, "simulationTargetStatusDamageBonus", 0.0));
+    let status_damage_scale = (1.0 + num(stats, "simulationStatusDamageBonus", 0.0)).max(0.0);
+    // Faction bonuses are part of Modded Base Damage and are applied again
+    // to weapon-generated status damage, matching the Wiki's DoT formulas.
+    let status_faction_scale = (1.0 + num(stats, "simulationFactionDamageBonus", 0.0)).max(0.0);
     let status_chance = (num(
         stats,
         "simulationPerProjectileStatusChance",
@@ -597,32 +614,34 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         target.update_heat_strip(time);
         dots.append(&mut target.pending_dots);
         let mut keep = Vec::with_capacity(dots.len());
+        let mut tick_groups: Vec<(String, f64, f64, f64, bool, bool, bool)> = Vec::new();
         for mut d in dots.drain(..) {
             if d.next_tick <= time + 1e-9 && d.next_tick <= d.end + 1e-9 {
-                let dealt = apply_damage(
-                    &mut target,
-                    d.per_tick,
-                    d.bypass_armor,
-                    d.bypass_shields,
-                    d.next_tick,
-                );
-                if target.hp <= 0.0 && ttk.is_none() {
-                    ttk = Some(d.next_tick);
-                }
-                total_damage += dealt;
-                dot_sum += dealt;
-                if generate_debug_log {
-                    record_debug_event(
-                        &mut events,
-                        Event {
-                            time: d.next_tick,
-                            kind: format!("{} DoT", d.status),
-                            damage: dealt,
-                            crit_tier: 0,
-                            status: Some(d.status.clone()),
-                        },
-                        &mut debug_log_truncated,
-                    );
+                let grouped = matches!(d.status.as_str(), "Heat" | "Electricity" | "Gas");
+                let formula = d.fixed_per_tick.is_none();
+                let amount = d.fixed_per_tick.unwrap_or(d.seed);
+                let group = if grouped {
+                    tick_groups.iter_mut().find(|(status, tick_time, _, multiplier, is_formula, _, _)| {
+                        status == &d.status
+                            && (*tick_time - d.next_tick).abs() <= 1e-9
+                            && *is_formula == formula
+                            && (!formula || (d.tick_multiplier - *multiplier).abs() <= 1e-9)
+                    })
+                } else {
+                    None
+                };
+                if let Some((_, _, total_amount, _, _, _, _)) = group {
+                    *total_amount += amount;
+                } else {
+                    tick_groups.push((
+                        d.status.clone(),
+                        d.next_tick,
+                        amount,
+                        d.tick_multiplier,
+                        formula,
+                        d.bypass_armor,
+                        d.bypass_shields,
+                    ));
                 }
                 d.next_tick += 1.0;
             }
@@ -631,6 +650,40 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             }
         }
         dots = keep;
+        for (status, tick_time, amount, multiplier, formula, bypass_armor, bypass_shields) in
+            tick_groups
+        {
+            let damage = if formula {
+                (amount + 1.0) * multiplier
+            } else {
+                amount
+            };
+            let dealt = apply_damage(
+                &mut target,
+                damage,
+                bypass_armor,
+                bypass_shields,
+                tick_time,
+            );
+            if target.hp <= 0.0 && ttk.is_none() {
+                ttk = Some(tick_time);
+            }
+            total_damage += dealt;
+            dot_sum += dealt;
+            if generate_debug_log {
+                record_debug_event(
+                    &mut events,
+                    Event {
+                        time: tick_time,
+                        kind: format!("{status} DoT"),
+                        damage: dealt,
+                        crit_tier: 0,
+                        status: Some(status),
+                    },
+                    &mut debug_log_truncated,
+                );
+            }
+        }
         if target.hp <= 0.0 {
             continue;
         }
@@ -748,14 +801,18 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                 if status == "Electricity" && is_slam {
                     // Electricity status ticks immediately and once per second;
                     // proc damage is based on modded base damage, not elemental total.
-                    let tick = modded_base_damage
+                    let tick_seed = modded_base_damage
                         * global_scale
                         * crit_factor
                         * head_mult
                         * combo_multiplier
-                        * slam_multiplier
-                        * type_multiplier(&faction, "Electricity")
-                        * 0.5;
+                        * slam_multiplier;
+                    let tick_multiplier = 0.5
+                        * status_faction_scale
+                        * status_damage_scale
+                        * dot_element_multiplier(stats, "Electricity")
+                        * type_multiplier(&faction, "Electricity");
+                    let tick = (tick_seed + 1.0) * tick_multiplier;
                     let status_display = hit_damage_number(&target, [(tick, false, false)]);
                     let instant = apply_damage(&mut target, tick, false, false, time);
                     total_damage += instant;
@@ -783,7 +840,9 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                         status: status.into(),
                         next_tick: time + 1.0,
                         end: time + 5.0,
-                        per_tick: tick,
+                        seed: tick_seed,
+                        tick_multiplier,
+                        fixed_per_tick: None,
                         bypass_armor: false,
                         bypass_shields: false,
                     });
@@ -818,29 +877,35 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                 );
             }
             for status in &proc_types {
+                if status == "Gas"
+                    && dots.iter().filter(|dot| dot.status == "Gas").count() >= 10
+                {
+                    continue;
+                }
                 apply_status_stack(&mut target, status, time);
                 let dot_factor = match status.as_str() {
                     "Slash" => 0.35,
-                    "Heat" | "Toxin" => 0.5,
+                    "Heat" | "Toxin" | "Electricity" | "Gas" => 0.5,
                     _ => 0.0,
                 };
                 if dot_factor > 0.0 {
-                    // The initial DoT model uses modded base damage, the
-                    // inducing critical tier, applicable global multipliers,
-                    // and the damage type's current faction modifier.
+                    // Modded Base Damage and global hit bonuses form the
+                    // stored seed; elemental, faction, status, and damage-type
+                    // bonuses are applied to each status tick.
                     let tick_multiplier = dot_factor
-                        * direct_damage_scale
-                        * combo_multiplier
-                        * slam_multiplier
+                        * status_faction_scale
+                        * status_damage_scale
+                        * dot_element_multiplier(stats, status)
                         * type_multiplier(&faction, status);
                     let seed =
-                        modded_base_damage * merged_damage_scale * beam_damage_scale * crit_factor;
-                    let adjusted = (seed + 1.0) * tick_multiplier;
+                        modded_base_damage * merged_damage_scale * beam_damage_scale * global_scale
+                            * crit_factor * head_mult * combo_multiplier * slam_multiplier
+                            * noncrit_proc_factor;
                     let merged_heat = if status == "Heat" {
                         if let Some(heat) = dots.iter_mut().find(|dot| dot.status == "Heat") {
-                            // Heat adds each new seed to the same DoT group
-                            // and refreshes the shared six-second duration.
-                            heat.per_tick += seed * tick_multiplier;
+                            // Heat adds each seed into the shared tick group;
+                            // the fixed accumulator value of 1 remains once.
+                            heat.seed += seed;
                             heat.end = time + 6.0;
                             true
                         } else {
@@ -855,7 +920,9 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                             status: status.clone(),
                             next_tick: if immediate { time } else { time + 1.0 },
                             end: time + if immediate { 5.0 } else { 6.0 },
-                            per_tick: adjusted,
+                            seed,
+                            tick_multiplier,
+                            fixed_per_tick: None,
                             bypass_armor: status == "Slash",
                             bypass_shields: status == "Slash" || status == "Toxin",
                         });

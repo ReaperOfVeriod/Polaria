@@ -558,6 +558,7 @@
     };
     const vulnerabilityMultiplier = 1 + Number(stats.simulationTargetDamageVulnerability ?? 0);
     const targetStatusDamageMultiplier = 1 + Number(stats.simulationTargetStatusDamageBonus ?? 0);
+    const statusDamageMultiplier = 1 + Number(stats.simulationStatusDamageBonus ?? 0);
     const globalFactor = (1 + Number(stats.simulationAdditiveDamageBonus ?? 0)) * (1 + Number(stats.simulationFactionDamageBonus ?? 0)) * (1 + Number(stats.simulationMultiplicativeDamageBonus ?? 0)) * vulnerabilityMultiplier * Number(target.damageResistance ?? 1);
     const directDamageFactor = globalFactor * (1 + Number(stats.simulationTargetStatusDamageBonus ?? 0));
     let overguard = Number(target.overguard ?? 0);
@@ -578,11 +579,21 @@
       return { kind, amount, afterFaction, afterTarget, factionMultiplier: typeFactor(kind), bypassShields, armorMinimumApplied: left > 0 && armor > 0 && left * armorFactor < 1 };
     });
     const slamFactor = Number(params.slamCapacitorMultiplier ?? 1);
-    const electricProcBase = moddedBase * combo * slamFactor * effectiveCritFactor * headMultiplier * globalFactor * typeFactor('Electricity') * 0.5;
+    const electricElementMultiplier = 1 + Number(stats.simulationDotElementDamageBonuses?.Electricity ?? 0);
+    const electricProcBase = (moddedBase * combo * slamFactor * effectiveCritFactor * headMultiplier * globalFactor + 1)
+      * 0.5
+      * (1 + Number(stats.simulationFactionDamageBonus ?? 0))
+      * statusDamageMultiplier
+      * electricElementMultiplier
+      * typeFactor('Electricity');
     const procOver = Math.min(electricProcBase, overguard);
     const procLeftAfterOverguard = electricProcBase - procOver;
     const procShield = Math.min(procLeftAfterOverguard, shields);
-    const predictedProc = procOver + procShield + (procLeftAfterOverguard - procShield) * armorFactor;
+    const procHealth = procLeftAfterOverguard - procShield;
+    const procHealthDamage = procHealth > 0 && armor > 0
+      ? Math.max(1, procHealth * armorFactor)
+      : procHealth;
+    const predictedProc = procOver + procShield + procHealthDamage;
     return {
       attackBase, moddedBase, baseDamageFactor, valenceElement, valenceBonusPct, valenceBaseDamage, charges, chargeBonusPct, chargeFactor, combo,
       critTier, critMult, critFactor: effectiveCritFactor, headshot, headMultiplier,
@@ -2065,7 +2076,7 @@
                 {#if calculation.targetStatusDamageMultiplier > 1}<div class="calc-step"><b>Incarnon · Fatal Affliction</b><code>Target status types: {currentIncarnonConfig.statusTypes.length} × 40% direct damage = ×{calculation.targetStatusDamageMultiplier.toFixed(2)}</code></div>{/if}
                 <div class="calc-result"><span>Predicted direct hit</span><code>{calculation.predictedHit.toFixed(2)} → {Math.round(firstHit).toLocaleString()} displayed</code></div>
                 {#if calculation.hasElectricProc}
-                  <div class="calc-step"><b>Immediate Electricity proc</b><code>{calculation.moddedBase.toFixed(2)} × 0.5 × {calculation.chargeFactor.toFixed(3)} × {calculation.combo.toFixed(2)} × hit and target factors = {calculation.predictedProc.toFixed(2)}</code><small>The immediate proc starts at 50% of modded base damage and uses the same charge, combo, hit, and target factors.</small></div>
+                  <div class="calc-step"><b>Immediate Electricity proc</b><code>(modded-base seed + 1) × 0.5 × Electricity, faction, status, and hit multipliers = {calculation.predictedProc.toFixed(2)} after target defenses</code><small>The Wiki's tick accumulator adds its fixed +1 before the status coefficient; faction damage, matching Electricity bonuses, and status damage bonuses then scale the proc.</small></div>
                 {/if}
               </div>
             </details>
