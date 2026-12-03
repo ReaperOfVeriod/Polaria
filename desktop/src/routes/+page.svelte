@@ -226,7 +226,7 @@
     return delta > 0 ? '#65d38e' : '#ff737b';
   }
   const focusSchools = ['Madurai', 'Vazarin', 'Naramon', 'Zenurik', 'Unairu'];
-  const damageStatusTypes = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Corrosive', 'Gas', 'Magnetic', 'Radiation', 'Viral', 'Void'];
+  const damageStatusTypes = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Corrosive', 'Gas', 'Magnetic', 'Radiation', 'Viral', 'Void', 'Tau'];
   const shardColors = [
     { value: 'crimson', label: 'Crimson' },
     { value: 'amber', label: 'Amber' },
@@ -427,6 +427,16 @@
         else if (effect.kind === 'nonCritDamageProc') bonuses.push({ source, kind: effect.kind, value, chance: effect.chance });
         else if (effect.kind === 'baseCritChanceFlat' || effect.kind === 'critChanceFlat' || effect.kind === 'baseCritDamageFlat' || effect.kind === 'critDamageFlat' || effect.kind === 'baseStatusChanceFlat' || effect.kind === 'statusChanceFlat' || effect.kind === 'multishotFlat' || effect.kind === 'multishotPct' || effect.kind === 'fireRatePct' || effect.kind === 'reloadSpeedPct' || effect.kind === 'headshotDamagePct' || effect.kind === 'damagePct') bonuses.push({ source, kind: effect.kind, value });
       }
+    }
+    if (includeShards) {
+      shards.forEach((shard, index) => {
+        if (shard.effect !== 'emeraldCorrosiveStacks') return;
+        bonuses.push({
+          source: `Archon Shard ${index + 1} · ${shard.tauforged ? 'Tauforged Emerald' : 'Emerald'}`,
+          kind: 'corrosiveStatusStackBonus',
+          value: shard.tauforged ? 3 : 2,
+        });
+      });
     }
     if (includeShards && melee) {
       shards.forEach((shard, index) => {

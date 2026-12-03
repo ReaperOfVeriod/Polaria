@@ -80,7 +80,9 @@ struct Target {
     armor: f64,
     viral_expires: Vec<f64>,
     corrosive_expires: Vec<f64>,
+    corrosive_stack_cap: usize,
     magnetic_expires: Vec<f64>,
+    tau_expires: Vec<f64>,
     cold_expires: Vec<f64>,
     cold_frozen_until: Option<f64>,
     heat_started: Option<f64>,
@@ -122,11 +124,11 @@ impl Target {
     }
 
     fn effective_armor(&self) -> f64 {
-        let stacks = self.corrosive_expires.len().min(10);
+        let stacks = self.corrosive_expires.len().min(self.corrosive_stack_cap);
         let strip = if stacks == 0 {
             0.0
         } else {
-            (0.20 + 0.06 * stacks as f64).min(0.80)
+            (0.20 + 0.06 * stacks as f64).min(1.0)
         };
         self.armor * (1.0 - strip) * (1.0 - self.heat_armor_reduction)
     }
@@ -143,6 +145,10 @@ impl Target {
             0 => 1.0,
             stacks => 2.0 + 0.25 * (stacks - 1) as f64,
         }
+    }
+
+    fn status_chance_vulnerability(&self) -> f64 {
+        1.0 + 0.10 * self.tau_expires.len().min(10) as f64
     }
 
     fn add_heat_proc(&mut self, time: f64) {
@@ -422,10 +428,12 @@ fn apply_status_stack(target: &mut Target, status: &str, time: f64) {
         target.add_heat_proc(time);
         return;
     }
+    let corrosive_stack_cap = target.corrosive_stack_cap;
     let (stacks, duration, max_stacks) = match status {
         "Viral" => (&mut target.viral_expires, 6.0, 10),
-        "Corrosive" => (&mut target.corrosive_expires, 8.0, 10),
+        "Corrosive" => (&mut target.corrosive_expires, 8.0, corrosive_stack_cap),
         "Magnetic" => (&mut target.magnetic_expires, 6.0, 10),
+        "Tau" => (&mut target.tau_expires, 8.0, 10),
         _ => return,
     };
     if stacks.len() >= max_stacks {
@@ -571,7 +579,11 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         )),
         viral_expires: Vec::new(),
         corrosive_expires: Vec::new(),
+        corrosive_stack_cap: 10 + num(stats, "simulationCorrosiveStatusStackBonus", 0.0)
+            .round()
+            .clamp(0.0, 15.0) as usize,
         magnetic_expires: Vec::new(),
+        tau_expires: Vec::new(),
         cold_expires: Vec::new(),
         cold_frozen_until: None,
         heat_started: None,
@@ -609,6 +621,9 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             .retain(|expires| *expires > time + 1e-9);
         target
             .magnetic_expires
+            .retain(|expires| *expires > time + 1e-9);
+        target
+            .tau_expires
             .retain(|expires| *expires > time + 1e-9);
         target.update_cold(time);
         target.update_heat_strip(time);
@@ -850,10 +865,11 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             }
             // Enemy Overguard blocks crowd-control effects, but allows damage
             // statuses such as Magnetic, Heat, Viral, and Corrosive.
+            let incoming_status_chance = status_chance * target.status_chance_vulnerability();
             let merged_status_chance = if is_continuous_beam {
-                status_chance * merged_damage_scale
+                incoming_status_chance * merged_damage_scale
             } else {
-                status_chance
+                incoming_status_chance
             };
             let proc_types = roll_status_types(&mut rng, merged_status_chance, &damage_types);
             let first_proc = proc_types.first().cloned();
@@ -991,7 +1007,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             "models Arca Titron's guaranteed Electricity proc and its direct-target ticks; proc chaining to nearby enemies, multi-target radial falloff/coverage, other forced procs, stacking interactions, armor stripping, and buff/conditional semantics remain unsupported",
             "base critical damage quantization is modeled; crit chance above 100% and fractional multishot use a simplified roll model",
             "continuous beam same-target multishot merging, common startup ramp with selected exceptions, and Wiki ammo cost are modeled; target-switch decay, chaining, area effects, and other weapon-specific beam behavior remain incomplete",
-            "status chance above 100% can roll multiple independently weighted procs; Viral, Corrosive, and Magnetic stacks, timed Heat armor stripping, and basic Slash, Heat, and Toxin damage-over-time are modeled; Heat inheritance, Magnetic regeneration and break-trigger edge cases, elemental DoT scaling, status-duration modifiers, and control immunities remain incomplete",
+            "status chance above 100% can roll multiple independently weighted procs; Tau status-chance vulnerability, Viral and Magnetic stacks, Emerald-extended Corrosive stacks, timed Heat armor stripping, and Slash, Heat, Toxin, Electricity, and Gas damage-over-time are modeled; binary32 precision, Hydroid's Corrosive exception, Heat inheritance, Magnetic regeneration and break-trigger edge cases, Electricity/Gas area effects, status-duration modifiers, and control immunities remain incomplete",
             "60 Hz event stepping is an approximation of continuous firing and status timing",
         ],
     })

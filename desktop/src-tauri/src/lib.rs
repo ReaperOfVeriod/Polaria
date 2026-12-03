@@ -379,6 +379,7 @@ fn apply_loadout_effects(
     let mut extra_multishot_flat = 0.0;
     let mut extra_headshot_damage_pct = 0.0;
     let mut extra_faction_damage_pct = 0.0;
+    let mut extra_corrosive_status_stacks = 0.0;
     let mut extra_multiplicative_damage_pct = 0.0;
     let mut target_damage_vulnerability_pct = 0.0;
     let mut target_status_damage_pct = 0.0;
@@ -426,6 +427,7 @@ fn apply_loadout_effects(
             "multiplicativeDamagePct" => extra_multiplicative_damage_pct += bonus.value,
             "targetDamageVulnerabilityPct" => target_damage_vulnerability_pct += bonus.value,
             "targetStatusDamagePct" => target_status_damage_pct += bonus.value,
+            "corrosiveStatusStackBonus" => extra_corrosive_status_stacks += bonus.value,
             "extraHitPct" => extra_hit_pct += bonus.value,
             "statusChancePct" => extra_status_pct += bonus.value,
             "fireRatePct" => extra_fire_rate_pct += bonus.value,
@@ -589,6 +591,7 @@ fn apply_loadout_effects(
     stats["simulationFactionDamageBonus"] = json!(extra_faction_damage_pct / 100.0);
     stats["simulationMultiplicativeDamageBonus"] = json!(extra_multiplicative_damage_pct / 100.0);
     stats["simulationTargetDamageVulnerability"] = json!(target_damage_vulnerability_pct / 100.0);
+    stats["simulationCorrosiveStatusStackBonus"] = json!(extra_corrosive_status_stacks);
     let mod_status_damage_bonus = stats["simulationTargetStatusDamageBonus"]
         .as_f64()
         .unwrap_or(0.0);
