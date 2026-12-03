@@ -2,7 +2,7 @@
 name = "polaria-engine"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "AGPL-3.0-only"
 description = "Independent, incremental Warframe weapon simulation engine"
 
 [dependencies]

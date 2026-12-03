@@ -57,3 +57,7 @@ The Warframe screen displays its four base ability names from Public Export. Eac
 ## Data terms
 
 Weapon and mod catalogs are derived from Digital Extremes' Public Export. Enemy base stats are sourced from WARFRAME Wiki modules. The Wiki licensing page says Module/MediaWiki code contributions are CC BY-SA 3.0 unless otherwise stated, while its site footer identifies CC BY-NC-SA 3.0 for site content; keep attribution and review [the Wiki licensing terms](https://wiki.warframe.com/w/WARFRAME_Wiki:Licensing) before redistribution.
+
+## License
+
+Polaria's original software code is licensed under the GNU Affero General Public License, version 3 only; see [LICENSE](LICENSE). Third-party dependencies and bundled assets keep their own licenses. In particular, `desktop/static/mod-assets/LICENSE` covers the WFCD assets in that directory, while the Warframe Maker card layers and Warframe game artwork/data have separate provenance and terms documented in [the asset notes](desktop/static/mod-assets/README.md). The AGPL license for Polaria's code does not relicense those materials.
