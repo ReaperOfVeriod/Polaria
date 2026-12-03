@@ -708,9 +708,28 @@
   }
   function abilityScalingRows(ability: WarframeAbility | undefined, infused: boolean) {
     if (!ability?.wikiScaling || !warframeStatValues) return [];
-    return calculateAbilityOutputs(ability.wikiScaling, warframeStatValues, {
+    const options = {
       infused,
       activeAugmentNames: Object.entries(activeWarframeAugments).filter(([, active]) => active).map(([name]) => name),
+    };
+    const currentRows = calculateAbilityOutputs(ability.wikiScaling, warframeStatValues, options);
+    const baselineRows = calculateAbilityOutputs(ability.wikiScaling, {
+      strength: 100,
+      duration: 100,
+      range: 100,
+      efficiency: 100,
+    }, options);
+    const baselineByLabel = new Map(baselineRows.map(row => [row.label, row.numericValue]));
+    return currentRows.map(row => {
+      const baseline = baselineByLabel.get(row.label);
+      const delta = baseline === undefined ? 0 : row.numericValue - baseline;
+      const changed = Math.abs(delta) > 0.0001;
+      const lowerIsBetter = /\b(cost|drain|cooldown|delay)\b/i.test(row.label);
+      return {
+        ...row,
+        changed,
+        favorable: changed && (lowerIsBetter ? delta < 0 : delta > 0),
+      };
     });
   }
   function showAbilityTooltip(event: PointerEvent | FocusEvent) {
@@ -1775,7 +1794,7 @@
                   <RichGameText class="frame-ability-copy" text={shownAbility?.description ?? nativeAbility?.description ?? 'Ability details are not available.'}/>
                   {#if abilityStatsRows.length}<span class="ability-tooltip-scaling"><b>ABILITY STATS · MAX ABILITY RANK</b><span class="ability-tooltip-scaling-grid">
                     {#each abilityStatsRows as stat}
-                      <span><span>{stat.label}</span><b>{stat.value}</b></span>
+                      <span class:positive={stat.favorable} class:negative={stat.changed && !stat.favorable}><span>{stat.label}</span><b>{stat.value}</b></span>
                     {/each}
                   </span></span>{/if}
                   {#if effect.subsumed}<small>Helminth replacement · {helminthChoices.find(choice => choice.kind === effect.kind)?.from}</small>{/if}
@@ -2351,7 +2370,8 @@
   :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid){display:grid;grid-template-columns:1fr;gap:1px}
   :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span){display:flex;justify-content:space-between;gap:10px;padding:3px 0;color:var(--app-muted);font-size:13px}
   :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span b){color:var(--app-text);font-size:13px}
-  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span.modified b){color:var(--app-accent)}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span.positive b){color:#65d38e}
+  :global(.scale-viewport.scale-active > main.scaled-canvas .ability-tooltip-scaling-grid>span.negative b){color:#ff737b}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:first-child .frame-ability-tooltip:not(.ability-tooltip){left:0;transform:none}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:last-child .frame-ability-tooltip:not(.ability-tooltip){left:auto;right:0;transform:none}
   :global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:hover .frame-ability-tooltip,:global(.scale-viewport.scale-active > main.scaled-canvas) .frame-ability-tile:focus-visible .frame-ability-tooltip{visibility:visible;opacity:1}

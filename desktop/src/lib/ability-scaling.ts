@@ -8,6 +8,7 @@ export type WikiAbilityDefinition = {
 export type AbilityOutputValue = {
   label: string;
   value: string;
+  numericValue: number;
 };
 
 function parseNumeric(value: unknown, fallback = 0): number {
@@ -216,7 +217,7 @@ export function calculateAbilityOutputs(
         ? Number(displayValue.toPrecision(Math.max(1, Math.min(7, Number(significantDigits[1]))))).toString()
         : Number(displayValue.toPrecision(4)).toString();
     const suffix = typeof output.suff === 'string' ? output.suff : '';
-    rendered.push({ label, value: `${formattedValue}${percent ? '%' : ''}${suffix}` });
+    rendered.push({ label, value: `${formattedValue}${percent ? '%' : ''}${suffix}`, numericValue: displayValue });
   });
   return rendered;
 }
