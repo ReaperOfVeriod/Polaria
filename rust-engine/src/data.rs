@@ -1149,7 +1149,10 @@ fn list_mods_for_weapon_from_catalog(
         .as_array()
         .ok_or("mod catalog is missing")?
         .iter()
-        .filter(|m| !m["codexSecret"].as_bool().unwrap_or(false) && mod_fits_weapon(weapon, m))
+        // DE marks several mods that are usable on weapons as codexSecret,
+        // including the Sacrificial set. Visibility in Public Export is not
+        // the same as in-game equipability; keep compatible canonical mods.
+        .filter(|m| mod_fits_weapon(weapon, m))
     {
         grouped
             .entry(string_field(item, "lookupName"))
@@ -1183,7 +1186,6 @@ fn resolve_mod<'a>(
         .iter()
         .filter(|item| {
             string_field(item, "lookupName") == requested_name.trim().to_lowercase()
-                && !item["codexSecret"].as_bool().unwrap_or(false)
                 && mod_fits_weapon(weapon, item)
         })
         .collect();
