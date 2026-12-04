@@ -791,6 +791,7 @@ struct ModBonuses {
     multishot_pct: f64,
     fire_rate_pct: f64,
     heavy_attack_wind_up_speed_pct: f64,
+    heavy_attack_efficiency_pct: f64,
     reload_speed_pct: f64,
     punch_through: f64,
     status_duration_pct: f64,
@@ -1288,6 +1289,7 @@ fn add_mod_effect(
         "multishot" => bonuses.multishot_pct += pct,
         "fire rate" | "melee attack speed" => bonuses.fire_rate_pct += pct,
         "heavy attack wind up speed" => bonuses.heavy_attack_wind_up_speed_pct += pct,
+        "heavy attack efficiency" => bonuses.heavy_attack_efficiency_pct += pct,
         "reload speed" => bonuses.reload_speed_pct += pct,
         "status duration" => bonuses.status_duration_pct += pct,
         _ => {
@@ -1978,6 +1980,7 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
         "simulationDotElementDamageBonuses": dot_element_damage_bonuses,
         "finalFireRate": mode_fire_rate * (1.0 + bonuses.fire_rate_pct / 100.0),
         "heavyAttackWindUpSpeedPct": bonuses.heavy_attack_wind_up_speed_pct,
+        "heavyAttackEfficiencyPct": bonuses.heavy_attack_efficiency_pct.min(90.0),
         "baseFireRate": mode_fire_rate,
         "finalMultishot": mode_multishot * (1.0 + bonuses.multishot_pct / 100.0),
         "finalPunchThrough": selected_mode["punchThrough"].as_f64().unwrap_or(0.0)

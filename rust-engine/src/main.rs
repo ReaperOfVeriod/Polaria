@@ -491,7 +491,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     } else {
         Some(forced_status.to_string())
     };
-    let combo_multiplier = if is_heavy_attack {
+    let mut combo_multiplier = if is_heavy_attack {
         num(params, "heavyAttackComboMultiplier", 1.0).clamp(1.0, 12.0)
     } else {
         1.0
@@ -523,6 +523,8 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     .max(1.0);
     let noncrit_proc_chance = num(stats, "nonCritProcChance", 0.0).clamp(0.0, 1.0);
     let noncrit_proc_multiplier = 1.0 + num(stats, "nonCritProcDamagePct", 0.0).max(0.0) / 100.0;
+    let heavy_attack_efficiency = (num(stats, "heavyAttackEfficiencyPct", 0.0) / 100.0)
+        .clamp(0.0, 0.9);
     let mut damage_types = get_damage_types(stats);
     let raw_per_projectile: f64 = damage_types.iter().map(|(_, x)| *x).sum();
     let modded_base_damage = num(stats, "moddedBaseDamage", raw_per_projectile);
@@ -1053,6 +1055,11 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         }
         ammo -= ammo_consumption;
         next_shot += 1.0 / fire_rate + heavy_attack_wind_up;
+        if is_heavy_attack && heavy_attack_efficiency > 0.0 {
+            let combo_points = (combo_multiplier - 1.0) * 20.0;
+            let retained_points = (combo_points * heavy_attack_efficiency).floor();
+            combo_multiplier = (1.0 + (retained_points / 20.0).floor()).clamp(1.0, 12.0);
+        }
         if target.hp <= 0.0 && ttk.is_none() {
             ttk = Some(time);
         }

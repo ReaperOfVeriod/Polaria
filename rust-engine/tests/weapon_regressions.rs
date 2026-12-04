@@ -817,3 +817,31 @@ fn melee_elementalist_modifies_heavy_attack_wind_up_without_blocking_preview() {
     let first_hit = debug_events(&simulation, "Projectile Hit")[0];
     assert!((first_hit["time"].as_f64().unwrap() - 0.38333333333333336).abs() < 1e-6);
 }
+
+#[test]
+fn galvanized_reflex_retains_combo_after_heavy_attacks() {
+    let mods = ["Galvanized Reflex=10".to_string()];
+    let mut case = make_case_with_mods(
+        "Exalted Umbra Blade",
+        "heavy",
+        3.0,
+        None,
+        0,
+        &mods,
+    )
+    .unwrap();
+    assert_eq!(case["weaponStats"][0]["heavyAttackEfficiencyPct"], 50.0);
+    case["simulationParams"]["heavyAttackComboMultiplier"] = Value::from(12.0);
+    case["enemyConfig"]["hp"] = Value::from(1_000_000.0);
+    case["enemyConfig"]["armor"] = Value::from(0.0);
+    case["enemyConfig"]["shields"] = Value::from(0.0);
+    case["enemyConfig"]["overguard"] = Value::from(0.0);
+    case["weaponStats"][0]["finalCritChance"] = Value::from(0.0);
+
+    let simulation = simulate_batch(&case, 1, 20261204).unwrap();
+    let hits = debug_events(&simulation, "Projectile Hit");
+    assert!(hits.len() >= 2, "expected repeated heavy attacks: {hits:?}");
+    let first = hits[0]["damage"].as_f64().unwrap();
+    let second = hits[1]["damage"].as_f64().unwrap();
+    assert!((second / first - 0.5).abs() < 1e-6, "first={first}, second={second}");
+}

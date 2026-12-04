@@ -631,6 +631,14 @@
     const match = line?.match(/([+−-]?[0-9.]+)%\s*Heavy Attack Wind Up Speed/i);
     return total + (match ? Number(match[1].replace('−', '-')) : 0);
   }, 0));
+  const heavyAttackEfficiencyPct = $derived.by(() => Math.min(90, slots.reduce((total, slot) => {
+    if (!slot.mod) return total;
+    const mod = mods.find(item => item.name === slot.mod);
+    const stats = mod?.rankStats?.[Math.min(slot.rank, (mod.rankStats?.length ?? 1) - 1)] ?? [];
+    const line = stats.map(plainGameText).find(stat => /heavy attack efficiency/i.test(stat));
+    const match = line?.match(/([+−-]?[0-9.]+)%\s*Heavy Attack Efficiency/i);
+    return total + (match ? Number(match[1].replace('−', '-')) : 0);
+  }, 0)));
   const selectedAttack = $derived.by(() => {
     const attack = weaponProfile?.attackModes.find(mode => mode.id === attackMode);
     if (!attack) return null;
@@ -2163,7 +2171,7 @@
           <label class="field mechanic-field"><span>SLAM CAPACITOR CHARGES</span><select use:themedSelect value={slamCharges} onchange={(e) => { slamCharges = Number(e.currentTarget.value); result = null; }}>{#each Array.from({length: weaponProfile.slamCapacitor.maxCharges + 1}, (_, i) => i) as count}<option value={count}>{count} {count === 1 ? 'charge' : 'charges'} · +{count * weaponProfile.slamCapacitor.damageBonusPerCharge}% damage</option>{/each}</select><small>Consumed by this slam · +{slamCharges * weaponProfile.slamCapacitor.rangeBonusPerCharge} m radial range</small></label>
         {/if}
         {#if selectedAttack?.isHeavyAttack}
-          <label class="field mechanic-field"><span>HEAVY ATTACK COMBO MULTIPLIER</span><select use:themedSelect value={heavyComboMultiplier} onchange={(e) => { heavyComboMultiplier = Number(e.currentTarget.value); result = null; }}>{#each Array.from({length: 12}, (_, i) => i + 1) as tier}<option value={tier}>{tier}× damage</option>{/each}</select><small>At 0 combo the multiplier is 1×. Ready Steel’s +24 initial combo starts at 2×.</small></label>
+          <label class="field mechanic-field"><span>HEAVY ATTACK COMBO MULTIPLIER</span><select use:themedSelect value={heavyComboMultiplier} onchange={(e) => { heavyComboMultiplier = Number(e.currentTarget.value); result = null; }}>{#each Array.from({length: 12}, (_, i) => i + 1) as tier}<option value={tier}>{tier}× damage</option>{/each}</select><small>At 0 combo the multiplier is 1×. Ready Steel’s +24 initial combo starts at 2×.{#if heavyAttackEfficiencyPct > 0} This build retains {heavyAttackEfficiencyPct}% of remaining combo after each heavy attack (up to 90%).{/if}</small></label>
         {/if}
       {/if}
 
