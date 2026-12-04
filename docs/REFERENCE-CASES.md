@@ -2,46 +2,42 @@
 
 This is the evidence notebook for comparisons against the live game. Synthetic regressions verify that the engine follows its own documented rules; only a controlled game observation can promote a mechanic to **Verified**. See [coverage evidence labels](COVERAGE.md#evidence-labels).
 
-## First reference: unmodded Braton
+## Verified reference: unmodded Braton with Madurai on and off
 
-The first baseline is an unmodded standard Braton. It isolates weapon base stats, enemy scaling/armor, hit damage, criticals, and status before introducing loadout interactions.
+This paired reference isolates an unmodded standard Braton against a level-50 Lancer using Inaros. The user confirmed both in-game body-hit pairs: 22 non-critical / 35 critical with Madurai's Phoenix Talons at Rank 4, and 17 / 27 with Madurai removed. Inaros rules out a Warframe-specific damage passive as the source of the difference.
 
-| Input | Initial value | Capture/confirmation needed |
+| Input | Confirmed value | Record status |
 | --- | --- | --- |
-| Weapon | Braton (standard, not a variant) | Confirm rank and exact variant in Arsenal |
-| Weapon mods | None | Verify no installed mods, Arcane, Riven, or adapter effect |
-| Weapon level | Rank 30 | Capture Arsenal base damage, critical chance/multiplier, status chance, fire rate, magazine, reload |
-| Target | Lancer, level 50, normal path | Confirm exact Codex/Simulacrum enemy and displayed level |
-| Hit | Body, direct hit | Record damage numbers and whether a critical/status proc occurred |
-| External effects | None | Disable Warframe buffs, Focus, shards, companion effects, and target debuffs |
-| Game build | Pending | Record the current client build/update |
-| Expected app data | Polaria-data `v0.4.0`, engine schema 4 | This is the app's pinned artifact. Schema 5 is supported by code but is not the pinned release; record an explicit data override if a case uses it. |
+| Warframe | Inaros | Used to rule out Styanax's shield-based passive as the damage source |
+| Focus on case | Madurai, Phoenix Talons Rank 4 (+30%), unlocked | User-confirmed reference setting |
+| Focus off case | Madurai removed | User-confirmed reference setting |
+| Weapon | Standard Braton, not MK1/Prime/another variant | Confirmed by the selected simulator profile; rank does not affect damage |
+| Weapon mods / buffs | No weapon mods; no other damage buffs reported | Arcane, Riven, shard, companion and target-debuff states were not reported as active |
+| Target | Lancer, level 50, normal path | Wiki armor value 553; Polaria scales it to 553.7463 |
+| Hit | Body, direct hit | Both in-game hit pairs are user-confirmed |
+| Game build | Not recorded | Preserve this as missing version metadata; the damage match itself is user-confirmed |
+| Polaria version | Commit `538034e`; Polaria-data `v0.4.0`, engine schema 4 | Pinned artifact used by the app |
 
-This is a proposed reproducible setup, not an in-game-verified result. Do not compare one random hit against an average or a critical hit. Record several clean body hits or use a deterministic game-side condition; separate direct-hit, critical, and status-tick observations. Store the screenshot/video and exact conditions alongside the expected values before changing the engine.
+The user confirmed both pairs as **Verified**. The client build number remains unrecorded metadata. Damage values below are raw simulator values; the in-game display rounds them to integers. Keep normal and critical hit tiers separate from average DPS and status ticks.
 
-### Current Polaria output (not an in-game observation)
+### Paired Polaria output
 
-The selected UI defaults were traced through `makeBuildRequest`, the Tauri `build_result` command, the pinned schema-4 SQLite catalog, and the production simulator. The calculation regression now asserts this result using the pinned data and a fixed seed (`20261130`):
+The request was traced through the UI, Tauri `build_result` command, pinned schema-4 SQLite catalog, and production simulator. The Rust regression asserts the no-mod Braton hit pair with Phoenix Talons rank 4:
 
-| Output | Polaria result |
+| Focus state | In-game body hit (normal / crit) | Polaria raw damage (normal / crit) | Match |
+| --- | ---: | ---: | --- |
+| Madurai off | 17 / 27 | 17.11 / 27.37 | Yes, rounds to 17 / 27 |
+| Phoenix Talons Rank 4 on | 22 / 35 | 21.8 / 34.9 | Yes, rounds to 22 / 35 |
+
+| Reference stat | Polaria value |
 | --- | ---: |
 | Braton base damage | 24.0: Impact 7.92, Puncture 7.92, Slash 8.16 |
 | Critical chance / multiplier | 12% / 1.6× |
-| Status chance | 6% |
-| Fire rate / magazine / reload | 8.75/s / 45 / 2.0s |
-| Level-50 Lancer base stats | 100 Health / 100 Armor / 0 Shields |
-| Level-50 Lancer scaled stats (normal path) | 5,845.2207 Health / 553.7463 Armor / 0 Shields |
-| 30-run, 10-second mean simulated damage | 133.7325 DPS (sample standard deviation 7.000) |
+| Level-50 Lancer armor | 553.7463 (Wiki display: 553) |
 
-The first simulated projectile in the fixed-seed batch is a tier-1 critical and displays 27.4031 damage. That seeded hit is a regression anchor only; it is not the expected value of a normal non-critical hit and must not be compared to one arbitrary in-game number. A controlled in-game capture is still needed to establish whether the game agrees with the catalog values, enemy scaling, critical/status behavior, and average damage.
+Phoenix Talons is a passive physical-damage increase, not a Warframe damage buff, so the Inaros comparison is consistent. Its Wiki formula allocates the bonus across the weapon's physical types by their weighting ([Madurai · Phoenix Talons](https://wiki.warframe.com/w/Focus/Madurai)).
 
-### Styanax gameplay capture: useful observation, not a clean Braton baseline
-
-The 2026-12-04 capture shows Styanax Prime at 1,025 shields, a level-50 Lancer, and Braton hit numbers of 22 (normal) and 35 (critical). The paired Polaria screenshot uses a Braton with 24 base damage, no listed mods, and `+0.0%` weapon/loadout damage bonus; its modeled body hits are 17.11 / 27.37 (displayed 17 / 27). The capture does not show Braton mods, weapon Arcane stacks, or target debuffs, so it cannot yet be treated as the same build.
-
-The Lancer armor scaling and body multiplier match the current Wiki: 100 base armor scales to 553.746 at level 50, and the Lancer body multiplier is 1× ([Enemy Level Scaling](https://wiki.warframe.com/w/Enemy_Level_Scaling), [Lancer](https://wiki.warframe.com/w/Lancer)). Under Polaria's current armor curve this gives a 0.5924 health-damage factor. Styanax's Hoplite passive contributes about +25.6 percentage points of weapon critical chance at 1,025 shields ([Styanax passive](https://wiki.warframe.com/w/Passives)); it changes critical frequency, not the damage values of fixed normal/critical tiers. The `both` readout previously forced the displayed critical chance to 0%; the UI now keeps natural critical chance for the combat simulation and reports the separate forced-hit comparison.
-
-The observed 22/35 pair implies roughly 28% more base damage than the no-bonus Polaria case. One active max-rank Primary Merciless stack is a plausible contributor (+30% damage; [Primary Merciless](https://wiki.warframe.com/w/Primary_Merciless)), but the clip does not establish that it was equipped or active; do not assume it as a verified cause. Capture the Braton mod/Arcane screen and any active target debuff state before changing the no-bonus baseline.
+This confirms the direct-hit path for this setup. It does not by itself verify status procs, average DPS, other weapons, other Focus ranks, weapon mods, or all enemy defenses.
 
 ## Full-build candidate: Excalibur Umbra and Exalted Umbra Blade
 

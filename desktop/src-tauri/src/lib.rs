@@ -1179,7 +1179,7 @@ mod tests {
 
     #[test]
     fn pinned_unmodded_braton_reference_request_reaches_the_simulator() {
-        let request: BuildRequest = serde_json::from_value(json!({
+        let mut request_json = json!({
             "weapon": "Braton",
             "enemy": "Lancer",
             "level": 50,
@@ -1201,8 +1201,9 @@ mod tests {
             "loadoutBonuses": [],
             "enemyArmorReductionPct": 0.0,
             "loadoutContext": {}
-        }))
-        .expect("deserialize the unmodded Braton UI request");
+        });
+        let request: BuildRequest = serde_json::from_value(request_json.clone())
+            .expect("deserialize the unmodded Braton UI request");
 
         let result = build_result_from_database(request, &pinned_release_database()).unwrap();
         assert_eq!(result["case"]["weapon"]["name"], "Braton");
@@ -1228,6 +1229,18 @@ mod tests {
                 - 27.403086269528814)
                 .abs()
                 < 1e-9
+        );
+
+        request_json["critMode"] = json!("noncrit");
+        let request: BuildRequest = serde_json::from_value(request_json)
+            .expect("deserialize the no-Focus non-critical reference case");
+        let noncrit = build_result_from_database(request, &pinned_release_database()).unwrap();
+        let noncrit_hit = noncrit["simulation"]["runs"][0]["firstHitDamage"]
+            .as_f64()
+            .unwrap();
+        assert!(
+            (17.0..18.0).contains(&noncrit_hit),
+            "unexpected unbuffed non-critical hit: {noncrit_hit}"
         );
     }
 

@@ -190,6 +190,26 @@ test('Excalibur Umbra can record Warcry subsumed in ability slot 3 with Naramon'
   expect(request.loadoutBonuses).toContainEqual({ source: 'Warcry (Helminth active)', kind: 'fireRatePct', value: 30 });
 });
 
+test('Madurai Phoenix Talons rank and unlock state reach the damage request', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Focus' }).click();
+  await page.locator('.focus-page .polaria-select-trigger').first().click();
+  await page.getByRole('option', { name: 'Madurai' }).click();
+
+  const phoenixPanel = page.locator('.focus-node-panel').first();
+  await phoenixPanel.getByText('Phoenix Talons unlocked').click();
+  await phoenixPanel.locator('.polaria-select-trigger').click();
+  await page.getByRole('option', { name: 'Rank 4 · +30% physical damage' }).click();
+
+  await page.getByRole('button', { name: 'Damage simulation' }).click();
+  await page.getByRole('button', { name: 'Calculate first hit' }).click();
+  const request = await page.evaluate(() => window.__polariaE2E.calls.find(call => call.command === 'build_result')?.args.request);
+  expect(request.loadoutContext.focusSchool).toBe('Madurai');
+  expect(request.loadoutBonuses).toContainEqual({
+    source: 'Madurai · Phoenix Talons Rank 4', kind: 'phoenixTalonsPct', value: 30,
+  });
+});
+
 test('every top-level loadout and configuration screen opens', async ({ page }) => {
   await page.goto('/');
   const screens = [
