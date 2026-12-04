@@ -15,9 +15,23 @@ The first baseline is an unmodded standard Braton. It isolates weapon base stats
 | Hit | Body, direct hit | Record damage numbers and whether a critical/status proc occurred |
 | External effects | None | Disable Warframe buffs, Focus, shards, companion effects, and target debuffs |
 | Game build | Pending | Record the current client build/update |
-| Expected app data | Polaria-data `v0.4.0`, schema 4 | The app lockfile pins this release; update only by an intentional data refresh |
+| Expected app data | Polaria-data `v0.4.0`, engine schema 4 | This is the app's pinned artifact. Schema 5 is supported by code but is not the pinned release; record an explicit data override if a case uses it. |
 
 This is a proposed reproducible setup, not an in-game-verified result. Do not compare one random hit against an average or a critical hit. Record several clean body hits or use a deterministic game-side condition; separate direct-hit, critical, and status-tick observations. Store the screenshot/video and exact conditions alongside the expected values before changing the engine.
+
+## Full-build candidate: Excalibur Umbra and Exalted Umbra Blade
+
+The user supplied an in-game build to use after the Braton baseline. The corresponding app loadout was saved as **Excalibur Umbra · Warcry**. The screenshots establish these inputs, but they do not yet provide a target or a damage observation suitable for a parity claim:
+
+| Input | Captured from the supplied build | Still needed for a reference comparison |
+| --- | --- | --- |
+| Warframe | Excalibur Umbra, rank 30, 8 Forma; displayed Ability Strength 177%, Duration/Efficiency/Range 100%. | Confirm active loadout values after the app's catalog/data version is recorded. |
+| Abilities and Focus | Ability 3 is replaced with Helminth Warcry; Naramon is selected. | Confirm Warcry active state and any combo/trigger conditions for the observation. |
+| Warframe mods and Arcanes | The supplied screenshot shows Ready Steel, Primed Sure Footed, Umbral Intensify/Vitality/Fiber, Primed Flow, Hunter Adrenaline, Eternal War, Rapid Resilience, Chromatic Blade; Arcane Persistence and Arcane Blessing. | Capture exact ranks/settings in a structured record; screenshot rank labels are not a complete effect trace. |
+| Exalted weapon | Exalted Umbra Blade with Exalted Blade, Dispatch Overdrive, Sacrificial Pressure/Steel, Virulent Scourge, Volcanic Edge, Condition Overload, Melee Elementalist, Galvanized Reflex, and Life Strike visible. | Capture exact mod ranks, weapon attack mode, combo multiplier, and damage readout. |
+| Target and game build | Not specified in the supplied screenshots. | Record enemy, level, faction, Steel Path, body part, game update/build, and controlled hit conditions. |
+
+Use this as the full-loadout vertical slice once the baseline is recorded. Keep the unmodded Braton as the simpler first case: it isolates the core weapon/enemy path before the combined Warframe, Helminth, Focus, set-bonus, and Exalted-weapon interactions.
 
 ## Capture template for each mechanic
 
@@ -42,5 +56,5 @@ Keep one case focused on one mechanic where possible. Add the paired engine/UI r
 
 1. Unmodded Braton baseline: base profile, hit path, target scaling, crit and status rolls.
 2. One variable at a time: elemental composition, multishot, criticals, armor, shields, and status effects.
-3. Full loadout: use the user's selected Nova/Panzer build after the baseline and its exact configuration are captured.
+3. Full loadout: use the captured Excalibur Umbra / Warcry / Naramon / Exalted Umbra Blade build after the Braton baseline; fill its missing target, game-build, and damage-observation fields first.
 4. Stateful effects: kills, timed stacks, reloads, ability casts, companion precepts, and other triggers.

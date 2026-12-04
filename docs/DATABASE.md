@@ -48,7 +48,7 @@ The separate user database owns `saved_builds`, `reference_scenarios`, and `dama
 
 ## Limits
 
-This indexes fields that are present in the pinned data; it does not create missing formulas or mechanics. Descriptions and translated effects still need review, and a record being searchable does not mean the simulator models it. The source set currently lacks complete companion combat data, full ability behavior, and some weapon alternate-mode details. See [coverage and known gaps](COVERAGE.md). The app's current loadout editor still keeps build edits in memory; durable build saving is a follow-up feature.
+This indexes fields that are present in the pinned data; it does not create missing formulas or mechanics. Descriptions and translated effects still need review, and a record being searchable does not mean the simulator models it. The source set currently lacks complete companion combat data, full ability behavior, and some weapon alternate-mode details. See [coverage and known gaps](COVERAGE.md). Loadout edits are held in app state until the user saves them as a named build; named-build persistence is implemented in the separate user database and described in [LOADOUTS.md](LOADOUTS.md).
 
 ## Riven support
 
