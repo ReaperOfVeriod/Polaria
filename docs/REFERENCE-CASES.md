@@ -57,17 +57,21 @@ The production Tauri request path has a regression for the configuration: 11.4% 
 
 ## Full-build candidate: Excalibur Umbra and Exalted Umbra Blade
 
-The user supplied an in-game build to use after the Braton baseline. The corresponding app loadout was saved as **Excalibur Umbra · Warcry**. The screenshots establish these inputs, but they do not yet provide a target or a damage observation suitable for a parity claim:
+The saved app loadout is **Excalibur Umbra · Warcry**. The 69-second in-game recording `Screencast_20261204_212823.webm` fills in the target setup and shows the Exalted Blade stat panel. The clip was reviewed across its timeline, with the combat sequence sampled at 10 fps and key setup/impact frames inspected at full resolution.
 
-| Input | Captured from the supplied build | Still needed for a reference comparison |
+| Input | Captured value | Evidence status |
 | --- | --- | --- |
-| Warframe | Excalibur Umbra, rank 30, 8 Forma; displayed Ability Strength 177%, Duration/Efficiency/Range 100%. | Confirm active loadout values after the app's catalog/data version is recorded. |
-| Abilities and Focus | Ability 3 is replaced with Helminth Warcry; Naramon is selected. | Confirm Warcry active state and any combo/trigger conditions for the observation. |
-| Warframe mods and Arcanes | The supplied screenshot shows Ready Steel, Primed Sure Footed, Umbral Intensify/Vitality/Fiber, Primed Flow, Hunter Adrenaline, Eternal War, Rapid Resilience, Chromatic Blade; Arcane Persistence and Arcane Blessing. | Capture exact ranks/settings in a structured record; screenshot rank labels are not a complete effect trace. |
-| Exalted weapon | Exalted Umbra Blade with Exalted Blade, Dispatch Overdrive, Sacrificial Pressure/Steel, Virulent Scourge, Volcanic Edge, Condition Overload, Melee Elementalist, Galvanized Reflex, and Life Strike visible. | Capture exact mod ranks, weapon attack mode, combo multiplier, and damage readout. |
-| Target and game build | Not specified in the supplied screenshots. | Record enemy, level, faction, Steel Path, body part, game update/build, and controlled hit conditions. |
+| Game build | Latest live Warframe version at capture | User-confirmed; exact build label was not recorded. |
+| Warframe | Excalibur Umbra, rank 30, 8 Forma; displayed Ability Strength 177%, Duration/Efficiency/Range 100%. | In-game configuration panel in the recording. |
+| Abilities and Focus | Ability 3 replaced with Helminth Warcry; Naramon selected. | Configuration shown. Whether Warcry was active during any particular hit is not established by the clip. |
+| Warframe mods and Arcanes | Ready Steel, Primed Sure Footed, Umbral Intensify, Umbral Vitality, Umbral Fiber, Primed Flow, Hunter Adrenaline, Eternal War, Rapid Resilience, Chromatic Blade; Arcane Persistence and Arcane Blessing. | Shown in the in-game configuration. Their effects and activation state are not all established for the observed attacks. |
+| Exalted weapon | Exalted Umbra Blade, rank 10, with Exalted Blade, Dispatch Overdrive, Sacrificial Pressure, Sacrificial Steel, Virulent Scourge, Volcanic Edge, Condition Overload, Melee Elementalist, Galvanized Reflex, and Life Strike; Melee Influence equipped. | Shown in the in-game weapon configuration. The visible installed ranks are recorded below. |
+| Exalted Blade readout | Attack speed 0.917; range 2.8 m; slam attack 4,813.4; slide attack 5,157.2; combo duration 5 s; follow-through 100%; critical chance 56.2%; critical damage 8×; status 112.7%; Electricity 1,093.9; Gas 1,312.7; total damage 2,406.7. | In-game weapon stat panel before the combat sequence. This is a useful stat-parity target, separate from a hit-damage claim. |
+| Installed Exalted Blade mods | Exalted Blade rank 10; Dispatch Overdrive 9; Sacrificial Pressure 8; Sacrificial Steel 8; Virulent Scourge 4; Volcanic Edge 7; Condition Overload 8; Melee Elementalist 5; Galvanized Reflex 6; Life Strike 4. | Rank badges visible in the in-game configuration panel. |
+| Target | One Lancer, level 220; Steel Path off; AI paused; one of 20 enemy slots used. | Simulator-spawner panel in the recording. Other spawner toggles shown are off. |
+| Combat observation | Exalted Blade is active; the combo counter changes during repeated attacks. Floating damage values appear during the sequence, including overlapping hit/status numbers. | Not a controlled direct-hit observation: hit location, exact attack event, active Warcry/other buffs, target status history, and combo state at each number cannot be isolated. Do not mark damage parity verified from these numbers. |
 
-Use this as the full-loadout vertical slice after the modded Braton status case is completed. The unmodded Braton remains the isolated core weapon/enemy baseline before combined Warframe, Helminth, Focus, set-bonus, and Exalted-weapon interactions.
+This capture is enough to instantiate the full-build test inputs and gives us a concrete in-game Exalted Blade stat target. It is not enough to validate a single damage result because the fight combines repeated attacks, a changing combo counter, and unresolved buff/status state. The next vertical-slice step is to trace the captured weapon stats through the pinned catalog and request builder, then add a separate controlled hit assertion only for a hit whose event and active conditions are identifiable. The unmodded Braton remains the isolated core weapon/enemy baseline before combined Warframe, Helminth, Focus, set-bonus, and Exalted-weapon interactions.
 
 ## Capture template for each mechanic
 
@@ -92,6 +96,6 @@ Keep one case focused on one mechanic where possible. Add the paired engine/UI r
 
 1. Unmodded Braton baseline: base profile, hit path, target scaling, crit and status rolls.
 2. One variable at a time: elemental composition, multishot, criticals, armor, shields, and status effects.
-3. Finish the modded Braton case: capture an in-game body-hit value after the Tauforged Emerald reaches 13 Corrosive stacks, then compare the hit against Polaria with the same target state.
-4. Full loadout: use the captured Excalibur Umbra / Warcry / Naramon / Exalted Umbra Blade build after the Braton status case; fill its missing target, game-build, and damage-observation fields first.
+3. Verified modded Braton status case: preserve the recorded 83/133 body-hit result after 13 Corrosive stacks and 98% armor strip as a regression reference.
+4. Full loadout: trace the recorded Excalibur Umbra / Warcry / Naramon / Exalted Umbra Blade weapon-stat readout through catalog, request, and simulator. Use a distinct controlled hit for damage parity; the level-220 Lancer capture establishes the scenario but its mixed attack sequence is not a single-hit reference.
 5. Stateful effects: kills, timed stacks, reloads, ability casts, companion precepts, and other triggers.
