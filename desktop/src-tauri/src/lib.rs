@@ -605,6 +605,7 @@ fn apply_loadout_effects(
     let mut extra_reload_speed_pct = 0.0;
     let mut noncrit_proc_chance: f64 = 0.0;
     let mut noncrit_proc_damage_pct: f64 = 0.0;
+    let mut phoenix_talons_pct = 0.0;
     let mut elemental_bonuses = Vec::new();
     let mut physical_bonuses = Vec::new();
     let mut sources = Vec::new();
@@ -687,6 +688,7 @@ fn apply_loadout_effects(
                     .ok_or_else(|| format!("{} needs a physical damage type", bonus.source))?;
                 physical_bonuses.push((element.to_string(), bonus.value));
             }
+            "phoenixTalonsPct" => phoenix_talons_pct += bonus.value,
             _ => {
                 return Err(format!(
                     "{} uses an unknown loadout bonus type",
@@ -732,6 +734,36 @@ fn apply_loadout_effects(
             let added = base_amount * damage_factor * pct / 100.0;
             let previous = types.get(kind).and_then(Value::as_f64).unwrap_or(0.0);
             types.insert(kind.clone(), json!((previous + added).max(0.0)));
+        }
+        if phoenix_talons_pct != 0.0 {
+            // Phoenix Talons adds a flat physical-damage bonus after physical
+            // mods. The bonus is based on total modded weapon damage (including
+            // elemental damage), then split by the weapon's physical-type
+            // weighting. Using the resolved physical components also lets
+            // physical-damage mods change that weighting.
+            let physical_weights = ["Impact", "Puncture", "Slash"]
+                .into_iter()
+                .filter_map(|kind| {
+                    types
+                        .get(kind)
+                        .and_then(Value::as_f64)
+                        .map(|amount| (kind, amount))
+                })
+                .filter(|(_, amount)| *amount > 0.0)
+                .collect::<Vec<_>>();
+            let physical_total = physical_weights
+                .iter()
+                .map(|(_, amount)| amount)
+                .sum::<f64>();
+            let all_damage_total = types.values().filter_map(Value::as_f64).sum::<f64>();
+            if physical_total > 0.0 && all_damage_total > 0.0 {
+                for (kind, amount) in physical_weights {
+                    let weight = amount / physical_total;
+                    let added = all_damage_total * phoenix_talons_pct / 100.0 * weight;
+                    let previous = types.get(kind).and_then(Value::as_f64).unwrap_or(0.0);
+                    types.insert(kind.to_string(), json!((previous + added).max(0.0)));
+                }
+            }
         }
         // Negative Riven or loadout elemental values can reduce a type, but
         // damage types cannot contribute negative damage to totals or proc rolls.
@@ -1108,6 +1140,44 @@ mod tests {
     }
 
     #[test]
+    fn madurai_phoenix_talons_adds_total_damage_using_physical_type_weights() {
+        let mut case = json!({
+            "attackProfile": {"baseDamage": 30.0, "damageByType": {"Impact": 8.0, "Puncture": 4.0, "Slash": 8.0, "Heat": 10.0}},
+            "weapon": {"baseDamageTotal": 30.0, "baseDamageByType": {"Impact": 8.0, "Puncture": 4.0, "Slash": 8.0, "Heat": 10.0}},
+            "enemyConfig": {"armor": 0.0, "faction": "Grineer"},
+            "enemyProfile": {"scaledStats": {"armor": 0.0}},
+            "simulationParams": {},
+            "weaponStats": [{
+                "moddedBaseDamage": 30.0,
+                "finalDamageTypes": {"Impact": 8.0, "Puncture": 4.0, "Slash": 8.0, "Heat": 10.0},
+                "finalCritChance": 0.0,
+                "finalCritMultiplier": 1.0,
+                "finalStatusChance": 0.0,
+                "finalFireRate": 1.0,
+                "finalMultishot": 1.0
+            }]
+        });
+        let bonuses = [LoadoutBonus {
+            source: "Madurai · Phoenix Talons Rank 4".into(),
+            kind: "phoenixTalonsPct".into(),
+            value: 30.0,
+            element: None,
+            chance: None,
+        }];
+
+        apply_loadout_effects(&mut case, &bonuses, 0.0).unwrap();
+
+        for (kind, expected) in [("Impact", 11.6), ("Puncture", 5.8), ("Slash", 11.6)] {
+            let actual = case["weaponStats"][0]["finalDamageTypes"][kind]
+                .as_f64()
+                .unwrap();
+            assert!((actual - expected).abs() < 1e-9, "{kind}: {actual}");
+        }
+        assert_eq!(case["weaponStats"][0]["finalDamageTypes"]["Heat"], 10.0);
+        assert_eq!(case["loadoutBonusEffects"][0]["kind"], "phoenixTalonsPct");
+    }
+
+    #[test]
     fn pinned_unmodded_braton_reference_request_reaches_the_simulator() {
         let request: BuildRequest = serde_json::from_value(json!({
             "weapon": "Braton",
@@ -1158,6 +1228,66 @@ mod tests {
                 - 27.403086269528814)
                 .abs()
                 < 1e-9
+        );
+    }
+
+    #[test]
+    fn madurai_phoenix_talons_brings_unmodded_braton_hits_to_reference_range() {
+        let mut request_json = json!({
+            "weapon": "Braton",
+            "enemy": "Lancer",
+            "level": 50,
+            "steelPath": false,
+            "mods": [],
+            "hitZone": "body",
+            "critMode": "crit",
+            "targetPrimed": false,
+            "incarnonAdapterInstalled": false,
+            "valenceElement": null,
+            "valenceBonusPct": 0.0,
+            "headshotMultiplier": 3.0,
+            "samples": 1,
+            "simulationSeconds": 1.0,
+            "targetCount": 1,
+            "attackMode": "default",
+            "slamCapacitorCharges": 0,
+            "heavyAttackComboMultiplier": 1.0,
+            "loadoutBonuses": [{
+                "source": "Madurai · Phoenix Talons Rank 4",
+                "kind": "phoenixTalonsPct",
+                "value": 30.0,
+                "element": null,
+                "chance": null
+            }],
+            "enemyArmorReductionPct": 0.0,
+            "loadoutContext": {}
+        });
+        let request: BuildRequest = serde_json::from_value(request_json.clone())
+            .expect("deserialize an unmodded Braton with max-rank Phoenix Talons");
+
+        let result = build_result_from_database(request, &pinned_release_database()).unwrap();
+        let crit_hit = result["simulation"]["runs"][0]["firstHitDamage"]
+            .as_f64()
+            .unwrap();
+        assert!(
+            (34.8..35.0).contains(&crit_hit),
+            "unexpected first critical hit: {crit_hit}"
+        );
+        assert_eq!(
+            result["case"]["loadoutBonusEffects"][0]["kind"],
+            "phoenixTalonsPct"
+        );
+
+        request_json["critMode"] = json!("noncrit");
+        let request: BuildRequest = serde_json::from_value(request_json)
+            .expect("deserialize the non-critical reference case");
+        let result = build_result_from_database(request, &pinned_release_database()).unwrap();
+        let noncrit_hit = result["simulation"]["runs"][0]["firstHitDamage"]
+            .as_f64()
+            .unwrap();
+        assert!(
+            (21.7..22.0).contains(&noncrit_hit),
+            "unexpected first non-critical hit: {noncrit_hit}"
         );
     }
 

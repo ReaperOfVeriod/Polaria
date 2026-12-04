@@ -155,6 +155,8 @@
   let slingStrengthRank = $state(0);
   let slingStrengthUnlocked = $state(false);
   let slingStrengthActive = $state(false);
+  let phoenixTalonsRank = $state(0);
+  let phoenixTalonsUnlocked = $state(false);
   let shardEditorOpen = $state(false);
   let frameArcanes = $state([{ name: 'none', active: false }, { name: 'none', active: false }]);
   let frameArcaneEditorOpen = $state(false);
@@ -269,6 +271,8 @@
   const slingStrengthRanks = [{ bonus: 10, duration: 5 }, { bonus: 20, duration: 10 }, { bonus: 30, duration: 15 }, { bonus: 40, duration: 20 }];
   const currentSlingStrength = $derived(slingStrengthRanks[Math.max(0, Math.min(3, Number(slingStrengthRank) || 0))]);
   const activeSlingStrengthBonus = $derived(focusSchool === 'Madurai' && slingStrengthUnlocked && slingStrengthActive ? currentSlingStrength.bonus : 0);
+  const phoenixTalonsRanks = [5, 10, 20, 30];
+  const currentPhoenixTalonsBonus = $derived(phoenixTalonsRanks[Math.max(0, Math.min(3, Number(phoenixTalonsRank) || 0))]);
   let abilityStrength = $derived(100 + (includeFrameMods ? warframeSlots.reduce((sum, slot) => sum + frameModStat(slot, 'Ability Strength'), 0) + frameModStat(warframeExilus, 'Ability Strength') : 0) + (includeAuras && equippedAuraSlots.some(slot => slot.mod === 'Growing Power') && growingPowerActive ? auraPercent(equippedAuraSlots.find(slot => slot.mod === 'Growing Power')!, 'Ability Strength') : 0) + (includeShards ? shards.reduce((sum, shard) => shard.effect === 'crimsonStrength' ? sum + (shard.tauforged ? 15 : 10) : 0, 0) : 0) + activeSlingStrengthBonus + (includeAbilities && powerDrainEquipped && powerDrainReady ? 50 : 0));
   const warframeStatValues = $derived.by(() => {
     const base = data?.warframeStats?.[warframe];
@@ -530,6 +534,7 @@
   const loadoutBonuses = $derived.by(() => {
     const bonuses: { source: string; kind: string; value: number; element?: string; chance?: number }[] = [];
     const melee = weaponProfile?.isMelee ?? false;
+    if (focusSchool === 'Madurai' && phoenixTalonsUnlocked) bonuses.push({ source: `Madurai · Phoenix Talons Rank ${Number(phoenixTalonsRank) + 1}`, kind: 'phoenixTalonsPct', value: currentPhoenixTalonsBonus });
     if (includeFrameMods) bonuses.push(...styanaxPassiveBonuses(warframe, warframeStatValues?.shield ?? 0));
     const steelChargeAura = equippedAuraSlots.find(slot => slot.mod === 'Steel Charge');
     if (includeAuras && steelChargeAura && melee) bonuses.push({ source: 'Steel Charge', kind: 'damagePct', value: auraPercent(steelChargeAura, 'Melee Damage') });
@@ -1562,7 +1567,7 @@
       weaponExilusBuilds, weaponExilusAdapters, weaponArcaneConfigs,
       incarnonConfigs, adversaryWeaponConfigs, slamCharges, heavyComboMultiplier,
       warframe, warframeBuilds, warframeSlots, warframeExilus, warframeRank, warframeForma,
-      auraSlot, auraSlot2, activeAbilities, activeWarframeAugments, companion, companionView, companionBuilds, companionWeaponBuilds, companionWeaponSelections, focusSchool, slingStrengthRank, slingStrengthUnlocked, slingStrengthActive, parazon, parazonSlots, powerDrainReady,
+      auraSlot, auraSlot2, activeAbilities, activeWarframeAugments, companion, companionView, companionBuilds, companionWeaponBuilds, companionWeaponSelections, focusSchool, slingStrengthRank, slingStrengthUnlocked, slingStrengthActive, phoenixTalonsRank, phoenixTalonsUnlocked, parazon, parazonSlots, powerDrainReady,
       shards, frameArcanes, enemy, level, steelPath,
       targetPrimed, hitZone, critMode, simulationSeconds, headMultiplier, slots, rivenBuilds,
       targetSequenceCount,
@@ -1600,6 +1605,7 @@
       includeArcanes: true, includeCompanionEffects: true,
       companionView: 'companion', companionBuilds: {}, companionWeaponBuilds: {}, companionWeaponSelections: {},
       slingStrengthRank: 0, slingStrengthUnlocked: false, slingStrengthActive: false,
+      phoenixTalonsRank: 0, phoenixTalonsUnlocked: false,
       parazonSlots: Array.from({ length: 3 }, () => ({ mod: '', rank: 0, polarity: '' })),
       powerDrainReady: false,
       level: 50, simulationSeconds: 10, targetSequenceCount: 1, headMultiplier: 3, hitZone: 'body', critMode: 'normal',
@@ -1622,6 +1628,7 @@
     if (!isSavedSlot(build.warframeExilus) || !isSavedSlot(build.auraSlot) || (build.auraSlot2 != null && !isSavedSlot(build.auraSlot2))) throw new Error('This saved loadout has invalid Aura or Exilus slot data.');
     if (!Array.isArray(build.activeAbilities) || build.activeAbilities.length !== 4 || build.activeAbilities.some((item: any) => !isPlainRecord(item) || typeof item.kind !== 'string' || typeof item.active !== 'boolean' || typeof item.subsumed !== 'boolean' || !Number.isFinite(item.stacks))) throw new Error('This saved loadout has invalid ability settings.');
     if (!Number.isInteger(build.slingStrengthRank) || build.slingStrengthRank < 0 || build.slingStrengthRank > 3 || typeof build.slingStrengthUnlocked !== 'boolean' || typeof build.slingStrengthActive !== 'boolean') throw new Error('This saved loadout has invalid Focus settings.');
+    if (!Number.isInteger(build.phoenixTalonsRank) || build.phoenixTalonsRank < 0 || build.phoenixTalonsRank > 3 || typeof build.phoenixTalonsUnlocked !== 'boolean') throw new Error('This saved loadout has invalid Focus settings.');
     if (!Number.isFinite(build.level) || !Number.isFinite(build.simulationSeconds) || !Number.isFinite(build.targetSequenceCount) || !Number.isFinite(build.headMultiplier) || !Number.isFinite(build.weaponRank) || !Number.isFinite(build.masteryRank) || !Number.isFinite(build.warframeRank) || !Number.isFinite(build.warframeForma) || !Number.isFinite(build.slamCharges) || !Number.isFinite(build.heavyComboMultiplier)) throw new Error('This saved loadout has invalid numeric settings.');
     const requiredFlags = ['steelPath', 'targetPrimed', 'catalyst', 'includeFrameMods', 'includeAbilities', 'includeAuras', 'includeShards', 'includeArcanes', 'includeCompanionEffects', 'powerDrainReady'];
     if (requiredFlags.some(key => typeof build[key] !== 'boolean') || typeof build.growingPowerActive !== 'boolean') throw new Error('This saved loadout has invalid calculation settings.');
@@ -1661,7 +1668,7 @@
       warframe = build.warframe; warframeBuilds = build.warframeBuilds; warframeSlots = build.warframeSlots;
       warframeExilus = build.warframeExilus; warframeRank = build.warframeRank; warframeForma = build.warframeForma;
       auraSlot = build.auraSlot; auraSlot2 = build.auraSlot2 ?? build.warframeBuilds?.[build.warframe]?.aura2 ?? { mod: '', rank: 0, polarity: '' }; activeAbilities = build.activeAbilities; activeWarframeAugments = build.activeWarframeAugments;
-      companion = build.companion; companionView = build.companionView ?? 'companion'; companionBuilds = build.companionBuilds ?? {}; companionWeaponBuilds = build.companionWeaponBuilds ?? {}; companionWeaponSelections = build.companionWeaponSelections ?? {}; focusSchool = build.focusSchool; slingStrengthRank = build.slingStrengthRank; slingStrengthUnlocked = build.slingStrengthUnlocked; slingStrengthActive = build.slingStrengthActive; parazon = build.parazon; parazonSlots = build.parazonSlots; powerDrainReady = build.powerDrainReady;
+      companion = build.companion; companionView = build.companionView ?? 'companion'; companionBuilds = build.companionBuilds ?? {}; companionWeaponBuilds = build.companionWeaponBuilds ?? {}; companionWeaponSelections = build.companionWeaponSelections ?? {}; focusSchool = build.focusSchool; slingStrengthRank = build.slingStrengthRank; slingStrengthUnlocked = build.slingStrengthUnlocked; slingStrengthActive = build.slingStrengthActive; phoenixTalonsRank = build.phoenixTalonsRank; phoenixTalonsUnlocked = build.phoenixTalonsUnlocked; parazon = build.parazon; parazonSlots = build.parazonSlots; powerDrainReady = build.powerDrainReady;
       shards = normalizeShards(build.shards); frameArcanes = build.frameArcanes ?? [{ name: 'none', active: false }, { name: 'none', active: false }];
       enemy = build.enemy; level = build.level; steelPath = build.steelPath;
       targetPrimed = build.targetPrimed; hitZone = build.hitZone; critMode = build.critMode;
@@ -2426,6 +2433,13 @@
         <section class="panel focus-data-unavailable"><b>Focus tree data needs a schema v4 artifact.</b><p>This app is still using its pinned data release. The v4 reader is ready; the current release does not include the Focus school tables yet.</p></section>
       {/if}
       {#if focusSchool === 'Madurai'}
+        <section class="panel focus-node-panel">
+          <div class="subsection-heading"><b>MADURAI · PHOENIX TALONS</b><small>{phoenixTalonsUnlocked ? `+${currentPhoenixTalonsBonus}% physical damage` : 'Not unlocked'}</small></div>
+          <div class="focus-node-controls">
+            <label class="steel-toggle"><input type="checkbox" checked={phoenixTalonsUnlocked} onchange={(event) => { phoenixTalonsUnlocked = event.currentTarget.checked; result = null; }}/><span class="switch"></span><span><b>Phoenix Talons unlocked</b><small>Applies physical damage to Warframe and Exalted weapons; it does not boost damaging abilities.</small></span></label>
+            <label class="field"><span>NODE RANK</span><select use:themedSelect bind:value={phoenixTalonsRank} disabled={!phoenixTalonsUnlocked} onchange={() => result = null}>{#each phoenixTalonsRanks as bonus, index}<option value={index}>Rank {index + 1} · +{bonus}% physical damage</option>{/each}</select></label>
+          </div>
+        </section>
         <section class="panel focus-node-panel">
           <div class="subsection-heading"><b>MADURAI · SLING STRENGTH</b><small>{slingStrengthUnlocked ? `+${currentSlingStrength.bonus}% for ${currentSlingStrength.duration}s` : 'Not unlocked'}</small></div>
           <div class="focus-node-controls">
