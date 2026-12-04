@@ -824,6 +824,18 @@ fn parse_percent_effect(stat: &str) -> Result<(f64, String), String> {
     Ok((pct, clean_mod_label(label)))
 }
 
+fn is_conditional_mod_effect(stat: &str) -> bool {
+    // Public Export stores trigger text and the conditional bonus in one stat
+    // string (for example, Galvanized Chamber's "On Kill:\r\n+30%...").
+    // Keep these effects in the equipped-mod metadata, but don't apply them to
+    // the always-active weapon preview until the calculation has a matching
+    // condition/state enabled.
+    stat.trim_start()
+        .lines()
+        .next()
+        .is_some_and(|line| line.trim_end().ends_with(':'))
+}
+
 fn reload_time_after_speed_bonus(base_reload: f64, reload_speed_pct: f64) -> Result<f64, String> {
     let multiplier = 1.0 + reload_speed_pct / 100.0;
     if multiplier <= 0.0 {
@@ -1241,6 +1253,9 @@ fn resolve_mods(
             return Err(format!("{name} has no supported stats at rank {rank}"));
         }
         for stat in &effects {
+            if is_conditional_mod_effect(stat) {
+                continue;
+            }
             add_mod_effect(&mut bonuses, stat)
                 .map_err(|error| format!("{name} rank {rank}: {error}"))?;
         }
