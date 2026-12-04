@@ -2430,7 +2430,7 @@
           {#if selectedFocusSchool.artifact}<p class="fineprint">Tauron artifact: {selectedFocusSchool.artifact.name}. {selectedFocusSchool.payload.artifactModel?.modSlots ?? 6} mod slots and {selectedFocusSchool.payload.artifactModel?.arcaneSlots ?? 1} Arcane slot.</p>{/if}
         </section>
       {:else}
-        <section class="panel focus-data-unavailable"><b>Focus tree data needs a schema v4 artifact.</b><p>This app is still using its pinned data release. The v4 reader is ready; the current release does not include the Focus school tables yet.</p></section>
+        <section class="panel focus-data-unavailable"><b>Focus tree data needs a schema v5 artifact.</b><p>This app is still using an older pinned data release. The v5 reader is ready; update the bundled Polaria-data release to include Focus school tables.</p></section>
       {/if}
       {#if focusSchool === 'Madurai'}
         <section class="panel focus-node-panel">

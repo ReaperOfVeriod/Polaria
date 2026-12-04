@@ -16,7 +16,7 @@ This paired reference isolates an unmodded standard Braton against a level-50 La
 | Target | Lancer, level 50, normal path | Wiki armor value 553; Polaria scales it to 553.7463 |
 | Hit | Body, direct hit | Both in-game hit pairs are user-confirmed |
 | Game build | Not recorded | Preserve this as missing version metadata; the damage match itself is user-confirmed |
-| Polaria version | Commit `538034e`; Polaria-data `v0.4.0`, engine schema 4 | Pinned artifact used by the app |
+| Polaria version | Commit `538034e`; Polaria-data `v0.4.0`, engine schema 4 | Historical artifact used when this case was recorded |
 
 The user confirmed both pairs as **Verified**. The client build number remains unrecorded metadata. Damage values below are raw simulator values; the in-game display rounds them to integers. Keep normal and critical hit tiers separate from average DPS and status ticks.
 

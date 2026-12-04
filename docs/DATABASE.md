@@ -1,6 +1,6 @@
 # Local game-data database
 
-The app reads a versioned, immutable SQLite game-data artifact built by [Polaria-data](https://github.com/ReaperOfVeriod/Polaria-data). This separates reviewed upstream snapshots and their provenance from the app and from user-owned data. The currently pinned release is recorded in `polaria-data.lock.json` (Polaria-data `v0.4.0`, engine schema 4). The desktop opens the bundled catalog read-only and requires no indexing at startup; older v1 local indexes are a compatibility path for the legacy CLI, not the desktop's source of truth.
+The app reads a versioned, immutable SQLite game-data artifact built by [Polaria-data](https://github.com/ReaperOfVeriod/Polaria-data). This separates reviewed upstream snapshots and their provenance from the app and from user-owned data. The currently pinned release is recorded in `polaria-data.lock.json` (Polaria-data `v0.5.0`, engine schema 5). The desktop opens the bundled catalog read-only and requires no indexing at startup; older v1 local indexes are a compatibility path for the legacy CLI, not the desktop's source of truth.
 
 ## What is indexed
 
@@ -8,13 +8,13 @@ The global search covers normalized weapons, mods, Warframes and abilities, comp
 
 ## Where it lives
 
-- Game data: the bundled `engine-data/polaria-data.sqlite3` when present. For development, run `python3 scripts/fetch_data_artifact.py` to download and verify the release pinned in `polaria-data.lock.json` into `rust-engine/data/release/`. Runtime selection order is explicit `POLARIA_DATA_DB`, explicit `POLARIA_DATA_DIR`, the development pinned release, the bundled release, then legacy indexes. The old `data/ability-scaling.sqlite3` is fallback-only; it must not shadow the schema-v4 release. Set `POLARIA_DATA_DB` to a custom artifact or `POLARIA_DATA_DIR` to a Polaria-data checkout to override it.
+- Game data: the bundled `engine-data/polaria-data.sqlite3` when present. For development, run `python3 scripts/fetch_data_artifact.py` to download and verify the release pinned in `polaria-data.lock.json` into `rust-engine/data/release/`. Runtime selection order is explicit `POLARIA_DATA_DB`, explicit `POLARIA_DATA_DIR`, the development pinned release, the bundled release, then legacy indexes. The old `data/ability-scaling.sqlite3` is fallback-only; it must not shadow the schema-v5 release. Set `POLARIA_DATA_DB` to a custom artifact or `POLARIA_DATA_DIR` to a Polaria-data checkout to override it.
 - User data: Tauri's OS-specific application data directory as `polaria-user.sqlite3`. Saved loadouts and future user-owned records live here, separate from the read-only game catalog.
 - Legacy CLI index: `rust-engine/data/local-index.sqlite3` remains available for the existing indexing CLI and compatibility fallback.
 
 The Tauri application identifier remains `com.reaper.warframedamagelab`, preserving the existing OS-specific user-data directory. On first launch with the split storage, saved builds and related user tables are copied idempotently from the previous combined database; the original file is left in place.
 
-Warframe base stats are currently read from the bundled/development Digital Extremes Public Export JSON, while abilities, Wiki scaling, and Focus catalogs come from the selected SQLite artifact. This is a known source-coherence gap: these inputs need to move into the same versioned Polaria-data database so one selected release fully determines the game catalog.
+Warframe base stats, abilities, Wiki scaling, and Focus catalogs come from the selected SQLite artifact, so one pinned Polaria-data release determines these game inputs together.
 
 For local development with the pinned private release, authenticate with `gh auth login`, then fetch the artifact and start the app:
 
