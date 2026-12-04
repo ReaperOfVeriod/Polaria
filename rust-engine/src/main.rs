@@ -530,6 +530,11 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     let sim_scale = num(stats, "simulationAdditiveDamageBonus", 0.0);
     let enemy = input.get("enemyConfig").unwrap_or(&Value::Null);
     let faction = strv(enemy, "faction", "");
+    let sentient_mod_scale = if faction.eq_ignore_ascii_case("sentient") {
+        (1.0 + num(stats, "simulationSentientDamageBonus", 0.0)).max(0.0)
+    } else {
+        1.0
+    };
     let headshot_chance = num(
         params,
         "headshotChance",
@@ -540,6 +545,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     let global_scale = (1.0 + sim_scale).max(0.0)
         * num(enemy, "damageResistance", 1.0).max(0.0)
         * (1.0 + num(stats, "simulationFactionDamageBonus", 0.0))
+        * sentient_mod_scale
         * (1.0 + num(stats, "simulationMultiplicativeDamageBonus", 0.0))
         * (1.0 + num(stats, "simulationTargetDamageVulnerability", 0.0));
     let direct_damage_scale =
@@ -547,7 +553,8 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     let status_damage_scale = (1.0 + num(stats, "simulationStatusDamageBonus", 0.0)).max(0.0);
     // Faction bonuses are part of Modded Base Damage and are applied again
     // to weapon-generated status damage, matching the Wiki's DoT formulas.
-    let status_faction_scale = (1.0 + num(stats, "simulationFactionDamageBonus", 0.0)).max(0.0);
+    let status_faction_scale =
+        (1.0 + num(stats, "simulationFactionDamageBonus", 0.0)).max(0.0) * sentient_mod_scale;
     let status_chance = (num(
         stats,
         "simulationPerProjectileStatusChance",
@@ -587,9 +594,10 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         )),
         viral_expires: Vec::new(),
         corrosive_expires: Vec::new(),
-        corrosive_stack_cap: 10 + num(stats, "simulationCorrosiveStatusStackBonus", 0.0)
-            .round()
-            .clamp(0.0, 15.0) as usize,
+        corrosive_stack_cap: 10
+            + num(stats, "simulationCorrosiveStatusStackBonus", 0.0)
+                .round()
+                .clamp(0.0, 15.0) as usize,
         magnetic_expires: Vec::new(),
         tau_expires: Vec::new(),
         cold_expires: Vec::new(),
@@ -664,9 +672,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         target
             .magnetic_expires
             .retain(|expires| *expires > time + 1e-9);
-        target
-            .tau_expires
-            .retain(|expires| *expires > time + 1e-9);
+        target.tau_expires.retain(|expires| *expires > time + 1e-9);
         target.update_cold(time, status_duration_multiplier);
         target.update_heat_strip(time);
         dots.append(&mut target.pending_dots);
@@ -678,12 +684,14 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                 let formula = d.fixed_per_tick.is_none();
                 let amount = d.fixed_per_tick.unwrap_or(d.seed);
                 let group = if grouped {
-                    tick_groups.iter_mut().find(|(status, tick_time, _, multiplier, is_formula, _, _)| {
-                        status == &d.status
-                            && (*tick_time - d.next_tick).abs() <= 1e-9
-                            && *is_formula == formula
-                            && (!formula || (d.tick_multiplier - *multiplier).abs() <= 1e-9)
-                    })
+                    tick_groups.iter_mut().find(
+                        |(status, tick_time, _, multiplier, is_formula, _, _)| {
+                            status == &d.status
+                                && (*tick_time - d.next_tick).abs() <= 1e-9
+                                && *is_formula == formula
+                                && (!formula || (d.tick_multiplier - *multiplier).abs() <= 1e-9)
+                        },
+                    )
                 } else {
                     None
                 };
@@ -715,13 +723,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             } else {
                 amount
             };
-            let dealt = apply_damage(
-                &mut target,
-                damage,
-                bypass_armor,
-                bypass_shields,
-                tick_time,
-            );
+            let dealt = apply_damage(&mut target, damage, bypass_armor, bypass_shields, tick_time);
             if target.hp <= 0.0 && ttk.is_none() {
                 ttk = Some(tick_time);
             }
@@ -779,8 +781,8 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         }
         let active_multishot =
             multishot * (1.0 + galvanized_stacks as f64 * galvanized_per_stack / 100.0);
-        let pellets = active_multishot.floor() as u32
-            + u32::from(rng.unit() < active_multishot.fract());
+        let pellets =
+            active_multishot.floor() as u32 + u32::from(rng.unit() < active_multishot.fract());
         let mut shot_raw = 0.0;
         // Same-target copies from a continuous weapon form one damage tick.
         // Ordinary projectiles continue to resolve as independent hit groups.
@@ -932,7 +934,8 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                 incoming_status_chance
             };
             let mut proc_types = roll_status_types(&mut rng, merged_status_chance, &damage_types);
-            if let Some(forced_procs) = attack_profile.get("forcedProcs").and_then(Value::as_array) {
+            if let Some(forced_procs) = attack_profile.get("forcedProcs").and_then(Value::as_array)
+            {
                 proc_types.extend(
                     forced_procs
                         .iter()
@@ -961,9 +964,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                 );
             }
             for status in &proc_types {
-                if status == "Gas"
-                    && dots.iter().filter(|dot| dot.status == "Gas").count() >= 10
-                {
+                if status == "Gas" && dots.iter().filter(|dot| dot.status == "Gas").count() >= 10 {
                     continue;
                 }
                 apply_status_stack(&mut target, status, time, status_duration_multiplier);
@@ -981,10 +982,15 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                         * status_damage_scale
                         * dot_element_multiplier(stats, status)
                         * type_multiplier(&faction, status);
-                    let seed =
-                        modded_base_damage * merged_damage_scale * beam_damage_scale * global_scale
-                            * crit_factor * head_mult * combo_multiplier * slam_multiplier
-                            * noncrit_proc_factor;
+                    let seed = modded_base_damage
+                        * merged_damage_scale
+                        * beam_damage_scale
+                        * global_scale
+                        * crit_factor
+                        * head_mult
+                        * combo_multiplier
+                        * slam_multiplier
+                        * noncrit_proc_factor;
                     let merged_heat = if status == "Heat" {
                         if let Some(heat) = dots.iter_mut().find(|dot| dot.status == "Heat") {
                             // Heat adds each seed into the shared tick group;

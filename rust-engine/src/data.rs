@@ -783,6 +783,7 @@ pub fn update_enemy_wiki(root: &Path) -> Result<Value, String> {
 #[derive(Default)]
 struct ModBonuses {
     damage_pct: f64,
+    sentient_damage_pct: f64,
     status_damage_pct: f64,
     critical_chance_pct: f64,
     critical_damage_pct: f64,
@@ -1226,11 +1227,25 @@ fn resolve_mod<'a>(
     Ok(matching[0])
 }
 
-fn add_mod_effect(bonuses: &mut ModBonuses, stat: &str) -> Result<(), String> {
+fn add_mod_effect(
+    bonuses: &mut ModBonuses,
+    stat: &str,
+    set_bonus_multiplier: f64,
+) -> Result<(), String> {
     // Punch Through is measured in meters rather than percent. It does not
     // change a single-target hit's damage, but it is a valid weapon stat and
     // must not prevent the rest of a multi-stat mod (such as Primed Shred)
     // from contributing to the weapon preview or damage calculation.
+    if stat.trim_start().starts_with('x') {
+        let (multiplier, label) = parse_flat_effect(stat.trim_start_matches('x'))?;
+        if label.eq_ignore_ascii_case("Damage to Sentients") {
+            // Public Export expresses this faction mod as x1.33. The set
+            // bonus enhances the bonus portion (+33%), not the base 1.0x.
+            bonuses.sentient_damage_pct += (multiplier - 1.0) * 100.0 * set_bonus_multiplier;
+            return Ok(());
+        }
+        return Err(format!("mod stat {stat:?} is not supported yet"));
+    }
     if !stat.contains('%') {
         let (value, label) = parse_flat_effect(stat)?;
         if label.eq_ignore_ascii_case("Punch Through") {
@@ -1242,8 +1257,10 @@ fn add_mod_effect(bonuses: &mut ModBonuses, stat: &str) -> Result<(), String> {
         ));
     }
     let (pct, label) = parse_percent_effect(stat)?;
+    let pct = pct * set_bonus_multiplier;
     match label.to_ascii_lowercase().as_str() {
         "damage" | "melee damage" => bonuses.damage_pct += pct,
+        "damage to sentients" => bonuses.sentient_damage_pct += pct,
         "status damage" => bonuses.status_damage_pct += pct,
         "critical chance" => bonuses.critical_chance_pct += pct,
         "critical damage" => bonuses.critical_damage_pct += pct,
@@ -1288,6 +1305,21 @@ fn resolve_mods(
 ) -> Result<ModBonuses, String> {
     let mut bonuses = ModBonuses::default();
     let mut unique_names = HashSet::new();
+    let sacrificial_names = ["sacrificial pressure", "sacrificial steel"];
+    let mut sacrificial_count = 0;
+    for specification in specifications {
+        let (name, _) = specification
+            .split_once('=')
+            .ok_or_else(|| format!("mod must use NAME=RANK syntax, got {specification:?}"))?;
+        if sacrificial_names.contains(&name.trim().to_ascii_lowercase().as_str()) {
+            sacrificial_count += 1;
+        }
+    }
+    let sacrificial_set_multiplier = if sacrificial_count >= sacrificial_names.len() {
+        1.25
+    } else {
+        1.0
+    };
     for specification in specifications {
         let (name, rank_text) = specification
             .split_once('=')
@@ -1323,7 +1355,14 @@ fn resolve_mods(
                 // simulator consumes explicitly modeled trigger metadata.
                 continue;
             }
-            add_mod_effect(&mut bonuses, stat)
+            let set_bonus_multiplier = if sacrificial_set_multiplier > 1.0
+                && sacrificial_names.contains(&name.trim().to_ascii_lowercase().as_str())
+            {
+                sacrificial_set_multiplier
+            } else {
+                1.0
+            };
+            add_mod_effect(&mut bonuses, stat, set_bonus_multiplier)
                 .map_err(|error| format!("{name} rank {rank}: {error}"))?;
         }
         let conditional_effects: Vec<Value> = effects
@@ -1886,6 +1925,7 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
         "mode_name": mode_name,
         "base_damage": modified_total,
         "moddedBaseDamage": (mode_base_damage + valence_base_damage) * damage_multiplier,
+        "simulationSentientDamageBonus": bonuses.sentient_damage_pct / 100.0,
         "totalFinalDamage": modified_total,
         "finalDamageTypes": final_damage_types,
         "finalCritChance": mode_crit_chance * 100.0 * (1.0 + bonuses.critical_chance_pct / 100.0),
@@ -2467,7 +2507,7 @@ mod tests {
     #[test]
     fn fast_hands_reload_speed_updates_reload_time() {
         let mut bonuses = ModBonuses::default();
-        add_mod_effect(&mut bonuses, "+30% Reload Speed").unwrap();
+        add_mod_effect(&mut bonuses, "+30% Reload Speed", 1.0).unwrap();
 
         assert_eq!(bonuses.reload_speed_pct, 30.0);
         assert!(
@@ -2485,8 +2525,8 @@ mod tests {
     #[test]
     fn punch_through_is_parsed_as_a_flat_weapon_stat() {
         let mut bonuses = ModBonuses::default();
-        add_mod_effect(&mut bonuses, "+55% Fire Rate (x2 for Bows)").unwrap();
-        add_mod_effect(&mut bonuses, "+2.2 Punch Through").unwrap();
+        add_mod_effect(&mut bonuses, "+55% Fire Rate (x2 for Bows)", 1.0).unwrap();
+        add_mod_effect(&mut bonuses, "+2.2 Punch Through", 1.0).unwrap();
 
         assert_eq!(bonuses.fire_rate_pct, 55.0);
         assert_eq!(bonuses.punch_through, 2.2);
@@ -2495,9 +2535,27 @@ mod tests {
     #[test]
     fn status_duration_mods_are_passed_to_the_simulator() {
         let mut bonuses = ModBonuses::default();
-        add_mod_effect(&mut bonuses, "+90% Status Duration").unwrap();
-        add_mod_effect(&mut bonuses, "+25% Status Duration").unwrap();
+        add_mod_effect(&mut bonuses, "+90% Status Duration", 1.0).unwrap();
+        add_mod_effect(&mut bonuses, "+25% Status Duration", 1.0).unwrap();
 
         assert_eq!(bonuses.status_duration_pct, 115.0);
+    }
+
+    #[test]
+    fn sacrificial_set_enhances_each_mods_bonus_and_parses_sentient_multiplier() {
+        let mut bonuses = ModBonuses::default();
+        add_mod_effect(&mut bonuses, "+110% Melee Damage", 1.25).unwrap();
+        add_mod_effect(&mut bonuses, "x1.33 Damage to Sentients", 1.25).unwrap();
+        add_mod_effect(
+            &mut bonuses,
+            "+220% Critical Chance (x2 for Heavy Attacks)",
+            1.25,
+        )
+        .unwrap();
+        add_mod_effect(&mut bonuses, "x1.33 Damage to Sentients", 1.25).unwrap();
+
+        assert_eq!(bonuses.damage_pct, 137.5);
+        assert_eq!(bonuses.critical_chance_pct, 275.0);
+        assert!((bonuses.sentient_damage_pct - 82.5).abs() < 1e-9);
     }
 }

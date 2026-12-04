@@ -721,7 +721,10 @@
     const vulnerabilityMultiplier = 1 + Number(stats.simulationTargetDamageVulnerability ?? 0);
     const targetStatusDamageMultiplier = 1 + Number(stats.simulationTargetStatusDamageBonus ?? 0);
     const statusDamageMultiplier = 1 + Number(stats.simulationStatusDamageBonus ?? 0);
-    const globalFactor = (1 + Number(stats.simulationAdditiveDamageBonus ?? 0)) * (1 + Number(stats.simulationFactionDamageBonus ?? 0)) * (1 + Number(stats.simulationMultiplicativeDamageBonus ?? 0)) * vulnerabilityMultiplier * Number(target.damageResistance ?? 1);
+    const sentientDamageFactor = faction.trim().toLowerCase() === 'sentient'
+      ? 1 + Number(stats.simulationSentientDamageBonus ?? 0)
+      : 1;
+    const globalFactor = (1 + Number(stats.simulationAdditiveDamageBonus ?? 0)) * (1 + Number(stats.simulationFactionDamageBonus ?? 0)) * sentientDamageFactor * (1 + Number(stats.simulationMultiplicativeDamageBonus ?? 0)) * vulnerabilityMultiplier * Number(target.damageResistance ?? 1);
     const directDamageFactor = globalFactor * (1 + Number(stats.simulationTargetStatusDamageBonus ?? 0));
     let overguard = Number(target.overguard ?? 0);
     let shields = Number(target.shields ?? 0);
@@ -745,6 +748,7 @@
     const electricProcBase = (moddedBase * combo * slamFactor * effectiveCritFactor * headMultiplier * globalFactor + 1)
       * 0.5
       * (1 + Number(stats.simulationFactionDamageBonus ?? 0))
+      * sentientDamageFactor
       * statusDamageMultiplier
       * electricElementMultiplier
       * typeFactor('Electricity');

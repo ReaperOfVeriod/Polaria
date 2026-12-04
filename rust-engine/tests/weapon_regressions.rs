@@ -140,6 +140,36 @@ fn primed_shred_and_status_duration_mods_do_not_block_braton_simulation() {
 }
 
 #[test]
+fn sacrificial_set_mods_apply_their_set_bonus_to_exalted_umbra_blade() {
+    let mods = ["Sacrificial Pressure=10", "Sacrificial Steel=10"].map(str::to_string);
+    let mut case = make_case_with_mods("Exalted Umbra Blade", "combo", 1.0, None, 0, &mods)
+        .expect("the Sacrificial set should be supported on Exalted Umbra Blade");
+    let stats = &case["weaponStats"][0];
+
+    assert!((stats["moddedBaseDamage"].as_f64().unwrap() - 35.0 * 2.375).abs() < 1e-6);
+    let base_crit_chance = case["weapon"]["criticalChance"].as_f64().unwrap() * 100.0;
+    assert!((stats["finalCritChance"].as_f64().unwrap() - base_crit_chance * 3.75).abs() < 1e-6);
+    assert!((stats["simulationSentientDamageBonus"].as_f64().unwrap() - 0.825).abs() < 1e-9);
+
+    // The Sentient-only bonus must be conditional; compare otherwise identical
+    // deterministic runs with the set bonus disabled for the control.
+    case["enemyConfig"]["faction"] = Value::String("Sentient".into());
+    case["enemyConfig"]["armor"] = Value::from(0.0);
+    case["enemyConfig"]["shields"] = Value::from(0.0);
+    case["enemyConfig"]["overguard"] = Value::from(0.0);
+    let mut without_sentient_bonus = case.clone();
+    without_sentient_bonus["weaponStats"][0]["simulationSentientDamageBonus"] = Value::from(0.0);
+    let with_bonus = simulate_batch(&case, 1, 20261204).unwrap()["runs"][0]["firstHitDamage"]
+        .as_f64()
+        .unwrap();
+    let without_bonus =
+        simulate_batch(&without_sentient_bonus, 1, 20261204).unwrap()["runs"][0]["firstHitDamage"]
+            .as_f64()
+            .unwrap();
+    assert!((with_bonus / without_bonus - 1.825).abs() < 1e-6);
+}
+
+#[test]
 fn unmodded_braton_reference_uses_the_pinned_release_and_simulates() {
     let pinned_db = pinned_release_db();
     let case = data::make_weapon_case_for_attack_with_valence_db(
