@@ -77,6 +77,10 @@ This capture is enough to instantiate the full-build test inputs and gives us a 
 
 The user supplied an in-game card capture with both Sacrificial Pressure and Sacrificial Steel equipped. Sacrificial Pressure displays **+137.5% Melee Damage** and **×1.7 Damage to Sentients**. The Public Export strings are the unboosted mod values; Polaria must apply the active two-piece set bonus before rendering either installed card or its hover preview. The Wiki's max-rank table lists the underlying set-scaled values as +137.5% and ×1.65; the game's card rounds the multiplier to one decimal place ([Warframe Wiki: Sacrificial Pressure](https://wiki.warframe.com/w/Sacrificial_Pressure)). This is a card-stat reference, not an in-game damage-parity case.
 
+## Umbral set-scaled mod values
+
+Umbral's set scaling already fed the Warframe stat readout, but the mod cards and hover previews were still reading the raw Public Export values. Polaria now renders the active set-scaled value for equipped Umbral mods and projects the value a library card would have after equipping it. For example, with all three pieces equipped, max-rank Umbral Intensify displays **+77% Ability Strength** and **+19.25% Tau Resistance**; with two pieces, max-rank Umbral Fiber displays **+130% Armor** and **+14.3% Tau Resistance**. These values follow the Wiki's per-member scaling tables ([Warframe Wiki: Umbra Mods](https://wiki.warframe.com/w/Umbra_Mods), [Set Mods](https://wiki.warframe.com/w/Set_Mods)). Automated tests cover the two- and three-piece thresholds and the preview display. No separate in-game damage-parity case has been recorded for this set.
+
 ## Capture template for each mechanic
 
 ```text

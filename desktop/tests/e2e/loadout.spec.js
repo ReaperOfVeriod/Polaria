@@ -30,9 +30,24 @@ const sacrificialSteel = {
     `x${(1 + rank * 0.033).toFixed(2)} Damage to Sentients`,
   ]),
 };
+const umbralIntensify = {
+  ...mod, name: 'Umbral Intensify', rarity: 'LEGENDARY', polarity: 'AP_UMBRA',
+  kind: 'WARFRAME', compatibility: 'WARFRAME',
+  rankStats: Array.from({ length: 11 }, (_, rank) => [`+${rank * 4.4}% Ability Strength`, `+${rank * 1.1}% Tau Resistance`]),
+};
+const umbralVitality = {
+  ...mod, name: 'Umbral Vitality', rarity: 'LEGENDARY', polarity: 'AP_UMBRA',
+  kind: 'WARFRAME', compatibility: 'WARFRAME',
+  rankStats: Array.from({ length: 11 }, (_, rank) => [`+${rank * 44}% Health`, `+${rank * 1.1}% Tau Resistance`]),
+};
+const umbralFiber = {
+  ...mod, name: 'Umbral Fiber', rarity: 'LEGENDARY', polarity: 'AP_UMBRA',
+  kind: 'WARFRAME', compatibility: 'WARFRAME',
+  rankStats: Array.from({ length: 11 }, (_, rank) => [`+${rank * 10}% Armor`, `+${rank * 1.1}% Tau Resistance`]),
+};
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(({ modFixture, galvanizedFixture, sacrificialPressureFixture, sacrificialSteelFixture }) => {
+  await page.addInitScript(({ modFixture, galvanizedFixture, sacrificialPressureFixture, sacrificialSteelFixture, umbralFixtures }) => {
     window.__polariaE2E = { calls: [] };
     window.__TAURI_INTERNALS__ = {
       invoke: async (command, args = {}) => {
@@ -65,7 +80,8 @@ test.beforeEach(async ({ page }) => {
           focusCatalog: { available: false, schemaVersion: 4, schools: [] },
           companions: ['Panzer Vulpaphyla', 'Wyrm'], companionWeapons: ['Artax', 'Vulklok'], indexedRecords: 1,
         };
-        if (command === 'riven_stat_options' || command === 'saved_loadouts' || command === 'mods_for_warframe' || command === 'mods_for_parazon') return [];
+        if (command === 'mods_for_warframe') return umbralFixtures;
+        if (command === 'riven_stat_options' || command === 'saved_loadouts' || command === 'mods_for_parazon') return [];
         if (command === 'companion_profile') return args.companion === 'Wyrm'
           ? { name: 'Wyrm', health: 560, shield: 250, armor: 80, power: 100, recoveryTime: 60, productCategory: 'Sentinels', description: 'Sentinel test profile.' }
           : { name: args.companion, health: 680, shield: 370, armor: 300, power: 100, recoveryTime: 60, productCategory: 'KubrowPets', description: 'Vulpaphyla test profile.' };
@@ -97,7 +113,7 @@ test.beforeEach(async ({ page }) => {
         return null;
       },
     };
-  }, { modFixture: mod, galvanizedFixture: galvanizedChamber, sacrificialPressureFixture: sacrificialPressure, sacrificialSteelFixture: sacrificialSteel });
+  }, { modFixture: mod, galvanizedFixture: galvanizedChamber, sacrificialPressureFixture: sacrificialPressure, sacrificialSteelFixture: sacrificialSteel, umbralFixtures: [umbralIntensify, umbralVitality, umbralFiber] });
 });
 
 test('weapon loadout equips a mod and submits it through the simulation request', async ({ page }) => {
@@ -133,6 +149,25 @@ test('active Sacrificial set updates the installed mod preview to its in-game va
   const preview = page.locator('.expanded-mod-preview:popover-open .card-body-text');
   await expect(preview).toContainText('+137.5% Melee Damage');
   await expect(preview).toContainText('x1.7 Damage to Sentients');
+});
+
+test('active Umbral set updates equipped cards and the ability tooltip preview', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Warframe' }).click();
+  for (const name of ['Umbral Intensify', 'Umbral Vitality']) {
+    await page.getByRole('button', { name: new RegExp(name) }).click();
+  }
+  const projectedFiber = page.getByRole('button', { name: /Umbral Fiber, legendary/ });
+  await expect(projectedFiber).toHaveAccessibleName(/\+180% Armor, \+19\.8% Tau Resistance/);
+  await projectedFiber.click();
+
+  const intensifySlot = page.getByRole('group', { name: 'Warframe mod slot 1; drop a mod here' });
+  const intensifyCard = intensifySlot.getByRole('button', { name: /Umbral Intensify/ });
+  await expect(intensifyCard).toHaveAccessibleName(/\+77% Ability Strength, \+19\.25% Tau Resistance/);
+  await intensifyCard.hover();
+  const preview = page.locator('.expanded-mod-preview:popover-open .card-body-text');
+  await expect(preview).toContainText('+77% Ability Strength');
+  await expect(preview).toContainText('+19.25% Tau Resistance');
 });
 
 test('unmodded Braton reference setup reaches the calculation request unchanged', async ({ page }) => {

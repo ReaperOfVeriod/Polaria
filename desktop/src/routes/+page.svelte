@@ -13,6 +13,7 @@
   import { plainGameText } from '$lib/mod-stat-text';
   import { emeraldCorrosiveBonuses, styanaxPassiveBonuses } from '$lib/loadout-bonuses';
   import { sacrificialSetDisplayStats, sacrificialSetMultiplier as getSacrificialSetMultiplier } from '$lib/sacrificial-set';
+  import { umbralSetDisplayStats, umbralSetMultiplier as getUmbralSetMultiplier } from '$lib/umbral-set';
   import { VULPAPHYLA_ANTIGENS, VULPAPHYLA_DUPLICATE_RESISTANCE_PERCENT, VULPAPHYLA_MUTAGENS, VULPAPHYLA_RESISTANCE_PERCENT } from '$lib/vulpaphyla-genetics';
 
   type ModChoice = { name: string; imageUrl: string; rarity: string; polarity: string; baseDrain: number; maxRank: number; kind: string; isUtility: boolean; rankStats: string[][]; compatibility: string };
@@ -254,12 +255,7 @@
   const jadeHasSecondAura = $derived(warframe.toLowerCase().replace(/ (prime|umbra)$/i, '') === 'jade');
   const equippedAuraSlots = $derived(jadeHasSecondAura ? [auraSlot, auraSlot2] : [auraSlot]);
   const umbralSetCount = $derived(warframeSlots.filter(slot => ['Umbral Intensify', 'Umbral Vitality', 'Umbral Fiber'].includes(slot.mod)).length);
-  const umbralSetMultiplier = (modName: string) => {
-    if (!['Umbral Intensify', 'Umbral Vitality', 'Umbral Fiber'].includes(modName)) return 1;
-    if (umbralSetCount >= 3) return modName === 'Umbral Intensify' ? 1.75 : 1.8;
-    if (umbralSetCount === 2) return modName === 'Umbral Intensify' ? 1.25 : 1.3;
-    return 1;
-  };
+  const umbralSetMultiplier = (modName: string) => getUmbralSetMultiplier(modName, umbralSetCount);
   const activeAuraName = $derived(equippedAuraSlots.find(slot => slot.mod)?.mod ?? '');
   let aura = $derived(activeAuraName === 'Steel Charge' ? 'steelCharge' : activeAuraName === 'Ready Steel' ? 'readySteel' : activeAuraName === 'Corrosive Projection' ? 'corrosiveProjection' : 'none');
   let activeAbilities = $state<ActiveAbility[]>(Array.from({ length: 4 }, () => ({ kind: 'none', active: false, subsumed: false, stacks: 275 })));
@@ -919,6 +915,14 @@
     const escaped = statName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const match = text.map(line => line.replace(/<[^>]*>/g, '').replaceAll('−', '-').match(new RegExp(`([+-]?[0-9.]+)%\\s*${escaped}`, 'i'))).find(Boolean);
     return match ? Number(match[1]) * umbralSetMultiplier(slot.mod) : 0;
+  }
+  function frameModDisplayStats(mod: ModChoice, rank: number, projectEquip = false) {
+    const rawStats = mod.rankStats[Math.min(Math.max(0, rank), mod.rankStats.length - 1)] ?? [];
+    const equippedNames = warframeSlots.filter(slot => slot.mod).map(slot => slot.mod);
+    const count = equippedNames.filter(name => ['Umbral Intensify', 'Umbral Vitality', 'Umbral Fiber'].includes(name)).length
+      + (projectEquip && !equippedNames.includes(mod.name) && !isFrameModEquipped(mod.name)
+        && ['Umbral Intensify', 'Umbral Vitality', 'Umbral Fiber'].includes(mod.name) ? 1 : 0);
+    return umbralSetDisplayStats(mod.name, rawStats, count);
   }
   function frameStatModPercent(terms: string[]) {
     const slots = [...warframeSlots, warframeExilus];
@@ -2324,7 +2328,7 @@
                 <div class="slot-content">
                   {#if slot.mod}
                     {@const frameMod = normalFrameMods.find(mod => mod.name === slot.mod)}
-                    {#if frameMod}<ModCard mod={frameMod} rank={slot.rank} variant="equipped" equipped previewScale={interfaceScale} onRemove={() => setWarframeMod(i, '')} onDragStart={(event) => startModDrag(event, frameMod.name, { area: 'warframe', index: i })} onDragEnd={endModDrag}/>{/if}
+                    {#if frameMod}<ModCard mod={frameMod} rank={slot.rank} variant="equipped" equipped previewScale={interfaceScale} displayStats={frameModDisplayStats(frameMod, slot.rank)} onRemove={() => setWarframeMod(i, '')} onDragStart={(event) => startModDrag(event, frameMod.name, { area: 'warframe', index: i })} onDragEnd={endModDrag}/>{/if}
                   {:else}<div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty Warframe slot</b><small>Drop a mod here</small></div>{/if}
                   <div class="slot-options"><select use:themedSelect aria-label={`Warframe polarity ${i + 1}`} bind:value={slot.polarity} onchange={() => { saveCurrentWarframeBuild(); result = null; }}>{#each polarities as p}<option value={p.key}>{p.label}</option>{/each}</select>{#if slot.mod}<label class="rank-control">RANK <input aria-label={`Rank for ${slot.mod}`} type="number" min="0" max={normalFrameMods.find(m => m.name === slot.mod)?.maxRank ?? 0} value={slot.rank} onchange={(e) => { slot.rank = Math.max(0, Math.min(normalFrameMods.find(m => m.name === slot.mod)?.maxRank ?? 0, Number(e.currentTarget.value) || 0)); saveCurrentWarframeBuild(); result = null; }}/></label>{/if}</div>
                 </div>
@@ -2346,7 +2350,7 @@
         <div class="mod-library-grid" onwheel={scrollModCollection} aria-label="Warframe mod collection; scroll vertically to browse horizontally">
           {#each framePickerMods as mod (mod.name)}
             {@const alreadyEquipped = isFrameModEquipped(mod.name)}
-            <ModCard {mod} rank={mod.maxRank} variant="library" previewScale={interfaceScale} equipped={alreadyEquipped} onDragStart={(event) => startModDrag(event, mod.name)} onDragEnd={endModDrag} onActivate={() => equipFrameMod(mod.name)}/>
+            <ModCard {mod} rank={mod.maxRank} variant="library" previewScale={interfaceScale} displayStats={frameModDisplayStats(mod, mod.maxRank, true)} equipped={alreadyEquipped} onDragStart={(event) => startModDrag(event, mod.name)} onDragEnd={endModDrag} onActivate={() => equipFrameMod(mod.name)}/>
           {/each}
         </div>
       </section>
