@@ -476,6 +476,53 @@ fn tauforged_emerald_corrosive_bonus_caps_at_thirteen_stacks_and_98_percent_stri
 }
 
 #[test]
+fn modded_braton_tauforged_emerald_post_strip_hits_match_in_game_rounding() {
+    let mods = [
+        "Stormbringer=5",
+        "Infected Clip=5",
+        "Rifle Aptitude=5",
+        "Primed Shred=10",
+        "Hunter Track=5",
+        "Continuous Misery=0",
+    ]
+    .map(str::to_string);
+    let mut case = data::make_weapon_case_for_attack_with_valence_db(
+        indexed_db(),
+        "Braton",
+        "Lancer",
+        220,
+        false,
+        1.1,
+        "default",
+        0,
+        1.0,
+        None,
+        0.0,
+        &mods,
+    )
+    .expect("the recorded modded Braton setup should produce a simulation case");
+    case["weaponStats"][0]["simulationCorrosiveStatusStackBonus"] = Value::from(3.0);
+    case["weaponStats"][0]["finalCritChance"] = Value::from(0.0);
+    case["attackProfile"]["forcedProcs"] = serde_json::json!(["Corrosive"]);
+    case["generateDebugLog"] = Value::Bool(true);
+
+    // The test forces one Corrosive proc per shot so the fourteenth hit sees
+    // the 13-stack/98%-strip state shown in the user's recording.
+    let noncrit = simulate_batch(&case, 1, 20261204).unwrap();
+    let hits = debug_events(&noncrit, "Projectile Hit");
+    assert!(hits.len() >= 14);
+    let noncrit_post_strip = hits[13]["damage"].as_f64().unwrap();
+    assert_eq!(noncrit_post_strip.round(), 83.0);
+
+    case["weaponStats"][0]["finalCritChance"] = Value::from(100.0);
+    let crit = simulate_batch(&case, 1, 20261204).unwrap();
+    let hits = debug_events(&crit, "Projectile Hit");
+    assert!(hits.len() >= 14);
+    let crit_post_strip = hits[13]["damage"].as_f64().unwrap();
+    assert_eq!(crit_post_strip.round(), 133.0);
+}
+
+#[test]
 fn dot_status_family_generates_ticks_and_non_dot_statuses_do_not() {
     for element in ["Slash", "Heat", "Toxin", "Electricity", "Gas"] {
         let simulation = simulate_batch(&status_case(element, 100.0, 2.0, 0.0), 1, 1234).unwrap();

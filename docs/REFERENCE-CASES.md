@@ -39,9 +39,9 @@ Phoenix Talons is a passive physical-damage increase, not a Warframe damage buff
 
 This confirms the direct-hit path for this setup. It does not by itself verify status procs, average DPS, other weapons, other Focus ranks, weapon mods, or all enemy defenses.
 
-## In-progress reference: modded Braton with Tauforged Emerald
+## Verified reference: modded Braton with Tauforged Emerald
 
-This next case records the user's level-220 Lancer setup. The current first-hit comparison covers the unstripped target; a Tauforged Emerald affects the maximum Corrosive stack count, so its armor-strip effect only appears after Corrosive procs have accumulated.
+This case records the user's level-220 Lancer setup. The first shot is against the unstripped target; later shots are compared after Corrosive procs accumulate. The 36-second recording `Screencast_20261204_075150.webm` shows the standard Braton, Ember Prime, Lancer level 220, the target's 13 Corrosive stacks, and body-hit numbers of 83 (non-critical) and 133 (critical).
 
 | Input | Captured value | Evidence status |
 | --- | --- | --- |
@@ -50,10 +50,10 @@ This next case records the user's level-220 Lancer setup. The current first-hit 
 | Weapon | Unranked standard Braton | In-game configuration screenshot; not MK1/Prime |
 | Mods | Stormbringer rank 5; Infected Clip rank 5; Rifle Aptitude rank 5; Primed Shred rank 10; Hunter Track rank 5; Continuous Misery rank 0 | Captured from the supplied in-game screenshots |
 | Target | Lancer, level 220, normal path | Captured setup; scaled armor is 2,377.16 |
-| Hit | Body, direct hit | Polaria preview shows 15 non-critical / 23 critical before the first Corrosive proc |
+| Hit | Body, direct hit | In-game recording shows 15 before buildup, then 83 non-critical / 133 critical at 13 Corrosive stacks (98% armor strip). Polaria's pre-proc preview rounds to 15 / 23. |
 | Data versions | Polaria commit `5fe8c01`; Polaria-data `v0.5.0`, engine schema 5 | Current pinned app and game-data release |
 
-The production Tauri request path now has a regression for this configuration. It checks 11.4% status chance, 2.15× status duration, 13.5625/s fire rate, 2.2 m punch-through, the Emerald's +3 stack-cap input, and rounded first-hit damage of 15/23. A separate simulator regression checks that 13 Corrosive stacks leave 2% armor (98% stripped); this case does not claim that later stacked-hit damage has been confirmed in-game yet. The game build for this case is not recorded.
+The production Tauri request path has a regression for the configuration: 11.4% status chance, 2.15× status duration, 13.5625/s fire rate, 2.2 m punch-through, the Emerald's +3 stack-cap input, and rounded pre-proc damage of 15/23. Rust regressions cover the 13-stack/98%-strip state and, with Corrosive procs forced to reach that state deterministically, the modded Braton's post-strip body hits rounding to 83/133. Those match the in-game recording. The game build for this case is not recorded.
 
 ## Full-build candidate: Excalibur Umbra and Exalted Umbra Blade
 
