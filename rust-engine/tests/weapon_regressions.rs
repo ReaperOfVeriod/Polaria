@@ -776,3 +776,23 @@ fn arca_titron_heavy_slam_applies_charges_and_radius() {
             < 1e-5
     );
 }
+
+#[test]
+fn condition_overload_rank_five_is_exposed_as_per_status_target_bonus() {
+    let mods = ["Condition Overload=5".to_string()];
+    let case = make_case_with_mods(
+        "Exalted Umbra Blade",
+        "combo",
+        1.0,
+        None,
+        0,
+        &mods,
+    )
+    .unwrap();
+    let conditional = case["equippedMods"][0]["conditionalEffects"]
+        .as_array()
+        .expect("Condition Overload conditional metadata");
+    assert_eq!(conditional.len(), 1);
+    assert_eq!(conditional[0]["kind"], "conditionOverloadPctPerStatusType");
+    assert_eq!(conditional[0]["valuePct"], 80.0);
+}

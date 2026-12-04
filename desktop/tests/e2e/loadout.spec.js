@@ -30,6 +30,11 @@ const sacrificialSteel = {
     `x${(1 + rank * 0.033).toFixed(2)} Damage to Sentients`,
   ]),
 };
+const conditionOverload = {
+  ...mod, name: 'Condition Overload', rarity: 'RARE', polarity: 'AP_ATTACK',
+  kind: 'MELEE', compatibility: 'Melee', maxRank: 5,
+  rankStats: [13.3, 26.7, 40, 53.3, 66.7, 80].map(value => [`+${value}% Damage per Status Type affecting the target`]),
+};
 const umbralIntensify = {
   ...mod, name: 'Umbral Intensify', rarity: 'LEGENDARY', polarity: 'AP_UMBRA',
   kind: 'WARFRAME', compatibility: 'WARFRAME',
@@ -47,7 +52,7 @@ const umbralFiber = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(({ modFixture, galvanizedFixture, sacrificialPressureFixture, sacrificialSteelFixture, umbralFixtures }) => {
+  await page.addInitScript(({ modFixture, galvanizedFixture, sacrificialPressureFixture, sacrificialSteelFixture, conditionOverloadFixture, umbralFixtures }) => {
     window.__polariaE2E = { calls: [] };
     window.__TAURI_INTERNALS__ = {
       invoke: async (command, args = {}) => {
@@ -98,7 +103,7 @@ test.beforeEach(async ({ page }) => {
               { ...modFixture, name: 'Fetch', kind: 'SENTINEL', maxRank: 5, compatibility: 'BEAST' },
             ];
         if (command === 'weapon_arcane_options') return [];
-        if (command === 'mods_for_weapon') return [modFixture, galvanizedFixture, sacrificialPressureFixture, sacrificialSteelFixture];
+        if (command === 'mods_for_weapon') return [modFixture, galvanizedFixture, sacrificialPressureFixture, sacrificialSteelFixture, conditionOverloadFixture];
         if (command === 'weapon_profile') return {
           name: args.weapon, isMelee: args.weapon === 'Arca Titron' || args.weapon === 'Exalted Umbra Blade', weaponClass: args.weapon === 'Arca Titron' || args.weapon === 'Exalted Umbra Blade' ? 'Melee' : 'Rifle', attackModes: [{ id: 'default', label: 'Default', baseDamage: 24, isSlam: false, isHeavyAttack: false }],
           baseDamageTotal: 24, baseDamageByType: { Impact: 7.9, Puncture: 7.9, Slash: 8.2 },
@@ -113,7 +118,7 @@ test.beforeEach(async ({ page }) => {
         return null;
       },
     };
-  }, { modFixture: mod, galvanizedFixture: galvanizedChamber, sacrificialPressureFixture: sacrificialPressure, sacrificialSteelFixture: sacrificialSteel, umbralFixtures: [umbralIntensify, umbralVitality, umbralFiber] });
+  }, { modFixture: mod, galvanizedFixture: galvanizedChamber, sacrificialPressureFixture: sacrificialPressure, sacrificialSteelFixture: sacrificialSteel, conditionOverloadFixture: conditionOverload, umbralFixtures: [umbralIntensify, umbralVitality, umbralFiber] });
 });
 
 test('weapon loadout equips a mod and submits it through the simulation request', async ({ page }) => {
@@ -168,6 +173,23 @@ test('active Umbral set updates equipped cards and the ability tooltip preview',
   const preview = page.locator('.expanded-mod-preview:popover-open .card-body-text');
   await expect(preview).toContainText('+77% Ability Strength');
   await expect(preview).toContainText('+19.25% Tau Resistance');
+});
+
+test('Condition Overload reads selected unique target statuses as additive melee damage', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Melee' }).click();
+  await page.getByRole('button', { name: /Condition Overload, rare/ }).click();
+  await page.getByRole('button', { name: 'Damage simulation' }).click();
+
+  await page.getByLabel('Target status type Viral').check();
+  await page.getByLabel('Target status type Heat').check();
+  await page.getByRole('button', { name: 'Calculate first hit' }).click();
+
+  const request = await page.evaluate(() => window.__polariaE2E.calls.find(call => call.command === 'build_result')?.args.request);
+  expect(request.weapon).toBe('Arca Titron');
+  expect(request.loadoutBonuses).toContainEqual({
+    source: 'Condition Overload (2 target status types)', kind: 'damagePct', value: 160,
+  });
 });
 
 test('unmodded Braton reference setup reaches the calculation request unchanged', async ({ page }) => {

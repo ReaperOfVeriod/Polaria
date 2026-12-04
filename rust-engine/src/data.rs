@@ -845,10 +845,28 @@ fn is_conditional_mod_effect(stat: &str) -> bool {
     // Keep these effects in the equipped-mod metadata, but don't apply them to
     // the always-active weapon preview until the calculation has a matching
     // condition/state enabled.
-    stat.trim_start()
+    stat.to_ascii_lowercase()
+        .contains("damage per status type affecting the target")
+        || stat.trim_start()
         .lines()
         .next()
         .is_some_and(|line| line.trim_end().ends_with(':'))
+}
+
+fn condition_overload_effect(stat: &str) -> Option<Value> {
+    let (value_pct, label) = parse_percent_effect(stat).ok()?;
+    let label = label
+        .strip_prefix("Melee ")
+        .unwrap_or(&label);
+    if !label.eq_ignore_ascii_case("Damage per Status Type affecting the target") {
+        return None;
+    }
+    Some(json!({
+        "trigger":"Target Status Types",
+        "stat":"Melee Damage",
+        "kind":"conditionOverloadPctPerStatusType",
+        "valuePct":value_pct
+    }))
 }
 
 fn kill_multishot_effect(stat: &str) -> Option<Value> {
@@ -1368,7 +1386,13 @@ fn resolve_mods(
         }
         let conditional_effects: Vec<Value> = effects
             .iter()
-            .filter_map(|stat| kill_multishot_effect(stat))
+            .filter_map(|stat| {
+                kill_multishot_effect(stat).or_else(|| {
+                    (name.trim().eq_ignore_ascii_case("Condition Overload"))
+                        .then(|| condition_overload_effect(stat))
+                        .flatten()
+                })
+            })
             .collect();
         bonuses.equipped.push(json!({
             "name":string_field(item,"name"), "rank":rank,
@@ -2531,6 +2555,33 @@ mod tests {
 
         assert_eq!(bonuses.fire_rate_pct, 55.0);
         assert_eq!(bonuses.punch_through, 2.2);
+    }
+
+    #[test]
+    fn condition_overload_is_recognized_as_a_target_status_conditional() {
+        let line = "+80% Melee Damage per Status Type affecting the target";
+        assert!(is_conditional_mod_effect(line));
+        assert_eq!(
+            condition_overload_effect(line),
+            Some(json!({
+                "trigger":"Target Status Types",
+                "stat":"Melee Damage",
+                "kind":"conditionOverloadPctPerStatusType",
+                "valuePct":80.0
+            }))
+        );
+        assert_eq!(
+            condition_overload_effect("+80% Damage per Status Type affecting the target"),
+            Some(json!({
+                "trigger":"Target Status Types",
+                "stat":"Melee Damage",
+                "kind":"conditionOverloadPctPerStatusType",
+                "valuePct":80.0
+            }))
+        );
+        assert!(is_conditional_mod_effect(
+            "+80% Damage per Status Type affecting the target"
+        ));
     }
 
     #[test]

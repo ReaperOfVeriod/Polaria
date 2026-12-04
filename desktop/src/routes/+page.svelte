@@ -166,6 +166,7 @@
   let level = $state(50);
   let steelPath = $state(false);
   let targetPrimed = $state(false);
+  let targetStatusTypes = $state<string[]>([]);
   let hitZone = $state('body');
   let critMode = $state('normal');
   let simulationSeconds = $state(10);
@@ -329,6 +330,7 @@
     : ['Madurai', 'Vazarin', 'Naramon', 'Zenurik', 'Unairu']);
   const selectedFocusSchool = $derived(data?.focusCatalog.schools.find(school => school.name === focusSchool));
   const damageStatusTypes = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Corrosive', 'Gas', 'Magnetic', 'Radiation', 'Viral', 'Void', 'Tau'];
+  const conditionOverloadStatusTypes = [...damageStatusTypes, 'Lifted', 'Knockdown', 'Microwave'];
   const shardColors = [
     { value: 'crimson', label: 'Crimson' },
     { value: 'amber', label: 'Amber' },
@@ -538,6 +540,12 @@
     if (includeFrameMods) bonuses.push(...styanaxPassiveBonuses(warframe, warframeStatValues?.shield ?? 0));
     const steelChargeAura = equippedAuraSlots.find(slot => slot.mod === 'Steel Charge');
     if (includeAuras && steelChargeAura && melee) bonuses.push({ source: 'Steel Charge', kind: 'damagePct', value: auraPercent(steelChargeAura, 'Melee Damage') });
+    const conditionOverloadSlot = melee ? slots.find(slot => slot.mod === 'Condition Overload') : undefined;
+    const conditionOverloadPct = conditionOverloadSlot ? conditionOverloadModPct(conditionOverloadSlot) : 0;
+    const conditionOverloadAttackSupported = !selectedAttack?.isSlam && !(selectedAttack?.isArea && selectedAttack.isHeavyAttack);
+    if (conditionOverloadAttackSupported && conditionOverloadPct > 0 && targetStatusTypes.length) {
+      bonuses.push({ source: `Condition Overload (${targetStatusTypes.length} target status types)`, kind: 'damagePct', value: conditionOverloadPct * targetStatusTypes.length });
+    }
     if (includeAbilities && includeFrameMods) for (const slot of [...warframeSlots, warframeExilus]) {
       const element = augmentElement(slot.mod);
       if (element && activeWarframeAugments[slot.mod]) bonuses.push({ source: `${slot.mod} (active augment)`, kind: 'elementalPct', element, value: frameModStat(slot, `${element} Damage`) * abilityStrength / 100 });
@@ -584,7 +592,7 @@
         const value = effect.value * stackCount;
         const source = `${option.name} · Evolution ${effect.evolution}`;
         if (effect.kind === 'baseDamageFlat' && base > 0 && value) bonuses.push({ source, kind: 'damagePct', value: value / base * 100 });
-        else if (effect.kind === 'targetStatusDamagePctPerType' && currentIncarnonConfig.statusTypes.length) bonuses.push({ source: `${option.name} (${currentIncarnonConfig.statusTypes.length} target status types)`, kind: 'targetStatusDamagePct', value: value * currentIncarnonConfig.statusTypes.length });
+        else if (effect.kind === 'targetStatusDamagePctPerType' && targetStatusTypes.length) bonuses.push({ source: `${option.name} (${targetStatusTypes.length} target status types)`, kind: 'targetStatusDamagePct', value: value * targetStatusTypes.length });
         else if (effect.kind === 'nonCritDamageProc') bonuses.push({ source, kind: effect.kind, value, chance: effect.chance });
         else if (effect.kind === 'baseCritChanceFlat' || effect.kind === 'critChanceFlat' || effect.kind === 'baseCritDamageFlat' || effect.kind === 'critDamageFlat' || effect.kind === 'baseStatusChanceFlat' || effect.kind === 'statusChanceFlat' || effect.kind === 'multishotFlat' || effect.kind === 'multishotPct' || effect.kind === 'fireRatePct' || effect.kind === 'reloadSpeedPct' || effect.kind === 'headshotDamagePct' || effect.kind === 'damagePct') bonuses.push({ source, kind: effect.kind, value });
       }
@@ -649,6 +657,8 @@
   });
   const conditionalIncarnonEffects = $derived(selectedIncarnonEffects.filter(item => item.effect.condition && item.effect.condition !== 'nonCrit'));
   const hasFatalAffliction = $derived(selectedIncarnonEffects.some(item => item.effect.kind === 'targetStatusDamagePctPerType'));
+  const hasConditionOverload = $derived(Boolean(weaponProfile?.isMelee && slots.some(slot => slot.mod === 'Condition Overload')));
+  const conditionOverloadPctForReadout = $derived(conditionOverloadModPct());
   const supportedIncarnonEffectKinds = new Set(['baseDamageFlat', 'baseCritChanceFlat', 'critChanceFlat', 'baseCritDamageFlat', 'critDamageFlat', 'baseStatusChanceFlat', 'statusChanceFlat', 'multishotFlat', 'multishotPct', 'fireRatePct', 'reloadSpeedPct', 'headshotDamagePct', 'damagePct', 'targetStatusDamagePctPerType', 'nonCritDamageProc']);
   const shownDamageTypes = $derived(Object.entries(totalStats?.finalDamageTypes ?? {}).map(([kind, amount]) => {
     const scale = Number(totalStats?.moddedBaseDamage ?? 0) / 32;
@@ -908,6 +918,14 @@
     const raw = 10 + Math.max(0, Math.min(8, Number(build.rank) || 0));
     if (!build.slotPolarity || !build.modPolarity) return raw;
     return build.slotPolarity === build.modPolarity ? Math.ceil(raw / 2) : Math.ceil(raw * 1.25);
+  }
+  function conditionOverloadModPct(slot = slots.find(item => item.mod === 'Condition Overload')) {
+    if (!slot) return 0;
+    const mod = mods.find(item => item.name === 'Condition Overload');
+    const stats = mod?.rankStats?.[Math.min(slot.rank, (mod.rankStats?.length ?? 1) - 1)] ?? [];
+    const text = stats.map(plainGameText).find(stat => /(?:melee )?damage per status type affecting the target/i.test(stat));
+    const match = text?.match(/([+−-]?[0-9.]+)%\s+(?:Melee )?Damage per Status Type affecting the target/i);
+    return match ? Number(match[1].replace('−', '-')) : 0;
   }
   function frameModStat(slot: Slot, statName: string) {
     const mod = warframeMods.find(item => item.name === slot.mod);
@@ -1526,12 +1544,15 @@
     updateIncarnonConfig({ conditionStacks: { ...currentIncarnonConfig.conditionStacks, [id]: Math.min(max, Math.max(0, Math.trunc(value) || 0)) } });
     recalculateVisibleResult();
   }
-  function setIncarnonTargetStatus(status: string, active: boolean) {
+  function setTargetStatusType(status: string, active: boolean) {
     const hadResult = Boolean(result);
-    const statusTypes = active
-      ? [...new Set([...currentIncarnonConfig.statusTypes, status])]
-      : currentIncarnonConfig.statusTypes.filter(item => item !== status);
-    updateIncarnonConfig({ statusTypes });
+    let next = active
+      ? [...new Set([...targetStatusTypes, status])]
+      : targetStatusTypes.filter(item => item !== status);
+    if (status === 'Lifted' && active) next = next.filter(item => item !== 'Knockdown');
+    if (status === 'Knockdown' && active) next = next.filter(item => item !== 'Lifted');
+    targetStatusTypes = next;
+    updateIncarnonConfig({ statusTypes: next });
     if (hadResult) void calculate();
   }
   function updateCatalogSearch(query: string) {
@@ -1596,7 +1617,7 @@
       warframe, warframeBuilds, warframeSlots, warframeExilus, warframeRank, warframeForma,
       auraSlot, auraSlot2, activeAbilities, activeWarframeAugments, companion, companionView, companionBuilds, companionWeaponBuilds, companionWeaponSelections, focusSchool, slingStrengthRank, slingStrengthUnlocked, slingStrengthActive, phoenixTalonsRank, phoenixTalonsUnlocked, parazon, parazonSlots, powerDrainReady,
       shards, frameArcanes, enemy, level, steelPath,
-      targetPrimed, hitZone, critMode, simulationSeconds, headMultiplier, slots, rivenBuilds,
+      targetPrimed, targetStatusTypes, hitZone, critMode, simulationSeconds, headMultiplier, slots, rivenBuilds,
       targetSequenceCount,
       weaponRank, masteryRank, catalyst, includeFrameMods, includeAbilities, includeAuras,
       includeShards, includeArcanes, includeCompanionEffects, growingPowerActive,
@@ -1627,7 +1648,7 @@
       slamCharges: 0, heavyComboMultiplier: 1, auraSlot2: isPlainRecord(savedFrame) ? savedFrame.aura2 ?? { mod: '', rank: 0, polarity: '' } : { mod: '', rank: 0, polarity: '' },
       activeAbilities: isPlainRecord(savedFrame) && Array.isArray(savedFrame.abilities) ? savedFrame.abilities : createAbilitySlots(String(build.warframe ?? '')),
       shards: [], frameArcanes: [{ name: 'none', active: false }, { name: 'none', active: false }],
-      steelPath: false, targetPrimed: false, catalyst: true, growingPowerActive: false,
+      steelPath: false, targetPrimed: false, targetStatusTypes: Array.isArray(build.incarnonConfigs?.[build.weapon]?.statusTypes) ? build.incarnonConfigs[build.weapon].statusTypes : [], catalyst: true, growingPowerActive: false,
       includeFrameMods: true, includeAbilities: true, includeAuras: true, includeShards: true,
       includeArcanes: true, includeCompanionEffects: true,
       companionView: 'companion', companionBuilds: {}, companionWeaponBuilds: {}, companionWeaponSelections: {},
@@ -1651,6 +1672,7 @@
     for (const [name, petBuild] of Object.entries(build.companionBuilds)) if (!name || !isPlainRecord(petBuild) || !isSavedSlotList(petBuild.slots, 10)) throw new Error('This saved loadout has invalid companion mods.');
     for (const [name, weaponBuild] of Object.entries(build.companionWeaponBuilds)) if (!name || !isPlainRecord(weaponBuild) || !isSavedSlotList(weaponBuild.slots, 8) || typeof weaponBuild.stance !== 'string') throw new Error('This saved loadout has invalid companion weapon mods.');
     if (!isSavedSlotList(build.slots, 8) || !isSavedSlotList(build.warframeSlots, 8)) throw new Error('This saved loadout has an invalid mod-slot layout.');
+    if (!Array.isArray(build.targetStatusTypes) || build.targetStatusTypes.some((status: unknown) => typeof status !== 'string' || !conditionOverloadStatusTypes.includes(status))) throw new Error('This saved loadout has invalid target status types.');
     if (!isSavedSlotList(build.parazonSlots, 3)) throw new Error('This saved loadout has invalid Parazon mod slots.');
     if (!isSavedSlot(build.warframeExilus) || !isSavedSlot(build.auraSlot) || (build.auraSlot2 != null && !isSavedSlot(build.auraSlot2))) throw new Error('This saved loadout has invalid Aura or Exilus slot data.');
     if (!Array.isArray(build.activeAbilities) || build.activeAbilities.length !== 4 || build.activeAbilities.some((item: any) => !isPlainRecord(item) || typeof item.kind !== 'string' || typeof item.active !== 'boolean' || typeof item.subsumed !== 'boolean' || !Number.isFinite(item.stacks))) throw new Error('This saved loadout has invalid ability settings.');
@@ -1691,6 +1713,7 @@
       loadoutWeapons = build.loadoutWeapons; weaponBuilds = build.weaponBuilds; weaponRanks = build.weaponRanks ?? {}; weaponCatalysts = build.weaponCatalysts ?? {}; weaponModes = build.weaponModes;
       weaponExilusBuilds = build.weaponExilusBuilds ?? {}; weaponExilusAdapters = build.weaponExilusAdapters ?? {}; weaponArcaneConfigs = build.weaponArcaneConfigs ?? {};
       incarnonConfigs = build.incarnonConfigs ?? {}; adversaryWeaponConfigs = build.adversaryWeaponConfigs ?? {};
+      targetStatusTypes = build.targetStatusTypes ?? build.incarnonConfigs?.[build.weapon]?.statusTypes ?? [];
       slamCharges = build.slamCharges; heavyComboMultiplier = build.heavyComboMultiplier;
       warframe = build.warframe; warframeBuilds = build.warframeBuilds; warframeSlots = build.warframeSlots;
       warframeExilus = build.warframeExilus; warframeRank = build.warframeRank; warframeForma = build.warframeForma;
@@ -2558,9 +2581,10 @@
         <label class="steel-toggle"><input type="checkbox" bind:checked={steelPath} onchange={() => result = null}/><span class="switch"></span><span><b>Steel Path</b><small>Apply Steel Path health and shield scaling</small></span><span class="tag">OPTIONAL</span></label>
         {#if weaponProfile?.adversary}<div class="adversary-summary"><b>{weaponProfile.adversary.family} Valence bonus</b><span>{currentAdversaryWeaponConfig.element ? `${currentAdversaryWeaponConfig.element} · ${Number(currentAdversaryWeaponConfig.bonusPct).toFixed(1)}%` : 'Set on the weapon screen before calculating'}</span><small>Native damage types are included from the weapon profile.</small></div>{/if}
         {#if canPrimeSelectedTarget}<label class="steel-toggle"><input type="checkbox" checked={targetPrimed} onchange={(event) => { targetPrimed = event.currentTarget.checked; recalculateVisibleResult(); }}/><span class="switch"></span><span><b>Target primed by Molecular Prime</b><small>Apply +100% damage vulnerability (×2 damage)</small></span><span class="tag">TARGET</span></label>{/if}
-        {#if hasFatalAffliction}
-          <div class="subsection-heading"><b>STATUS TYPES ON TARGET</b><small>Fatal Affliction adds 40% direct damage per type</small></div>
-          <div class="include-grid">{#each damageStatusTypes as status}<label><input type="checkbox" checked={currentIncarnonConfig.statusTypes.includes(status)} onchange={(event) => setIncarnonTargetStatus(status, event.currentTarget.checked)}/>{status}</label>{/each}</div>
+        {#if hasFatalAffliction || hasConditionOverload}
+          <div class="subsection-heading"><b>STATUS TYPES ON TARGET</b><small>{hasConditionOverload ? `Condition Overload adds ${conditionOverloadPctForReadout}% melee damage per selected type` : 'Fatal Affliction adds 40% direct damage per type'}</small></div>
+          <p class="fineprint">These statuses are already affecting the target before the first hit. Each type counts once; statuses caused during the simulation are not added to this starting set.</p>
+          <div class="include-grid">{#each conditionOverloadStatusTypes as status}<label><input aria-label={`Target status type ${status}`} type="checkbox" checked={targetStatusTypes.includes(status)} onchange={(event) => setTargetStatusType(status, event.currentTarget.checked)}/>{status}</label>{/each}</div>
         {/if}
         {#if conditionalIncarnonEffects.length > 0}
           <div class="subsection-heading"><b>INCARNON PERK CONDITIONS</b><small>Applied to this calculation only</small></div>
