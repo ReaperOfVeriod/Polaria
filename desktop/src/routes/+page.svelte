@@ -247,6 +247,13 @@
   let auraSlot2 = $state<Slot>({ mod: '', rank: 0, polarity: '' });
   const jadeHasSecondAura = $derived(warframe.toLowerCase().replace(/ (prime|umbra)$/i, '') === 'jade');
   const equippedAuraSlots = $derived(jadeHasSecondAura ? [auraSlot, auraSlot2] : [auraSlot]);
+  const umbralSetCount = $derived(warframeSlots.filter(slot => ['Umbral Intensify', 'Umbral Vitality', 'Umbral Fiber'].includes(slot.mod)).length);
+  const umbralSetMultiplier = (modName: string) => {
+    if (!['Umbral Intensify', 'Umbral Vitality', 'Umbral Fiber'].includes(modName)) return 1;
+    if (umbralSetCount >= 3) return modName === 'Umbral Intensify' ? 1.75 : 1.8;
+    if (umbralSetCount === 2) return modName === 'Umbral Intensify' ? 1.25 : 1.3;
+    return 1;
+  };
   const activeAuraName = $derived(equippedAuraSlots.find(slot => slot.mod)?.mod ?? '');
   let aura = $derived(activeAuraName === 'Steel Charge' ? 'steelCharge' : activeAuraName === 'Ready Steel' ? 'readySteel' : activeAuraName === 'Corrosive Projection' ? 'corrosiveProjection' : 'none');
   let activeAbilities = $state<ActiveAbility[]>(Array.from({ length: 4 }, () => ({ kind: 'none', active: false, subsumed: false, stacks: 275 })));
@@ -897,7 +904,7 @@
     const text = mod?.rankStats?.[Math.min(slot.rank, (mod.rankStats?.length ?? 1) - 1)] ?? [];
     const escaped = statName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const match = text.map(line => line.replace(/<[^>]*>/g, '').replaceAll('−', '-').match(new RegExp(`([+-]?[0-9.]+)%\\s*${escaped}`, 'i'))).find(Boolean);
-    return match ? Number(match[1]) : 0;
+    return match ? Number(match[1]) * umbralSetMultiplier(slot.mod) : 0;
   }
   function frameStatModPercent(terms: string[]) {
     const slots = [...warframeSlots, warframeExilus];
@@ -907,11 +914,12 @@
     const modBonus = (slot: Slot, catalog: ModChoice[]) => {
       const mod = catalog.find(item => item.name === slot.mod);
       const lines = mod?.rankStats?.[Math.min(slot.rank, (mod.rankStats?.length ?? 1) - 1)] ?? [];
-      return lines.reduce((total, raw) => {
+      const baseBonus = lines.reduce((total, raw) => {
         const line = raw.replace(/<[^>]*>/g, '').replaceAll('−', '-');
         const match = patterns.map(pattern => line.match(pattern)).find(Boolean);
         return total + (match ? Number(match[1]) : 0);
       }, 0);
+      return baseBonus * umbralSetMultiplier(slot.mod);
     };
     return slots.reduce((sum, slot) => sum + modBonus(slot, normalFrameMods), 0)
       + equippedAuraSlots.reduce((sum, slot) => sum + modBonus(slot, auraMods), 0);
