@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
         window.__polariaE2E.calls.push({ command, args });
         if (command === 'initial_data') return {
           weapons: ['Braton', 'Exalted Umbra Blade'], primaryWeapons: ['Braton'], secondaryWeapons: ['Pyrana'],
-          meleeWeapons: ['Arca Titron'], enemies: ['Lancer'], warframes: ['Nova Prime', 'Excalibur Umbra'],
+          meleeWeapons: ['Arca Titron'], enemies: ['Lancer'], warframes: ['Nova Prime', 'Excalibur Umbra', 'Styanax Prime'],
           warframeAbilities: {
             'Excalibur Umbra': [
               { abilityName: 'Slash Dash', description: 'Dash through enemies.' },
@@ -36,6 +36,7 @@ test.beforeEach(async ({ page }) => {
           warframeStats: {
             'Nova Prime': { health: 270, shield: 270, armor: 135, energy: 215, sprintSpeed: 1.2 },
             'Excalibur Umbra': { health: 270, shield: 270, armor: 225, energy: 225, sprintSpeed: 1.0 },
+            'Styanax Prime': { health: 370, shield: 1025, armor: 265, energy: 225, sprintSpeed: 1.0 },
           },
           focusCatalog: { available: false, schemaVersion: 4, schools: [] },
           companions: ['Panzer Vulpaphyla', 'Wyrm'], companionWeapons: ['Artax', 'Vulklok'], indexedRecords: 1,
@@ -65,7 +66,7 @@ test.beforeEach(async ({ page }) => {
         };
         if (command === 'preview_weapon_stats') return {};
         if (command === 'build_result') return {
-          case: { simulationParams: { maxTime: 5 } },
+          case: { simulationParams: { maxTime: 5 }, weaponStats: [{ finalCritChance: args.request?.critMode === 'noncrit' ? 0 : args.request?.critMode === 'crit' ? 100 : args.request?.loadoutBonuses?.find(bonus => bonus.source.startsWith('Styanax Passive'))?.value + 12 || 12 }] },
           simulation: { meanDps: 100, runs: [{ avgDps: 100, firstHitDamage: 123, ttk: '> 5.000s', shots: 10, debugLog: [] }] },
         };
         if (command === 'search_game_data') return [];
@@ -107,6 +108,23 @@ test('unmodded Braton reference setup reaches the calculation request unchanged'
   });
   expect(request.mods).toEqual([]);
   expect(request.loadoutBonuses).toEqual([]);
+});
+
+test('Styanax passive contributes crit chance and both-hit mode keeps natural crits for the simulation', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Warframe' }).click();
+  await page.locator('select.warframe-select-control').selectOption('Styanax Prime');
+  await page.getByRole('button', { name: 'Damage simulation' }).click();
+  await page.getByRole('button', { name: 'CRITICAL HIT' }).click();
+  await page.getByRole('option', { name: 'Show non-critical and critical' }).click();
+  await page.getByRole('button', { name: 'Calculate first hit' }).click();
+
+  const calls = await page.evaluate(() => window.__polariaE2E.calls.filter(call => call.command === 'build_result'));
+  expect(calls.map(call => call.args.request.critMode)).toEqual(['noncrit', 'crit', 'normal']);
+  expect(calls[0].args.request.loadoutBonuses).toContainEqual({
+    source: 'Styanax Passive · Hoplite (assuming full shields)', kind: 'critChanceFlat', value: 25.625,
+  });
+  await expect(page.locator('.stat').filter({ hasText: 'CRIT CHANCE' })).toContainText('37.6');
 });
 
 test('Galvanized Chamber exposes the repeated-target control in damage simulation', async ({ page }) => {

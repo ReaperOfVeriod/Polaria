@@ -35,6 +35,14 @@ The selected UI defaults were traced through `makeBuildRequest`, the Tauri `buil
 
 The first simulated projectile in the fixed-seed batch is a tier-1 critical and displays 27.4031 damage. That seeded hit is a regression anchor only; it is not the expected value of a normal non-critical hit and must not be compared to one arbitrary in-game number. A controlled in-game capture is still needed to establish whether the game agrees with the catalog values, enemy scaling, critical/status behavior, and average damage.
 
+### Styanax gameplay capture: useful observation, not a clean Braton baseline
+
+The 2026-12-04 capture shows Styanax Prime at 1,025 shields, a level-50 Lancer, and Braton hit numbers of 22 (normal) and 35 (critical). The paired Polaria screenshot uses a Braton with 24 base damage, no listed mods, and `+0.0%` weapon/loadout damage bonus; its modeled body hits are 17.11 / 27.37 (displayed 17 / 27). The capture does not show Braton mods, weapon Arcane stacks, or target debuffs, so it cannot yet be treated as the same build.
+
+The Lancer armor scaling and body multiplier match the current Wiki: 100 base armor scales to 553.746 at level 50, and the Lancer body multiplier is 1× ([Enemy Level Scaling](https://wiki.warframe.com/w/Enemy_Level_Scaling), [Lancer](https://wiki.warframe.com/w/Lancer)). Under Polaria's current armor curve this gives a 0.5924 health-damage factor. Styanax's Hoplite passive contributes about +25.6 percentage points of weapon critical chance at 1,025 shields ([Styanax passive](https://wiki.warframe.com/w/Passives)); it changes critical frequency, not the damage values of fixed normal/critical tiers. The `both` readout previously forced the displayed critical chance to 0%; the UI now keeps natural critical chance for the combat simulation and reports the separate forced-hit comparison.
+
+The observed 22/35 pair implies roughly 28% more base damage than the no-bonus Polaria case. One active max-rank Primary Merciless stack is a plausible contributor (+30% damage; [Primary Merciless](https://wiki.warframe.com/w/Primary_Merciless)), but the clip does not establish that it was equipped or active; do not assume it as a verified cause. Capture the Braton mod/Arcane screen and any active target debuff state before changing the no-bonus baseline.
+
 ## Full-build candidate: Excalibur Umbra and Exalted Umbra Blade
 
 The user supplied an in-game build to use after the Braton baseline. The corresponding app loadout was saved as **Excalibur Umbra · Warcry**. The screenshots establish these inputs, but they do not yet provide a target or a damage observation suitable for a parity claim:

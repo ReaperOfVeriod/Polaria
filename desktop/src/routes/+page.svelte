@@ -11,7 +11,7 @@
   import ModCard from '$lib/ModCard.svelte';
   import RichGameText from '$lib/RichGameText.svelte';
   import { plainGameText } from '$lib/mod-stat-text';
-  import { emeraldCorrosiveBonuses } from '$lib/loadout-bonuses';
+  import { emeraldCorrosiveBonuses, styanaxPassiveBonuses } from '$lib/loadout-bonuses';
   import { VULPAPHYLA_ANTIGENS, VULPAPHYLA_DUPLICATE_RESISTANCE_PERCENT, VULPAPHYLA_MUTAGENS, VULPAPHYLA_RESISTANCE_PERCENT } from '$lib/vulpaphyla-genetics';
 
   type ModChoice = { name: string; imageUrl: string; rarity: string; polarity: string; baseDrain: number; maxRank: number; kind: string; isUtility: boolean; rankStats: string[][]; compatibility: string };
@@ -530,6 +530,7 @@
   const loadoutBonuses = $derived.by(() => {
     const bonuses: { source: string; kind: string; value: number; element?: string; chance?: number }[] = [];
     const melee = weaponProfile?.isMelee ?? false;
+    if (includeFrameMods) bonuses.push(...styanaxPassiveBonuses(warframe, warframeStatValues?.shield ?? 0));
     const steelChargeAura = equippedAuraSlots.find(slot => slot.mod === 'Steel Charge');
     if (includeAuras && steelChargeAura && melee) bonuses.push({ source: 'Steel Charge', kind: 'damagePct', value: auraPercent(steelChargeAura, 'Melee Damage') });
     if (includeAbilities && includeFrameMods) for (const slot of [...warframeSlots, warframeExilus]) {
@@ -1714,9 +1715,12 @@
     try {
       const request = makeBuildRequest();
       if (critMode === 'both') {
-        const nonCrit = await invoke<Result>('build_result', { request });
-        const critical = await invoke<Result>('build_result', { request: { ...request, critMode: 'crit' } });
-        result = { ...nonCrit, critComparison: {
+        const [nonCrit, critical, normal] = await Promise.all([
+          invoke<Result>('build_result', { request }),
+          invoke<Result>('build_result', { request: { ...request, critMode: 'crit' } }),
+          invoke<Result>('build_result', { request: { ...request, critMode: 'normal' } }),
+        ]);
+        result = { ...normal, critComparison: {
           nonCrit: Number(nonCrit.simulation?.runs?.[0]?.firstHitDamage ?? 0),
           critical: Number(critical.simulation?.runs?.[0]?.firstHitDamage ?? 0),
         } };
@@ -2531,7 +2535,7 @@
           <label class="field compact"><span>CONSECUTIVE TARGETS</span><input type="number" min="1" max="100" bind:value={targetSequenceCount} onchange={(event) => { targetSequenceCount = Math.max(1, Math.min(100, Math.trunc(Number(event.currentTarget.value) || 1))); result = null; }}/><small>Same enemy repeats after each kill. {killStackingMultishotMod} gains one stack per kill, up to {killStackingMultishotMod === 'Galvanized Chamber' ? 5 : 4}; stacks last 20 seconds.</small></label>
         {/if}
         <div class="divider"></div><div class="eyebrow">INCLUDE IN THIS CALCULATION</div>
-        <div class="include-grid"><label><input type="checkbox" bind:checked={includeFrameMods} onchange={() => result = null}/> Warframe mods & Ability Strength</label><label><input type="checkbox" bind:checked={includeAbilities} onchange={() => result = null}/> Active ability buffs</label><label><input type="checkbox" bind:checked={includeAuras} onchange={() => result = null}/> Aura effects</label><label><input type="checkbox" bind:checked={includeShards} onchange={() => result = null}/> Archon Shards</label><label><input type="checkbox" bind:checked={includeArcanes} onchange={() => result = null}/> Warframe Arcanes</label><label><input type="checkbox" bind:checked={includeCompanionEffects} onchange={() => result = null}/> Companion effects</label></div>
+        <div class="include-grid"><label><input type="checkbox" bind:checked={includeFrameMods} onchange={() => result = null}/> Warframe mods, passives & Ability Strength</label><label><input type="checkbox" bind:checked={includeAbilities} onchange={() => result = null}/> Active ability buffs</label><label><input type="checkbox" bind:checked={includeAuras} onchange={() => result = null}/> Aura effects</label><label><input type="checkbox" bind:checked={includeShards} onchange={() => result = null}/> Archon Shards</label><label><input type="checkbox" bind:checked={includeArcanes} onchange={() => result = null}/> Warframe Arcanes</label><label><input type="checkbox" bind:checked={includeCompanionEffects} onchange={() => result = null}/> Companion effects</label></div>
         {#if activeAbilities.some(effect => effect.kind !== 'none' && effect.kind !== 'molecularPrime')}
           <div class="ability-buff-controls">
             <div class="eyebrow">MODELED ABILITY BUFFS</div>

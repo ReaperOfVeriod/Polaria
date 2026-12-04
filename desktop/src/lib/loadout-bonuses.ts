@@ -21,3 +21,14 @@ export function emeraldCorrosiveBonuses(shards: EmeraldShard[], enabled: boolean
     }];
   });
 }
+
+/** Styanax gains 1 percentage point of weapon crit chance per 40 current shields. */
+export function styanaxPassiveBonuses(frameName: string, currentShields: number): LoadoutBonus[] {
+  const baseName = frameName.toLowerCase().replace(/\s+prime$/i, '');
+  if (baseName !== 'styanax' || !Number.isFinite(currentShields) || currentShields <= 0) return [];
+  return [{
+    source: 'Styanax Passive · Hoplite (assuming full shields)',
+    kind: 'critChanceFlat',
+    value: currentShields / 40,
+  }];
+}
