@@ -483,6 +483,7 @@
     { kind: 'eclipse', name: 'Eclipse', from: 'Mirage' },
     { kind: 'nourish', name: 'Nourish', from: 'Grendel' },
     { kind: 'xata', name: "Xata's Whisper", from: 'Xaku' },
+    { kind: 'warcry', name: 'Warcry', from: 'Valkyr' },
   ];
   const currentPassive = $derived(passiveForWarframe(warframe));
   const auraMods = $derived(warframeMods.filter(m => m.kind === 'AURA'));
@@ -559,6 +560,7 @@
       if (effect.kind === 'vexArmor') bonuses.push({ source: `Vex Armor (${sourceType} · current Fury stacks)`, kind: 'damagePct', value: Math.min(effect.subsumed ? 137.5 : 275, Math.max(0, Number(effect.stacks))) * base });
       if (effect.kind === 'nourish') bonuses.push({ source: `Nourish (${sourceType} active)`, kind: 'elementalPct', element: 'Viral', value: (effect.subsumed ? 45 : 75) * base });
       if (effect.kind === 'xata') bonuses.push({ source: `Xata's Whisper (${sourceType} active)`, kind: 'extraHitPct', value: 26 * base });
+      if (effect.kind === 'warcry' && melee) bonuses.push({ source: `Warcry (${sourceType} active)`, kind: 'fireRatePct', value: (effect.subsumed ? 30 : 50) * base });
     }
     if (weaponProfile?.incarnon && (!weaponProfile.incarnon.requiresAdapter || currentIncarnonConfig.adapterInstalled)) {
       const base = Number(selectedAttack?.baseDamage ?? 0);
@@ -949,7 +951,7 @@
   }
   function abilityEffectKind(name: string) {
     const key = name.toLowerCase().replace(/[^a-z]/g, '');
-    return ({ roar: 'roar', eclipse: 'eclipse', vexarmor: 'vexArmor', nourish: 'nourish', xataswhisper: 'xata', molecularprime: 'molecularPrime' } as Record<string, string>)[key] ?? 'none';
+    return ({ roar: 'roar', eclipse: 'eclipse', vexarmor: 'vexArmor', nourish: 'nourish', xataswhisper: 'xata', warcry: 'warcry', molecularprime: 'molecularPrime' } as Record<string, string>)[key] ?? 'none';
   }
   function passiveForWarframe(name: string) {
     const baseName = name.toLowerCase().replace(/ (prime|umbra)$/i, '');

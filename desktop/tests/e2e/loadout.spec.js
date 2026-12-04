@@ -22,10 +22,22 @@ test.beforeEach(async ({ page }) => {
       invoke: async (command, args = {}) => {
         window.__polariaE2E.calls.push({ command, args });
         if (command === 'initial_data') return {
-          weapons: ['Braton'], primaryWeapons: ['Braton'], secondaryWeapons: ['Pyrana'],
-          meleeWeapons: ['Arca Titron'], enemies: ['Lancer'], warframes: ['Nova Prime'],
-          warframeAbilities: {}, warframeStats: { 'Nova Prime': { health: 270, shield: 270, armor: 135, energy: 215, sprintSpeed: 1.2 } },
-          focusCatalog: { available: true, schemaVersion: 4, schools: [] },
+          weapons: ['Braton', 'Exalted Umbra Blade'], primaryWeapons: ['Braton'], secondaryWeapons: ['Pyrana'],
+          meleeWeapons: ['Arca Titron'], enemies: ['Lancer'], warframes: ['Nova Prime', 'Excalibur Umbra'],
+          warframeAbilities: {
+            'Excalibur Umbra': [
+              { abilityName: 'Slash Dash', description: 'Dash through enemies.' },
+              { abilityName: 'Radial Blind', description: 'Blind nearby enemies.' },
+              { abilityName: 'Radial Javelin', description: 'Impale nearby enemies.' },
+              { abilityName: 'Exalted Blade', description: 'Summon the Exalted Blade.' },
+            ],
+            Valkyr: [{ abilityName: 'Rip Line' }, { abilityName: 'Warcry', description: 'Bolsters armor and attack speed.' }],
+          },
+          warframeStats: {
+            'Nova Prime': { health: 270, shield: 270, armor: 135, energy: 215, sprintSpeed: 1.2 },
+            'Excalibur Umbra': { health: 270, shield: 270, armor: 225, energy: 225, sprintSpeed: 1.0 },
+          },
+          focusCatalog: { available: false, schemaVersion: 4, schools: [] },
           companions: ['Panzer Vulpaphyla', 'Wyrm'], companionWeapons: ['Artax', 'Vulklok'], indexedRecords: 1,
         };
         if (command === 'riven_stat_options' || command === 'saved_loadouts' || command === 'mods_for_warframe' || command === 'mods_for_parazon') return [];
@@ -47,7 +59,7 @@ test.beforeEach(async ({ page }) => {
         if (command === 'weapon_arcane_options') return [];
         if (command === 'mods_for_weapon') return [modFixture, galvanizedFixture];
         if (command === 'weapon_profile') return {
-          name: args.weapon, isMelee: false, weaponClass: 'Rifle', attackModes: [{ id: 'default', label: 'Default', baseDamage: 24, isSlam: false, isHeavyAttack: false }],
+          name: args.weapon, isMelee: args.weapon === 'Arca Titron' || args.weapon === 'Exalted Umbra Blade', weaponClass: args.weapon === 'Arca Titron' || args.weapon === 'Exalted Umbra Blade' ? 'Melee' : 'Rifle', attackModes: [{ id: 'default', label: 'Default', baseDamage: 24, isSlam: false, isHeavyAttack: false }],
           baseDamageTotal: 24, baseDamageByType: { Impact: 7.9, Puncture: 7.9, Slash: 8.2 },
           criticalChance: 0.12, criticalMultiplier: 1.6, statusChance: 0.06, fireRate: 8.75, magazineSize: 45, reloadTime: 2, multishot: 1,
         };
@@ -115,6 +127,32 @@ test('Warframe navigation renders the selected frame and its stats', async ({ pa
   await page.getByRole('button', { name: 'Warframe' }).click();
   await expect(page.getByRole('heading', { name: 'Warframe configuration' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Health 270' })).toBeVisible();
+});
+
+test('Excalibur Umbra can record Warcry subsumed in ability slot 3 with Naramon', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Warframe' }).click();
+  await page.locator('.frame-select-row .polaria-select-trigger').click();
+  await page.getByRole('option', { name: 'Excalibur Umbra' }).click();
+  await page.getByRole('button', { name: 'Configure Radial Javelin' }).click();
+  await page.getByRole('button', { name: 'Choose a Helminth ability' }).click();
+  await page.getByRole('option', { name: 'Warcry · Valkyr' }).click();
+  await expect(page.getByRole('button', { name: 'Configure Warcry' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close ability settings' }).click();
+
+  await page.getByRole('button', { name: 'Focus' }).click();
+  await page.locator('.focus-page .polaria-select-trigger').click();
+  await page.getByRole('option', { name: 'Naramon' }).click();
+  await page.getByRole('button', { name: 'Exalted weapon · Exalted Umbra Blade' }).click();
+  await page.getByRole('button', { name: 'Damage simulation' }).click();
+  await page.locator('.ability-buff-controls label').click();
+  await page.getByRole('button', { name: 'Calculate first hit' }).click();
+  const request = await page.evaluate(() => window.__polariaE2E.calls.find(call => call.command === 'build_result')?.args.request);
+  expect(request.weapon).toBe('Exalted Umbra Blade');
+  expect(request.loadoutContext.warframe).toBe('Excalibur Umbra');
+  expect(request.loadoutContext.focusSchool).toBe('Naramon');
+  expect(request.loadoutContext.activeAbilities[2]).toMatchObject({ kind: 'warcry', active: true, subsumed: true });
+  expect(request.loadoutBonuses).toContainEqual({ source: 'Warcry (Helminth active)', kind: 'fireRatePct', value: 30 });
 });
 
 test('every top-level loadout and configuration screen opens', async ({ page }) => {
