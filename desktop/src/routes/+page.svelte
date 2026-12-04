@@ -1072,7 +1072,18 @@
   function compatibleWithWarframe(mod: ModChoice) {
     const compatibility = (mod.compatibility ?? '').toLowerCase();
     const equipped = warframe.toLowerCase().replace(/ (prime|umbra)$/i, '');
-    return !compatibility || compatibility === 'warframe' || compatibility === equipped;
+    if (!compatibility || compatibility === 'warframe' || compatibility === equipped) return true;
+
+    // Warframe augment cards are tagged for their original frame in Public Export,
+    // but Helminth allows them on any frame that has the augmented ability equipped.
+    const augmentAbility = mod.rankStats.flat().map(line => line.match(/^(.+?)\s+Augment:/i)?.[1]).find(Boolean);
+    if (!augmentAbility) return false;
+    const requiredAbility = augmentAbility.trim().toLowerCase();
+    return baseAbilitySlots.some(ability => ability.abilityName.toLowerCase() === requiredAbility)
+      || activeAbilities.some((effect, index) => {
+        const ability = abilityForTile(effect, index);
+        return ability?.abilityName.toLowerCase() === requiredAbility;
+      });
   }
   function auraPercent(slot: Slot, term: string) {
     const mod = auraMods.find(item => item.name === slot.mod);
