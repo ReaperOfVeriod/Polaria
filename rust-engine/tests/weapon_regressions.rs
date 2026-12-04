@@ -149,7 +149,7 @@ fn sacrificial_set_mods_apply_their_set_bonus_to_exalted_umbra_blade() {
     assert!((stats["moddedBaseDamage"].as_f64().unwrap() - 35.0 * 2.375).abs() < 1e-6);
     let base_crit_chance = case["weapon"]["criticalChance"].as_f64().unwrap() * 100.0;
     assert!((stats["finalCritChance"].as_f64().unwrap() - base_crit_chance * 3.75).abs() < 1e-6);
-    assert!((stats["simulationSentientDamageBonus"].as_f64().unwrap() - 0.825).abs() < 1e-9);
+    assert!((stats["simulationSentientDamageBonus"].as_f64().unwrap() - 1.325).abs() < 1e-9);
 
     // The Sentient-only bonus must be conditional; compare otherwise identical
     // deterministic runs with the set bonus disabled for the control.
@@ -166,7 +166,7 @@ fn sacrificial_set_mods_apply_their_set_bonus_to_exalted_umbra_blade() {
         simulate_batch(&without_sentient_bonus, 1, 20261204).unwrap()["runs"][0]["firstHitDamage"]
             .as_f64()
             .unwrap();
-    assert!((with_bonus / without_bonus - 1.825).abs() < 1e-6);
+    assert!((with_bonus / without_bonus - 2.325).abs() < 1e-6);
 }
 
 #[test]

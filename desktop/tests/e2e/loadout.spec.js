@@ -14,9 +14,25 @@ const galvanizedChamber = {
     `On Kill:\r\n+${rank * 3}% Multishot for 20s. Stacks up to 5x.`,
   ]),
 };
+const sacrificialPressure = {
+  ...mod, name: 'Sacrificial Pressure', rarity: 'LEGENDARY', polarity: 'AP_UMBRA',
+  kind: 'MELEE', compatibility: 'MELEE',
+  rankStats: Array.from({ length: 11 }, (_, rank) => [
+    `+${rank * 11}% Melee Damage`,
+    `x${(1 + rank * 0.033).toFixed(2)} Damage to Sentients`,
+  ]),
+};
+const sacrificialSteel = {
+  ...mod, name: 'Sacrificial Steel', rarity: 'LEGENDARY', polarity: 'AP_UMBRA',
+  kind: 'MELEE', compatibility: 'MELEE',
+  rankStats: Array.from({ length: 11 }, (_, rank) => [
+    `+${rank * 22}% Critical Chance`,
+    `x${(1 + rank * 0.033).toFixed(2)} Damage to Sentients`,
+  ]),
+};
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(({ modFixture, galvanizedFixture }) => {
+  await page.addInitScript(({ modFixture, galvanizedFixture, sacrificialPressureFixture, sacrificialSteelFixture }) => {
     window.__polariaE2E = { calls: [] };
     window.__TAURI_INTERNALS__ = {
       invoke: async (command, args = {}) => {
@@ -66,7 +82,7 @@ test.beforeEach(async ({ page }) => {
               { ...modFixture, name: 'Fetch', kind: 'SENTINEL', maxRank: 5, compatibility: 'BEAST' },
             ];
         if (command === 'weapon_arcane_options') return [];
-        if (command === 'mods_for_weapon') return [modFixture, galvanizedFixture];
+        if (command === 'mods_for_weapon') return [modFixture, galvanizedFixture, sacrificialPressureFixture, sacrificialSteelFixture];
         if (command === 'weapon_profile') return {
           name: args.weapon, isMelee: args.weapon === 'Arca Titron' || args.weapon === 'Exalted Umbra Blade', weaponClass: args.weapon === 'Arca Titron' || args.weapon === 'Exalted Umbra Blade' ? 'Melee' : 'Rifle', attackModes: [{ id: 'default', label: 'Default', baseDamage: 24, isSlam: false, isHeavyAttack: false }],
           baseDamageTotal: 24, baseDamageByType: { Impact: 7.9, Puncture: 7.9, Slash: 8.2 },
@@ -81,7 +97,7 @@ test.beforeEach(async ({ page }) => {
         return null;
       },
     };
-  }, { modFixture: mod, galvanizedFixture: galvanizedChamber });
+  }, { modFixture: mod, galvanizedFixture: galvanizedChamber, sacrificialPressureFixture: sacrificialPressure, sacrificialSteelFixture: sacrificialSteel });
 });
 
 test('weapon loadout equips a mod and submits it through the simulation request', async ({ page }) => {
@@ -99,6 +115,24 @@ test('weapon loadout equips a mod and submits it through the simulation request'
   const request = await page.evaluate(() => window.__polariaE2E.calls.find(call => call.command === 'build_result')?.args.request);
   expect(request.weapon).toBe('Braton');
   expect(request.mods).toContainEqual({ name: 'Serration', rank: 10 });
+});
+
+test('active Sacrificial set updates the installed mod preview to its in-game values', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Melee' }).click();
+  await page.getByRole('button', { name: /Sacrificial Pressure, legendary/ }).click();
+  await page.getByRole('button', { name: /Sacrificial Steel, legendary/ }).click();
+
+  const pressureSlot = page.getByRole('group', { name: 'Mod slot 1; drop a mod here' });
+  const steelSlot = page.getByRole('group', { name: 'Mod slot 2; drop a mod here' });
+  const pressureCard = pressureSlot.getByRole('button', { name: /\+137\.5% Melee Damage, x1\.7 Damage to Sentients/ });
+  const steelCard = steelSlot.getByRole('button', { name: /\+275% Critical Chance, x1\.7 Damage to Sentients/ });
+  await expect(pressureCard).toBeVisible();
+  await expect(steelCard).toBeVisible();
+  await pressureCard.hover();
+  const preview = page.locator('.expanded-mod-preview:popover-open .card-body-text');
+  await expect(preview).toContainText('+137.5% Melee Damage');
+  await expect(preview).toContainText('x1.7 Damage to Sentients');
 });
 
 test('unmodded Braton reference setup reaches the calculation request unchanged', async ({ page }) => {
@@ -249,7 +283,7 @@ test('every top-level loadout and configuration screen opens', async ({ page }) 
     ['Damage simulation', 'Enemy setup'],
   ];
   for (const [label, heading] of screens) {
-    await page.getByRole('button', { name: label }).click();
+    await page.getByRole('button', { name: label, exact: true }).click();
     await expect(page.getByRole('heading', { name: heading })).toBeVisible();
   }
 });

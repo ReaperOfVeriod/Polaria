@@ -73,6 +73,10 @@ The saved app loadout is **Excalibur Umbra · Warcry**. The 69-second in-game re
 
 This capture is enough to instantiate the full-build test inputs and gives us a concrete in-game Exalted Blade stat target. It is not enough to validate a single damage result because the fight combines repeated attacks, a changing combo counter, and unresolved buff/status state. The next vertical-slice step is to trace the captured weapon stats through the pinned catalog and request builder, then add a separate controlled hit assertion only for a hit whose event and active conditions are identifiable. The unmodded Braton remains the isolated core weapon/enemy baseline before combined Warframe, Helminth, Focus, set-bonus, and Exalted-weapon interactions.
 
+## Sacrificial set-scaled card values
+
+The user supplied an in-game card capture with both Sacrificial Pressure and Sacrificial Steel equipped. Sacrificial Pressure displays **+137.5% Melee Damage** and **×1.7 Damage to Sentients**. The Public Export strings are the unboosted mod values; Polaria must apply the active two-piece set bonus before rendering either installed card or its hover preview. The Wiki's max-rank table lists the underlying set-scaled values as +137.5% and ×1.65; the game's card rounds the multiplier to one decimal place ([Warframe Wiki: Sacrificial Pressure](https://wiki.warframe.com/w/Sacrificial_Pressure)). This is a card-stat reference, not an in-game damage-parity case.
+
 ## Capture template for each mechanic
 
 ```text

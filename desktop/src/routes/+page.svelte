@@ -12,6 +12,7 @@
   import RichGameText from '$lib/RichGameText.svelte';
   import { plainGameText } from '$lib/mod-stat-text';
   import { emeraldCorrosiveBonuses, styanaxPassiveBonuses } from '$lib/loadout-bonuses';
+  import { sacrificialSetDisplayStats, sacrificialSetMultiplier as getSacrificialSetMultiplier } from '$lib/sacrificial-set';
   import { VULPAPHYLA_ANTIGENS, VULPAPHYLA_DUPLICATE_RESISTANCE_PERCENT, VULPAPHYLA_MUTAGENS, VULPAPHYLA_RESISTANCE_PERCENT } from '$lib/vulpaphyla-genetics';
 
   type ModChoice = { name: string; imageUrl: string; rarity: string; polarity: string; baseDrain: number; maxRank: number; kind: string; isUtility: boolean; rankStats: string[][]; compatibility: string };
@@ -172,6 +173,9 @@
   let slots = $state<Slot[]>(Array.from({ length: 8 }, () => ({ mod: '', rank: 0, polarity: '' })));
   const defaultRivenBuild: RivenBuild = { enabled: false, rank: 8, modPolarity: '', slotPolarity: '', traits: [] };
   const currentRiven = $derived(rivenBuilds[weapon] ?? defaultRivenBuild);
+  const weaponSacrificialSetMultiplier = $derived(weaponProfile?.isMelee
+    ? getSacrificialSetMultiplier(slots.map(slot => slot.mod).filter(Boolean))
+    : 1);
   const isRivenMod = (name: string) => /riven mod$/i.test(name);
   const currentRivenDisplayStats = $derived.by(() => currentRiven.traits.flatMap(trait => {
     const stat = rivenStats.find(item => item.id === trait.statId);
@@ -1225,6 +1229,10 @@
   function maxWeaponModRank(name: string) {
     return isRivenMod(name) ? 8 : mods.find(mod => mod.name === name)?.maxRank ?? 0;
   }
+  function weaponModDisplayStats(mod: ModChoice, rank: number) {
+    const rawStats = mod.rankStats[Math.min(Math.max(0, rank), mod.rankStats.length - 1)] ?? [];
+    return sacrificialSetDisplayStats(mod.name, rawStats, weaponSacrificialSetMultiplier);
+  }
   function saveCurrentWeaponBuild() {
     weaponBuilds = { ...weaponBuilds, [weapon]: slots.map(slot => ({ ...slot })) };
     weaponRanks = { ...weaponRanks, [weapon]: Number(weaponRank) };
@@ -2154,7 +2162,7 @@
                 </div>
                 {#if slot.mod}
                   {@const equippedMod = mods.find(mod => mod.name === slot.mod)}
-                  {#if equippedMod}<ModCard mod={equippedMod} rank={slot.rank} variant="equipped" equipped previewScale={interfaceScale} displayStats={isRivenMod(equippedMod.name) ? currentRivenDisplayStats : undefined} maxRankOverride={isRivenMod(equippedMod.name) ? 8 : undefined} drainOverride={isRivenMod(equippedMod.name) ? 10 + slot.rank : undefined} onRemove={() => removeMod(i)} onDragStart={(event) => startModDrag(event, equippedMod.name, { area: 'weapon', index: i })} onDragEnd={endModDrag}/>{/if}
+                  {#if equippedMod}<ModCard mod={equippedMod} rank={slot.rank} variant="equipped" equipped previewScale={interfaceScale} displayStats={isRivenMod(equippedMod.name) ? currentRivenDisplayStats : weaponModDisplayStats(equippedMod, slot.rank)} maxRankOverride={isRivenMod(equippedMod.name) ? 8 : undefined} drainOverride={isRivenMod(equippedMod.name) ? 10 + slot.rank : undefined} onRemove={() => removeMod(i)} onDragStart={(event) => startModDrag(event, equippedMod.name, { area: 'weapon', index: i })} onDragEnd={endModDrag}/>{/if}
                 {:else}
                   <div class="slot-dropzone"><span class="empty-mod-mark">＋</span><b>Empty mod slot</b><small>Drop a mod here</small></div>
                 {/if}
@@ -2219,7 +2227,7 @@
         <div class="mod-library-grid" onwheel={scrollModCollection} aria-label="Mod collection; scroll vertically to browse horizontally">
           {#each selectedMods as mod (mod.name)}
             {@const alreadyEquipped = slots.some(slot => slot.mod === mod.name) || currentWeaponExilus.mod === mod.name}
-            <ModCard {mod} rank={mod.maxRank} variant="library" previewScale={interfaceScale} equipped={alreadyEquipped} onDragStart={(event) => startModDrag(event, mod.name)} onDragEnd={endModDrag} onActivate={() => equipFirstOpenSlot(mod.name)}/>
+            <ModCard {mod} rank={mod.maxRank} variant="library" previewScale={interfaceScale} displayStats={weaponModDisplayStats(mod, mod.maxRank)} equipped={alreadyEquipped} onDragStart={(event) => startModDrag(event, mod.name)} onDragEnd={endModDrag} onActivate={() => equipFirstOpenSlot(mod.name)}/>
           {/each}
         </div>
       </section>

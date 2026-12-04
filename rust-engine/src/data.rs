@@ -1239,9 +1239,10 @@ fn add_mod_effect(
     if stat.trim_start().starts_with('x') {
         let (multiplier, label) = parse_flat_effect(stat.trim_start_matches('x'))?;
         if label.eq_ignore_ascii_case("Damage to Sentients") {
-            // Public Export expresses this faction mod as x1.33. The set
-            // bonus enhances the bonus portion (+33%), not the base 1.0x.
-            bonuses.sentient_damage_pct += (multiplier - 1.0) * 100.0 * set_bonus_multiplier;
+            // The Sacrificial set scales the full multiplier shown by the
+            // mod. With both mods equipped, x1.33 becomes x1.66 (displayed
+            // in-game as x1.7), so do not scale only the bonus over x1.0.
+            bonuses.sentient_damage_pct += (multiplier * set_bonus_multiplier - 1.0) * 100.0;
             return Ok(());
         }
         return Err(format!("mod stat {stat:?} is not supported yet"));
@@ -2542,7 +2543,7 @@ mod tests {
     }
 
     #[test]
-    fn sacrificial_set_enhances_each_mods_bonus_and_parses_sentient_multiplier() {
+    fn sacrificial_set_enhances_each_mods_bonus_and_full_sentient_multiplier() {
         let mut bonuses = ModBonuses::default();
         add_mod_effect(&mut bonuses, "+110% Melee Damage", 1.25).unwrap();
         add_mod_effect(&mut bonuses, "x1.33 Damage to Sentients", 1.25).unwrap();
@@ -2556,6 +2557,6 @@ mod tests {
 
         assert_eq!(bonuses.damage_pct, 137.5);
         assert_eq!(bonuses.critical_chance_pct, 275.0);
-        assert!((bonuses.sentient_damage_pct - 82.5).abs() < 1e-9);
+        assert!((bonuses.sentient_damage_pct - 132.5).abs() < 1e-9);
     }
 }
