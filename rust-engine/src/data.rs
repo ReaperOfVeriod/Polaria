@@ -836,7 +836,7 @@ fn is_conditional_mod_effect(stat: &str) -> bool {
         .is_some_and(|line| line.trim_end().ends_with(':'))
 }
 
-fn galvanized_chamber_effect(stat: &str) -> Option<Value> {
+fn kill_multishot_effect(stat: &str) -> Option<Value> {
     let (trigger, effect) = stat.split_once('\n')?;
     if !trigger.trim().eq_ignore_ascii_case("On Kill:") {
         return None;
@@ -1288,11 +1288,10 @@ fn resolve_mods(
             add_mod_effect(&mut bonuses, stat)
                 .map_err(|error| format!("{name} rank {rank}: {error}"))?;
         }
-        let conditional_effects: Vec<Value> = if string_field(item, "name") == "Galvanized Chamber" {
-            effects.iter().filter_map(|stat| galvanized_chamber_effect(stat)).collect()
-        } else {
-            Vec::new()
-        };
+        let conditional_effects: Vec<Value> = effects
+            .iter()
+            .filter_map(|stat| kill_multishot_effect(stat))
+            .collect();
         bonuses.equipped.push(json!({
             "name":string_field(item,"name"), "rank":rank,
             "uniqueName":unique_name, "effects":effects,

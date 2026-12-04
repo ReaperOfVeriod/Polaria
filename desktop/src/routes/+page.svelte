@@ -179,6 +179,7 @@
   }));
   const rivenCardIndex = $derived(slots.findIndex(slot => isRivenMod(slot.mod)));
   const virtualRivenSlot = $derived(currentRiven.enabled && rivenCardIndex < 0);
+  const killStackingMultishotMod = $derived(slots.find(slot => ['Galvanized Chamber', 'Galvanized Diffusion', 'Galvanized Hell'].includes(slot.mod))?.mod ?? null);
   let result = $state<Result | null>(null);
   let previewWeaponStats = $state<Record<string, any> | null>(null);
   let previewWeaponStatsError = $state('');
@@ -211,8 +212,8 @@
     const dps = Number(result.simulation?.meanDps ?? runs[0]?.avgDps ?? 0);
     const kills = runs.filter((run: any) => !String(run.ttk).startsWith('>')).length;
     const targetsKilled = runs.length ? runs.reduce((sum: number, run: any) => sum + Number(run.targetsKilled ?? (String(run.ttk).startsWith('>') ? 0 : 1)), 0) / runs.length : 0;
-    const galvanizedStacks = runs.length ? runs.reduce((sum: number, run: any) => sum + Number(run.galvanizedChamberStacks ?? 0), 0) / runs.length : 0;
-    return { duration, timeline, dps, total: dps * duration, kills, targetsKilled, galvanizedStacks, samples: runs.length, ttk: runs[0]?.ttk ?? `> ${duration}s` };
+    const killTriggeredMultishotStacks = runs.length ? runs.reduce((sum: number, run: any) => sum + Number(run.killTriggeredMultishotStacks ?? 0), 0) / runs.length : 0;
+    return { duration, timeline, dps, total: dps * duration, kills, targetsKilled, killTriggeredMultishotStacks, samples: runs.length, ttk: runs[0]?.ttk ?? `> ${duration}s` };
   });
   let loading = $state(false);
   let error = $state('');
@@ -2516,8 +2517,8 @@
         {#if hitZone === 'head'}<label class="field compact"><span>HEADSHOT MULTIPLIER <small>Editable assumption</small></span><input type="number" min="1" step="0.1" bind:value={headMultiplier} onchange={() => result = null}/></label>{/if}
         <label class="field compact"><span>CRITICAL HIT</span><select use:themedSelect bind:value={critMode} onchange={() => result = null}><option value="normal">Use weapon’s normal crit chance</option><option value="both">Show non-critical and critical</option></select></label>
         <label class="field compact"><span>SIMULATION DURATION</span><select use:themedSelect bind:value={simulationSeconds} onchange={() => result = null}><option value={5}>5 seconds</option><option value={10}>10 seconds</option><option value={20}>20 seconds</option><option value={30}>30 seconds</option></select></label>
-        {#if slots.some(slot => slot.mod === 'Galvanized Chamber')}
-          <label class="field compact"><span>CONSECUTIVE TARGETS</span><input type="number" min="1" max="100" bind:value={targetSequenceCount} onchange={(event) => { targetSequenceCount = Math.max(1, Math.min(100, Math.trunc(Number(event.currentTarget.value) || 1))); result = null; }}/><small>Same enemy repeats after each kill. Galvanized Chamber gains one stack per kill, up to 5; stacks last 20 seconds.</small></label>
+        {#if killStackingMultishotMod}
+          <label class="field compact"><span>CONSECUTIVE TARGETS</span><input type="number" min="1" max="100" bind:value={targetSequenceCount} onchange={(event) => { targetSequenceCount = Math.max(1, Math.min(100, Math.trunc(Number(event.currentTarget.value) || 1))); result = null; }}/><small>Same enemy repeats after each kill. {killStackingMultishotMod} gains one stack per kill, up to {killStackingMultishotMod === 'Galvanized Chamber' ? 5 : 4}; stacks last 20 seconds.</small></label>
         {/if}
         <div class="divider"></div><div class="eyebrow">INCLUDE IN THIS CALCULATION</div>
         <div class="include-grid"><label><input type="checkbox" bind:checked={includeFrameMods} onchange={() => result = null}/> Warframe mods & Ability Strength</label><label><input type="checkbox" bind:checked={includeAbilities} onchange={() => result = null}/> Active ability buffs</label><label><input type="checkbox" bind:checked={includeAuras} onchange={() => result = null}/> Aura effects</label><label><input type="checkbox" bind:checked={includeShards} onchange={() => result = null}/> Archon Shards</label><label><input type="checkbox" bind:checked={includeArcanes} onchange={() => result = null}/> Warframe Arcanes</label><label><input type="checkbox" bind:checked={includeCompanionEffects} onchange={() => result = null}/> Companion effects</label></div>
@@ -2548,7 +2549,7 @@
             <section class="combat-readout" aria-label="Combat simulation results">
               <div class="combat-heading"><div><div class="field-label">FULL COMBAT SIMULATION</div><b>{simulationReadout.duration}s{targetSequenceCount > 1 ? ` · up to ${targetSequenceCount} targets` : ' on target'}</b></div><span>{simulationReadout.samples} runs</span></div>
               <div class="combat-summary"><div><small>AVERAGE DAMAGE / SEC</small><b>{Math.round(simulationReadout.dps).toLocaleString()}</b></div><div><small>TOTAL DAMAGE</small><b>{Math.round(simulationReadout.total).toLocaleString()}</b></div><div><small>{targetSequenceCount > 1 ? 'AVERAGE TARGETS KILLED' : 'TIME TO KILL'}</small><b>{targetSequenceCount > 1 ? `${simulationReadout.targetsKilled.toFixed(1)} / ${targetSequenceCount}` : `${simulationReadout.kills}/${simulationReadout.samples} killed`}</b></div></div>
-              {#if slots.some(slot => slot.mod === 'Galvanized Chamber')}<p class="simulation-note">Galvanized Chamber: {simulationReadout.galvanizedStacks.toFixed(1)} average stacks at the end of the sequence (each stack decays after 20 seconds without a kill).</p>{/if}
+              {#if killStackingMultishotMod}<p class="simulation-note">{killStackingMultishotMod}: {simulationReadout.killTriggeredMultishotStacks.toFixed(1)} average stacks at the end of the sequence (each stack decays after 20 seconds without a kill).</p>{/if}
               <div class="timeline-title"><b>Damage over time</b><span>mean per second · cumulative {Math.round(simulationReadout.total).toLocaleString()}</span></div>
               <div class="timeline-chart" role="img" aria-label={`Average damage per second over ${simulationReadout.duration} seconds`}>
                 {#each simulationReadout.timeline as point}

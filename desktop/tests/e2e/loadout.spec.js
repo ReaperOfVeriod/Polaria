@@ -7,9 +7,16 @@ const mod = {
   rankStats: Array.from({ length: 11 }, (_, rank) => [`+${rank * 16.5}% Damage`]),
   compatibility: 'RIFLE',
 };
+const galvanizedChamber = {
+  ...mod, name: 'Galvanized Chamber', rarity: 'RARE', maxRank: 10,
+  rankStats: Array.from({ length: 11 }, (_, rank) => [
+    `+${rank * 8}% Multishot`,
+    `On Kill:\r\n+${rank * 3}% Multishot for 20s. Stacks up to 5x.`,
+  ]),
+};
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript((modFixture) => {
+  await page.addInitScript(({ modFixture, galvanizedFixture }) => {
     window.__polariaE2E = { calls: [] };
     window.__TAURI_INTERNALS__ = {
       invoke: async (command, args = {}) => {
@@ -18,9 +25,10 @@ test.beforeEach(async ({ page }) => {
           weapons: ['Braton'], primaryWeapons: ['Braton'], secondaryWeapons: ['Pyrana'],
           meleeWeapons: ['Arca Titron'], enemies: ['Lancer'], warframes: ['Nova Prime'],
           warframeAbilities: {}, warframeStats: { 'Nova Prime': { health: 270, shield: 270, armor: 135, energy: 215, sprintSpeed: 1.2 } },
+          focusCatalog: { available: true, schemaVersion: 4, schools: [] },
           companions: ['Panzer Vulpaphyla', 'Wyrm'], companionWeapons: ['Artax', 'Vulklok'], indexedRecords: 1,
         };
-        if (command === 'riven_stat_options' || command === 'saved_loadouts' || command === 'mods_for_warframe') return [];
+        if (command === 'riven_stat_options' || command === 'saved_loadouts' || command === 'mods_for_warframe' || command === 'mods_for_parazon') return [];
         if (command === 'companion_profile') return args.companion === 'Wyrm'
           ? { name: 'Wyrm', health: 560, shield: 250, armor: 80, power: 100, recoveryTime: 60, productCategory: 'Sentinels', description: 'Sentinel test profile.' }
           : { name: args.companion, health: 680, shield: 370, armor: 300, power: 100, recoveryTime: 60, productCategory: 'KubrowPets', description: 'Vulpaphyla test profile.' };
@@ -37,7 +45,7 @@ test.beforeEach(async ({ page }) => {
               { ...modFixture, name: 'Fetch', kind: 'SENTINEL', maxRank: 5, compatibility: 'BEAST' },
             ];
         if (command === 'weapon_arcane_options') return [];
-        if (command === 'mods_for_weapon') return [modFixture];
+        if (command === 'mods_for_weapon') return [modFixture, galvanizedFixture];
         if (command === 'weapon_profile') return {
           name: args.weapon, isMelee: false, weaponClass: 'Rifle', attackModes: [{ id: 'default', label: 'Default', baseDamage: 24, isSlam: false, isHeavyAttack: false }],
           baseDamageTotal: 24, baseDamageByType: { Impact: 7.9, Puncture: 7.9, Slash: 8.2 },
@@ -52,7 +60,7 @@ test.beforeEach(async ({ page }) => {
         return null;
       },
     };
-  }, mod);
+  }, { modFixture: mod, galvanizedFixture: galvanizedChamber });
 });
 
 test('weapon loadout equips a mod and submits it through the simulation request', async ({ page }) => {
@@ -70,6 +78,21 @@ test('weapon loadout equips a mod and submits it through the simulation request'
   const request = await page.evaluate(() => window.__polariaE2E.calls.find(call => call.command === 'build_result')?.args.request);
   expect(request.weapon).toBe('Braton');
   expect(request.mods).toContainEqual({ name: 'Serration', rank: 10 });
+});
+
+test('Galvanized Chamber exposes the repeated-target control in damage simulation', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Primary' }).click();
+  await page.getByRole('button', { name: /Galvanized Chamber, rare/ }).click();
+  await page.getByRole('button', { name: 'Damage simulation' }).click();
+  const targetCount = page.getByLabel('CONSECUTIVE TARGETS');
+  await expect(targetCount).toBeVisible();
+  await targetCount.fill('6');
+  await page.getByRole('button', { name: 'Calculate first hit' }).click();
+
+  const request = await page.evaluate(() => window.__polariaE2E.calls.find(call => call.command === 'build_result')?.args.request);
+  expect(request.mods).toContainEqual({ name: 'Galvanized Chamber', rank: 10 });
+  expect(request.targetCount).toBe(6);
 });
 
 test('equipped mods can be moved and removed with right-click', async ({ page }) => {

@@ -126,23 +126,37 @@ fn unmodded_braton_reference_uses_the_pinned_release_and_simulates() {
 }
 
 #[test]
-fn galvanized_chamber_stacks_from_weapon_kills_and_loses_one_stack_per_timeout() {
-    let mod_spec = ["Galvanized Chamber=10".to_string()];
-    let mut case = make_case_with_mods("Braton", "default", 1.0, None, 0, &mod_spec).unwrap();
-    case["enemyConfig"]["hp"] = Value::from(1.0);
-    case["enemyConfig"]["armor"] = Value::from(0.0);
-    case["simulationParams"]["targetCount"] = Value::from(6);
-    case["generateDebugLog"] = Value::Bool(true);
+fn galvanized_multishot_variants_stack_from_kills_and_decay_after_timeout() {
+    for (weapon, mod_name, max_stacks) in [
+        ("Braton", "Galvanized Chamber", 5),
+        ("Lato", "Galvanized Diffusion", 4),
+        ("Strun", "Galvanized Hell", 4),
+    ] {
+        let mod_spec = [format!("{mod_name}=10")];
+        let mut case = make_case_with_mods(weapon, "default", 5.0, None, 0, &mod_spec).unwrap();
+        case["enemyConfig"]["hp"] = Value::from(1.0);
+        case["enemyConfig"]["armor"] = Value::from(0.0);
+        case["simulationParams"]["targetCount"] = Value::from(6);
 
-    assert_eq!(case["equippedMods"][0]["conditionalEffects"][0]["valuePct"], 30.0);
-    assert_eq!(case["equippedMods"][0]["conditionalEffects"][0]["maxStacks"], 5);
-    let built = simulate_batch(&case, 1, 20261204).unwrap();
-    assert_eq!(built["runs"][0]["galvanizedChamberStacks"], 5);
-    assert_eq!(built["runs"][0]["targetsKilled"], 6);
+        assert_eq!(case["equippedMods"][0]["conditionalEffects"][0]["valuePct"], 30.0);
+        assert_eq!(case["equippedMods"][0]["conditionalEffects"][0]["maxStacks"], max_stacks);
+        let built = simulate_batch(&case, 1, 20261204).unwrap();
+        assert_eq!(built["runs"][0]["killTriggeredMultishotStacks"], max_stacks);
+        assert_eq!(built["runs"][0]["targetsKilled"], 6);
 
-    case["simulationParams"]["maxTime"] = Value::from(21.0);
-    let expired = simulate_batch(&case, 1, 20261204).unwrap();
-    assert_eq!(expired["runs"][0]["galvanizedChamberStacks"], 4);
+        let mut no_kill_bonus = case.clone();
+        no_kill_bonus["equippedMods"][0]["conditionalEffects"][0]["maxStacks"] = Value::from(0);
+        let without_stacks = simulate_batch(&no_kill_bonus, 1, 20261204).unwrap();
+        assert!(
+            built["runs"][0]["avgRawPerShot"].as_f64().unwrap()
+                > without_stacks["runs"][0]["avgRawPerShot"].as_f64().unwrap(),
+            "{mod_name} stacks should increase raw shot damage through additional Multishot"
+        );
+
+        case["simulationParams"]["maxTime"] = Value::from(30.0);
+        let expired = simulate_batch(&case, 1, 20261204).unwrap();
+        assert_eq!(expired["runs"][0]["killTriggeredMultishotStacks"], max_stacks - 1);
+    }
 }
 
 #[test]

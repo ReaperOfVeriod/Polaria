@@ -46,7 +46,7 @@ struct RunResult {
     ttk: String,
     shots: u64,
     targets_killed: u32,
-    galvanized_chamber_stacks: u32,
+    kill_triggered_multishot_stacks: u32,
     debug_log: Option<Vec<Event>>,
     debug_log_truncated: bool,
     model: &'static str,
@@ -596,24 +596,29 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     };
     let initial_target = target.clone();
     let target_count = num(params, "targetCount", 1.0).round().clamp(1.0, 100.0) as u32;
-    let galvanized_chamber = input
+    let kill_multishot = input
         .get("equippedMods")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .find(|item| item.get("name").and_then(Value::as_str) == Some("Galvanized Chamber"))
-        .and_then(|item| item.get("conditionalEffects").and_then(Value::as_array))
-        .into_iter()
-        .flatten()
-        .find(|effect| effect.get("trigger").and_then(Value::as_str) == Some("On Kill"));
-    let galvanized_per_stack = galvanized_chamber
+        .flat_map(|item| {
+            item.get("conditionalEffects")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+        })
+        .find(|effect| {
+            effect.get("trigger").and_then(Value::as_str) == Some("On Kill")
+                && effect.get("stat").and_then(Value::as_str) == Some("Multishot")
+        });
+    let galvanized_per_stack = kill_multishot
         .map(|effect| num(effect, "valuePct", 0.0))
         .unwrap_or(0.0);
-    let galvanized_duration = galvanized_chamber
+    let galvanized_duration = kill_multishot
         .map(|effect| num(effect, "durationSeconds", 20.0))
         .unwrap_or(20.0)
         .max(0.0);
-    let galvanized_max_stacks = galvanized_chamber
+    let galvanized_max_stacks = kill_multishot
         .map(|effect| num(effect, "maxStacks", 5.0).round().clamp(0.0, 99.0) as u32)
         .unwrap_or(0);
     let mut galvanized_stacks = 0u32;
@@ -1054,7 +1059,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             .unwrap_or_else(|| format!("> {seconds:.3}s")),
         shots,
         targets_killed,
-        galvanized_chamber_stacks: galvanized_stacks,
+        kill_triggered_multishot_stacks: galvanized_stacks,
         debug_log: if generate_debug_log {
             Some(events)
         } else {
@@ -1064,7 +1069,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         model: "polaria-mvp-0.1",
         limitations: vec![
             "models weapon damage quantization, current base armor reduction, per-type armored-health minimum damage, Toxin shield bypass, and the faction modifiers listed in docs/DAMAGE_MODEL.md; enemy-specific exceptions and hit-zone profiles are not modeled",
-            "models Arca Titron's guaranteed Electricity proc and weapon-declared forced status types supported by the status model; Galvanized Chamber kill-triggered Multishot is modeled across the configured sequence of identical targets, while other conditional mods, Impact control effects, proc chaining to nearby enemies, multi-target radial falloff/coverage, forced-status-specific exceptions, and armor stripping remain unsupported",
+            "models Arca Titron's guaranteed Electricity proc and weapon-declared forced status types supported by the status model; Galvanized weapon-class Multishot mods are modeled across the configured sequence of identical targets, while other conditional mods, Impact control effects, proc chaining to nearby enemies, multi-target radial falloff/coverage, forced-status-specific exceptions, and armor stripping remain unsupported",
             "base critical damage quantization is modeled; crit chance above 100% and fractional multishot use a simplified roll model",
             "continuous beam same-target multishot merging, common startup ramp with selected exceptions, and Wiki ammo cost are modeled; target-switch decay, chaining, area effects, and other weapon-specific beam behavior remain incomplete",
             "status chance above 100% can roll multiple independently weighted procs; Tau status-chance vulnerability, Viral and Magnetic stacks, Emerald-extended Corrosive stacks, timed Heat armor stripping, and Slash, Heat, Toxin, Electricity, and Gas damage-over-time are modeled; binary32 precision, Hydroid's Corrosive exception, Heat inheritance, Magnetic regeneration and break-trigger edge cases, Electricity/Gas area effects, status-duration modifiers, and control immunities remain incomplete",
