@@ -14,7 +14,7 @@ npx playwright install firefox # once per machine
 npm run test:e2e
 ```
 
-The Rust weapon scenarios build cases through the SQLite-backed catalog, using the checked-in normalized data and source snapshots. This catches accidental differences between direct JSON access and the database path used by the app. Simulation assertions use fixed seeds; the same source snapshot and engine should produce the same result each time.
+The Rust weapon scenarios build cases through the SQLite-backed catalog. The Braton reference regression uses the pinned release artifact and fixed seed; other scenarios may use indexed checked-in source snapshots. Simulation assertions use fixed seeds; the same source snapshot and engine should produce the same result each time.
 
 ## Current representative weapon coverage
 
@@ -24,7 +24,7 @@ Playwright runs the actual Svelte page in Firefox with a stub only at the Tauri 
 
 | Family / edge case | Regression scenario | Assertions |
 | --- | --- | --- |
-| Ordinary firearm | Braton | Public Export base damage, Lancer selection, normal non-beam profile, and rejection of an invalid adversary bonus. |
+| Ordinary firearm | Unmodded Braton, Lancer level 50, normal path | UI E2E asserts the request defaults; pinned-data Rust regression asserts base weapon stats, scaled enemy health/armor, 30-run mean DPS, and the fixed-seed first hit. Tauri command-path regression deserializes the UI request and runs it against the pinned SQLite artifact. |
 | Elemental status combinations | Braton with each pair of Heat, Cold, Electricity, and Toxin mods | All six pairs produce Blast, Radiation, Gas, Magnetic, Viral, or Corrosive; the source primary types are consumed. |
 | Elemental slot hierarchy | Amprex with Stormbringer, Cryo Rounds, and Hellfire in that order | Innate Electricity moves to the position of its matching mod, then combines with Cold as Magnetic; Heat stays separate. |
 | Combined-element status selection | Braton with Cryo Rounds + Infected Clip and forced 100% status chance | Proc log contains no separate Cold or Toxin procs once those damage types combine into Viral. |

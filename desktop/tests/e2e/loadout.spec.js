@@ -92,6 +92,23 @@ test('weapon loadout equips a mod and submits it through the simulation request'
   expect(request.mods).toContainEqual({ name: 'Serration', rank: 10 });
 });
 
+test('unmodded Braton reference setup reaches the calculation request unchanged', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Primary' }).click();
+  await page.getByRole('button', { name: 'Damage simulation' }).click();
+  await page.getByRole('button', { name: 'Calculate first hit' }).click();
+
+  const request = await page.evaluate(() => window.__polariaE2E.calls.find(call => call.command === 'build_result')?.args.request);
+  expect(request).toMatchObject({
+    weapon: 'Braton', enemy: 'Lancer', level: 50, steelPath: false,
+    hitZone: 'body', critMode: 'normal', targetPrimed: false,
+    attackMode: 'default', simulationSeconds: 10, targetCount: 1,
+    samples: 30, enemyArmorReductionPct: 0,
+  });
+  expect(request.mods).toEqual([]);
+  expect(request.loadoutBonuses).toEqual([]);
+});
+
 test('Galvanized Chamber exposes the repeated-target control in damage simulation', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Primary' }).click();

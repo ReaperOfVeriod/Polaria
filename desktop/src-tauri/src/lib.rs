@@ -1039,6 +1039,11 @@ mod tests {
         })
     }
 
+    fn pinned_release_database() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../rust-engine/data/release/polaria-data.sqlite3")
+    }
+
     #[test]
     fn warframe_stats_follow_the_selected_database_schema() {
         let legacy_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rust-engine");
@@ -1100,6 +1105,60 @@ mod tests {
             5.0
         );
         assert_eq!(case["loadoutBonusEffects"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn pinned_unmodded_braton_reference_request_reaches_the_simulator() {
+        let request: BuildRequest = serde_json::from_value(json!({
+            "weapon": "Braton",
+            "enemy": "Lancer",
+            "level": 50,
+            "steelPath": false,
+            "mods": [],
+            "hitZone": "body",
+            "critMode": "normal",
+            "targetPrimed": false,
+            "incarnonAdapterInstalled": false,
+            "valenceElement": null,
+            "valenceBonusPct": 0.0,
+            "headshotMultiplier": 3.0,
+            "samples": 30,
+            "simulationSeconds": 10.0,
+            "targetCount": 1,
+            "attackMode": "default",
+            "slamCapacitorCharges": 0,
+            "heavyAttackComboMultiplier": 1.0,
+            "loadoutBonuses": [],
+            "enemyArmorReductionPct": 0.0,
+            "loadoutContext": {}
+        }))
+        .expect("deserialize the unmodded Braton UI request");
+
+        let result = build_result_from_database(request, &pinned_release_database()).unwrap();
+        assert_eq!(result["case"]["weapon"]["name"], "Braton");
+        assert_eq!(result["case"]["equippedMods"].as_array().unwrap().len(), 0);
+        assert_eq!(result["case"]["enemyProfile"]["name"], "Lancer");
+        assert_eq!(result["case"]["enemyProfile"]["level"], 50);
+        assert_eq!(result["case"]["enemyProfile"]["steelPath"], false);
+        assert!(
+            (result["case"]["weaponStats"][0]["moddedBaseDamage"]
+                .as_f64()
+                .unwrap()
+                - 24.0)
+                .abs()
+                < 1e-8
+        );
+        assert!(
+            (result["simulation"]["meanDps"].as_f64().unwrap() - 133.73248299603517).abs() < 1e-9
+        );
+        assert!(
+            (result["simulation"]["runs"][0]["firstHitDamage"]
+                .as_f64()
+                .unwrap()
+                - 27.403086269528814)
+                .abs()
+                < 1e-9
+        );
     }
 
     #[test]

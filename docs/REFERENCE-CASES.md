@@ -19,6 +19,22 @@ The first baseline is an unmodded standard Braton. It isolates weapon base stats
 
 This is a proposed reproducible setup, not an in-game-verified result. Do not compare one random hit against an average or a critical hit. Record several clean body hits or use a deterministic game-side condition; separate direct-hit, critical, and status-tick observations. Store the screenshot/video and exact conditions alongside the expected values before changing the engine.
 
+### Current Polaria output (not an in-game observation)
+
+The selected UI defaults were traced through `makeBuildRequest`, the Tauri `build_result` command, the pinned schema-4 SQLite catalog, and the production simulator. The calculation regression now asserts this result using the pinned data and a fixed seed (`20261130`):
+
+| Output | Polaria result |
+| --- | ---: |
+| Braton base damage | 24.0: Impact 7.92, Puncture 7.92, Slash 8.16 |
+| Critical chance / multiplier | 12% / 1.6× |
+| Status chance | 6% |
+| Fire rate / magazine / reload | 8.75/s / 45 / 2.0s |
+| Level-50 Lancer base stats | 100 Health / 100 Armor / 0 Shields |
+| Level-50 Lancer scaled stats (normal path) | 5,845.2207 Health / 553.7463 Armor / 0 Shields |
+| 30-run, 10-second mean simulated damage | 133.7325 DPS (sample standard deviation 7.000) |
+
+The first simulated projectile in the fixed-seed batch is a tier-1 critical and displays 27.4031 damage. That seeded hit is a regression anchor only; it is not the expected value of a normal non-critical hit and must not be compared to one arbitrary in-game number. A controlled in-game capture is still needed to establish whether the game agrees with the catalog values, enemy scaling, critical/status behavior, and average damage.
+
 ## Full-build candidate: Excalibur Umbra and Exalted Umbra Blade
 
 The user supplied an in-game build to use after the Braton baseline. The corresponding app loadout was saved as **Excalibur Umbra · Warcry**. The screenshots establish these inputs, but they do not yet provide a target or a damage observation suitable for a parity claim:

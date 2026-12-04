@@ -13,6 +13,10 @@ fn indexed_db() -> &'static Path {
     })
 }
 
+fn pinned_release_db() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/release/polaria-data.sqlite3")
+}
+
 fn make_case(
     weapon: &str,
     attack: &str,
@@ -101,13 +105,14 @@ fn ordinary_braton_has_no_adversary_bonus_and_builds_from_sqlite() {
 
 #[test]
 fn unmodded_braton_reference_uses_the_pinned_release_and_simulates() {
+    let pinned_db = pinned_release_db();
     let case = data::make_weapon_case_for_attack_with_valence_db(
-        indexed_db(),
+        &pinned_db,
         "Braton",
         "Lancer",
         50,
         false,
-        1.0,
+        10.0,
         "default",
         0,
         1.0,
@@ -117,16 +122,44 @@ fn unmodded_braton_reference_uses_the_pinned_release_and_simulates() {
     )
     .unwrap();
 
-    assert!(database::status(indexed_db()).unwrap().schema_version >= 4);
+    assert_eq!(database::status(&pinned_db).unwrap().schema_version, 4);
     assert!(case["equippedMods"].as_array().unwrap().is_empty());
     assert_eq!(case["weapon"]["name"], "Braton");
     assert!((case["weapon"]["baseDamageTotal"].as_f64().unwrap() - 24.0).abs() < 1e-5);
+    let weapon_stats = &case["weaponStats"][0];
+    assert_eq!(weapon_stats["finalCritChance"], 12.0);
+    assert_eq!(weapon_stats["finalCritMultiplier"], 1.6);
+    assert!((weapon_stats["finalStatusChance"].as_f64().unwrap() - 6.0).abs() < 1e-5);
+    assert_eq!(weapon_stats["finalFireRate"], 8.75);
+    assert_eq!(weapon_stats["magazineSize"], 45.0);
+    assert_eq!(weapon_stats["reloadTime"], 2.0);
     assert_eq!(case["enemyProfile"]["name"], "Lancer");
     assert_eq!(case["enemyProfile"]["level"], 50);
+    assert_eq!(case["enemyProfile"]["steelPath"], false);
+    assert!(
+        (case["enemyProfile"]["scaledStats"]["health"]
+            .as_f64()
+            .unwrap()
+            - 5845.220703125)
+            .abs()
+            < 1e-4
+    );
+    assert!(
+        (case["enemyProfile"]["scaledStats"]["armor"]
+            .as_f64()
+            .unwrap()
+            - 553.746337890625)
+            .abs()
+            < 1e-4
+    );
 
-    let simulation = simulate_batch(&case, 3, 20261204).unwrap();
-    assert_eq!(simulation["runs"].as_array().unwrap().len(), 3);
-    assert!(simulation["meanDps"].as_f64().unwrap().is_finite());
+    let simulation = simulate_batch(&case, 30, 20261130).unwrap();
+    assert_eq!(simulation["runs"].as_array().unwrap().len(), 30);
+    assert!((simulation["meanDps"].as_f64().unwrap() - 133.73248299603517).abs() < 1e-9);
+    assert!(
+        (simulation["runs"][0]["firstHitDamage"].as_f64().unwrap() - 27.403086269528814).abs()
+            < 1e-9
+    );
 }
 
 #[test]
