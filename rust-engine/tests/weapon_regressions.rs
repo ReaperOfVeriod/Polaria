@@ -158,7 +158,7 @@ fn unmodded_braton_reference_uses_the_pinned_release_and_simulates() {
     )
     .unwrap();
 
-    assert_eq!(database::status(&pinned_db).unwrap().schema_version, 4);
+    assert_eq!(database::status(&pinned_db).unwrap().schema_version, 5);
     assert!(case["equippedMods"].as_array().unwrap().is_empty());
     assert_eq!(case["weapon"]["name"], "Braton");
     assert!((case["weapon"]["baseDamageTotal"].as_f64().unwrap() - 24.0).abs() < 1e-5);
@@ -204,7 +204,7 @@ fn warframe_stats_are_loaded_from_schema_v5_catalog() {
     let stats = data::list_warframe_stats_db(indexed_db());
     if version >= 5 {
         let stats = stats.unwrap();
-        assert_eq!(stats.as_object().unwrap().len(), 117);
+        assert_eq!(stats.as_object().unwrap().len(), 119);
         assert_eq!(stats["Nova Prime"]["health"], 270);
         assert_eq!(stats["Nova Prime"]["shield"], 270);
         assert_eq!(stats["Nova Prime"]["energy"], 215);
@@ -440,6 +440,38 @@ fn emerald_corrosive_stack_bonus_reaches_full_strip_after_fourteen_procs() {
             .filter(|event| event["status"] == "Corrosive")
             .count(),
         18
+    );
+}
+
+#[test]
+fn tauforged_emerald_corrosive_bonus_caps_at_thirteen_stacks_and_98_percent_strip() {
+    let case = status_case("Corrosive", 100.0, 1.8, 3.0);
+    let simulation = simulate_batch(&case, 1, 20261204).unwrap();
+    let hits = debug_events(&simulation, "Projectile Hit");
+    let procs = debug_events(&simulation, "Status Proc");
+
+    assert!(hits.len() >= 15);
+    assert_eq!(
+        procs
+            .iter()
+            .filter(|event| event["status"] == "Corrosive")
+            .count(),
+        18
+    );
+    // A Tauforged Emerald adds three maximum Corrosive stacks: 13 stacks
+    // remove 98% armor. The fourteenth proc refreshes the cap; it does not
+    // grant the extra stack needed for a full strip.
+    let remaining_armor = 1000.0 * 0.02;
+    let armor_factor = 1.0 - 0.9 * (remaining_armor / 2700.0_f64).sqrt();
+    let expected_damage = 1000.0 * 1.5 * armor_factor;
+    let fourteenth_hit = hits[13]["damage"].as_f64().unwrap();
+    assert!(
+        (fourteenth_hit - expected_damage).abs() < 1e-6,
+        "14th hit should see 98% strip: expected {expected_damage}, got {fourteenth_hit}"
+    );
+    assert!(
+        fourteenth_hit < 1500.0,
+        "13 stacks should leave armor; got damage {fourteenth_hit}"
     );
 }
 

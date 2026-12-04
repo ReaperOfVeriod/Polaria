@@ -1305,6 +1305,87 @@ mod tests {
     }
 
     #[test]
+    fn modded_braton_ember_emerald_reference_keeps_first_hit_and_status_inputs_aligned() {
+        let mut request_json = json!({
+            "weapon": "Braton",
+            "enemy": "Lancer",
+            "level": 220,
+            "steelPath": false,
+            "mods": [
+                {"name": "Stormbringer", "rank": 5},
+                {"name": "Infected Clip", "rank": 5},
+                {"name": "Rifle Aptitude", "rank": 5},
+                {"name": "Primed Shred", "rank": 10},
+                {"name": "Hunter Track", "rank": 5},
+                {"name": "Continuous Misery", "rank": 0}
+            ],
+            "hitZone": "body",
+            "critMode": "noncrit",
+            "targetPrimed": false,
+            "incarnonAdapterInstalled": false,
+            "valenceElement": null,
+            "valenceBonusPct": 0.0,
+            "headshotMultiplier": 3.0,
+            "samples": 1,
+            "simulationSeconds": 1.0,
+            "targetCount": 1,
+            "attackMode": "default",
+            "slamCapacitorCharges": 0,
+            "heavyAttackComboMultiplier": 1.0,
+            "loadoutBonuses": [{
+                "source": "Archon Shard 1 · Tauforged Emerald",
+                "kind": "corrosiveStatusStackBonus",
+                "value": 3.0,
+                "element": null,
+                "chance": null
+            }],
+            "enemyArmorReductionPct": 0.0,
+            "loadoutContext": {"warframe": "Ember Prime"}
+        });
+        let request: BuildRequest = serde_json::from_value(request_json.clone())
+            .expect("deserialize the recorded Braton status build");
+        let noncrit = build_result_from_database(request, &pinned_release_database()).unwrap();
+        let stats = &noncrit["case"]["weaponStats"][0];
+
+        assert_eq!(noncrit["case"]["weapon"]["name"], "Braton");
+        assert_eq!(noncrit["case"]["enemyProfile"]["level"], 220);
+        assert_eq!(noncrit["case"]["enemyProfile"]["steelPath"], false);
+        assert!((stats["finalStatusChance"].as_f64().unwrap() - 11.4).abs() < 1e-5);
+        assert!(
+            (stats["simulationStatusDurationMultiplier"]
+                .as_f64()
+                .unwrap()
+                - 2.15)
+                .abs()
+                < 1e-5
+        );
+        assert!((stats["finalFireRate"].as_f64().unwrap() - 13.5625).abs() < 1e-5);
+        assert!((stats["finalPunchThrough"].as_f64().unwrap() - 2.2).abs() < 1e-5);
+        assert_eq!(stats["simulationCorrosiveStatusStackBonus"], 3.0);
+        assert_eq!(
+            noncrit["case"]["enemyConfig"]["armor"],
+            noncrit["case"]["enemyProfile"]["scaledStats"]["armor"]
+        );
+        let noncrit_hit = noncrit["simulation"]["runs"][0]["firstHitDamage"]
+            .as_f64()
+            .unwrap();
+        assert_eq!(noncrit_hit.round(), 15.0, "first body hit: {noncrit_hit}");
+
+        request_json["critMode"] = json!("crit");
+        let request: BuildRequest = serde_json::from_value(request_json)
+            .expect("deserialize the critical Braton reference case");
+        let crit = build_result_from_database(request, &pinned_release_database()).unwrap();
+        let crit_hit = crit["simulation"]["runs"][0]["firstHitDamage"]
+            .as_f64()
+            .unwrap();
+        assert_eq!(
+            crit_hit.round(),
+            23.0,
+            "first critical body hit: {crit_hit}"
+        );
+    }
+
+    #[test]
     fn build_result_command_path_builds_and_simulates_a_real_catalog_request() {
         let request: BuildRequest = serde_json::from_value(json!({
             "weapon": "Braton",

@@ -39,6 +39,22 @@ Phoenix Talons is a passive physical-damage increase, not a Warframe damage buff
 
 This confirms the direct-hit path for this setup. It does not by itself verify status procs, average DPS, other weapons, other Focus ranks, weapon mods, or all enemy defenses.
 
+## In-progress reference: modded Braton with Tauforged Emerald
+
+This next case records the user's level-220 Lancer setup. The current first-hit comparison covers the unstripped target; a Tauforged Emerald affects the maximum Corrosive stack count, so its armor-strip effect only appears after Corrosive procs have accumulated.
+
+| Input | Captured value | Evidence status |
+| --- | --- | --- |
+| Warframe | Ember Prime | User-selected to avoid repeatedly changing shards |
+| Shard | One Tauforged Emerald, +3 maximum Corrosive stacks | User confirmed the in-game enemy status icon indicates about 98% armor stripped |
+| Weapon | Unranked standard Braton | In-game configuration screenshot; not MK1/Prime |
+| Mods | Stormbringer rank 5; Infected Clip rank 5; Rifle Aptitude rank 5; Primed Shred rank 10; Hunter Track rank 5; Continuous Misery rank 0 | Captured from the supplied in-game screenshots |
+| Target | Lancer, level 220, normal path | Captured setup; scaled armor is 2,377.16 |
+| Hit | Body, direct hit | Polaria preview shows 15 non-critical / 23 critical before the first Corrosive proc |
+| Data versions | Polaria commit `5fe8c01`; Polaria-data `v0.5.0`, engine schema 5 | Current pinned app and game-data release |
+
+The production Tauri request path now has a regression for this configuration. It checks 11.4% status chance, 2.15× status duration, 13.5625/s fire rate, 2.2 m punch-through, the Emerald's +3 stack-cap input, and rounded first-hit damage of 15/23. A separate simulator regression checks that 13 Corrosive stacks leave 2% armor (98% stripped); this case does not claim that later stacked-hit damage has been confirmed in-game yet. The game build for this case is not recorded.
+
 ## Full-build candidate: Excalibur Umbra and Exalted Umbra Blade
 
 The user supplied an in-game build to use after the Braton baseline. The corresponding app loadout was saved as **Excalibur Umbra · Warcry**. The screenshots establish these inputs, but they do not yet provide a target or a damage observation suitable for a parity claim:
@@ -51,7 +67,7 @@ The user supplied an in-game build to use after the Braton baseline. The corresp
 | Exalted weapon | Exalted Umbra Blade with Exalted Blade, Dispatch Overdrive, Sacrificial Pressure/Steel, Virulent Scourge, Volcanic Edge, Condition Overload, Melee Elementalist, Galvanized Reflex, and Life Strike visible. | Capture exact mod ranks, weapon attack mode, combo multiplier, and damage readout. |
 | Target and game build | Not specified in the supplied screenshots. | Record enemy, level, faction, Steel Path, body part, game update/build, and controlled hit conditions. |
 
-Use this as the full-loadout vertical slice once the baseline is recorded. Keep the unmodded Braton as the simpler first case: it isolates the core weapon/enemy path before the combined Warframe, Helminth, Focus, set-bonus, and Exalted-weapon interactions.
+Use this as the full-loadout vertical slice after the modded Braton status case is completed. The unmodded Braton remains the isolated core weapon/enemy baseline before combined Warframe, Helminth, Focus, set-bonus, and Exalted-weapon interactions.
 
 ## Capture template for each mechanic
 
@@ -76,5 +92,6 @@ Keep one case focused on one mechanic where possible. Add the paired engine/UI r
 
 1. Unmodded Braton baseline: base profile, hit path, target scaling, crit and status rolls.
 2. One variable at a time: elemental composition, multishot, criticals, armor, shields, and status effects.
-3. Full loadout: use the captured Excalibur Umbra / Warcry / Naramon / Exalted Umbra Blade build after the Braton baseline; fill its missing target, game-build, and damage-observation fields first.
-4. Stateful effects: kills, timed stacks, reloads, ability casts, companion precepts, and other triggers.
+3. Finish the modded Braton case: capture an in-game body-hit value after the Tauforged Emerald reaches 13 Corrosive stacks, then compare the hit against Polaria with the same target state.
+4. Full loadout: use the captured Excalibur Umbra / Warcry / Naramon / Exalted Umbra Blade build after the Braton status case; fill its missing target, game-build, and damage-observation fields first.
+5. Stateful effects: kills, timed stacks, reloads, ability casts, companion precepts, and other triggers.
