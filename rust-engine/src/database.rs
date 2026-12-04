@@ -175,7 +175,7 @@ fn open_game_data(path: &Path) -> Result<(Connection, i64), String> {
     let version = conn
         .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
         .map_err(|e| format!("read game data schema version: {e}"))?;
-    if version != 1 && version != 2 && version != 3 && version != 4 {
+    if version != 1 && version != 2 && version != 3 && version != 4 && version != 5 {
         return Err(format!("unsupported game data schema version {version}"));
     }
     Ok((conn, version))
@@ -829,7 +829,7 @@ pub fn catalog(db_path: &Path) -> Result<Value, String> {
     }))
 }
 
-/// Read the versioned Focus catalog when a schema v4 data artifact is active.
+/// Read the versioned Focus catalog when a schema v4+ data artifact is active.
 /// Older pinned artifacts remain valid and report Focus data as unavailable.
 pub fn focus_catalog(db_path: &Path) -> Result<Value, String> {
     let (conn, version) = open_game_data(db_path)?;
@@ -930,6 +930,35 @@ pub fn focus_catalog(db_path: &Path) -> Result<Value, String> {
     }
 
     Ok(json!({"available": true, "schemaVersion": version, "schools": schools}))
+}
+
+/// Read rank-30 Warframe stats from schema v5 and later game-data artifacts.
+pub fn warframe_stats_catalog(db_path: &Path) -> Result<Value, String> {
+    let (conn, version) = open_game_data(db_path)?;
+    if version < 5 {
+        return Err(format!(
+            "Warframe stats are not in game-data schema {version}; use the legacy Public Export fallback"
+        ));
+    }
+    let mut statement = conn
+        .prepare(
+            "SELECT w.name,s.payload_json FROM warframe_stats s \
+             JOIN warframes w ON w.frame_id=s.frame_id ORDER BY w.lookup_name,w.name",
+        )
+        .map_err(|e| format!("prepare Warframe stat catalog query: {e}"))?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(|e| format!("query Warframe stat catalog: {e}"))?;
+    let mut stats = serde_json::Map::new();
+    for row in rows {
+        let (name, payload) = row.map_err(|e| format!("read Warframe stat row: {e}"))?;
+        let decoded: Value = serde_json::from_str(&payload)
+            .map_err(|e| format!("decode Warframe stats for {name}: {e}"))?;
+        stats.insert(name, decoded);
+    }
+    Ok(Value::Object(stats))
 }
 
 fn attach_ability_scalings(conn: &Connection, warframes: &mut [Value]) -> Result<(), String> {

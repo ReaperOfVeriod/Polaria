@@ -42,7 +42,7 @@ The desktop header has a global search field with category filtering. Selecting 
 
 ## Database boundaries
 
-The current game-data artifact uses typed tables such as `weapons`, `mods`, `warframes`, `abilities`, `ability_scalings`, `enemies`, `arcanes`, `focus_schools`, `focus_nodes`, and `search_documents`, plus source manifests. The engine supports schemas v1–v4. The old v1 `entities` and `entity_search` schema remains readable for compatibility and powers the legacy index CLI.
+The current game-data artifact uses typed tables such as `weapons`, `mods`, `warframes`, `warframe_stats`, `abilities`, `ability_scalings`, `enemies`, `arcanes`, `focus_schools`, `focus_nodes`, and `search_documents`, plus source manifests. The engine supports schemas v1–v5. Schema v5 places Warframe base stats in the same versioned database as the Warframe and ability records; the app retains a Public Export fallback for older pinned artifacts. The old v1 `entities` and `entity_search` schema remains readable for compatibility and powers the legacy index CLI.
 
 The separate user database owns `saved_builds`, `reference_scenarios`, and `damage_observations`; it does not contain game catalogs or source manifests.
 

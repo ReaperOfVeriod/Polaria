@@ -887,7 +887,9 @@ pub fn mod_fits_weapon(weapon: &Value, item: &Value) -> bool {
     } else {
         None
     };
-    if slot != expected_slot && special_weapon_family.is_none_or(|(special_slot, _)| special_slot != expected_slot) {
+    if slot != expected_slot
+        && special_weapon_family.is_none_or(|(special_slot, _)| special_slot != expected_slot)
+    {
         return false;
     }
     let compatibility = string_field(item, "compatibility").to_ascii_lowercase();
@@ -897,7 +899,9 @@ pub fn mod_fits_weapon(weapon: &Value, item: &Value) -> bool {
     if sentinel_weapon && kind == "PRIMARY" {
         return match compatibility.as_str() {
             "any" | "primary" => true,
-            "rifle" => !["sweeper", "deconstructor"].iter().any(|name| weapon_name.contains(name)),
+            "rifle" => !["sweeper", "deconstructor"]
+                .iter()
+                .any(|name| weapon_name.contains(name)),
             "shotgun" => weapon_name.contains("sweeper"),
             "melee" => weapon_name.contains("deconstructor"),
             "sniper" => weapon_name.contains("vulklok"),
@@ -946,7 +950,10 @@ fn exalted_weapon_mod_family(weapon: &Value) -> Option<(u64, &'static str)> {
     if class != "Exalted Weapon" && class != "Claws" {
         return None;
     }
-    if weapon.get("comboDuration").is_some_and(|value| !value.is_null()) {
+    if weapon
+        .get("comboDuration")
+        .is_some_and(|value| !value.is_null())
+    {
         return Some((5, "Melee"));
     }
     let name = string_field(weapon, "name").to_ascii_lowercase();
@@ -975,8 +982,8 @@ fn exalted_weapon_mod_family(weapon: &Value) -> Option<(u64, &'static str)> {
         "noctua",
         "glory",
     ]
-        .iter()
-        .any(|base| name == *base || name == format!("{base} prime"))
+    .iter()
+    .any(|base| name == *base || name == format!("{base} prime"))
     {
         return Some((0, "Pistol"));
     }
@@ -1235,7 +1242,7 @@ fn add_mod_effect(bonuses: &mut ModBonuses, stat: &str) -> Result<(), String> {
                     .push(((*element).to_string(), pct));
             } else {
                 return Err(format!(
-                "mod stat {stat:?} is not supported yet; supported: Damage, Status Damage, Critical Chance, Critical Damage, Status Chance, Multishot, Fire Rate, and elemental damage types"
+                    "mod stat {stat:?} is not supported yet; supported: Damage, Status Damage, Critical Chance, Critical Damage, Status Chance, Multishot, Fire Rate, and elemental damage types"
                 ));
             }
         }
@@ -1751,7 +1758,9 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
         .collect::<Vec<_>>();
     let base_mode_name = if mod_label.is_empty() {
         let source_label = if weapon["curatedAttackModes"].is_array() {
-            weapon["source"].as_str().unwrap_or("curated source base stats")
+            weapon["source"]
+                .as_str()
+                .unwrap_or("curated source base stats")
         } else {
             "Public Export base stats"
         };
@@ -1765,7 +1774,9 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
     };
     let mode_name = if attack_profile["isMelee"].as_bool() == Some(true)
         || selected_mode["isIncarnon"].as_bool() == Some(true)
-        || selected_mode["id"].as_str().is_some_and(|id| id != "default")
+        || selected_mode["id"]
+            .as_str()
+            .is_some_and(|id| id != "default")
     {
         format!(
             "{} · {}",
@@ -1831,8 +1842,7 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
         .get("reloadTime")
         .and_then(Value::as_f64)
         .unwrap_or_else(|| weapon["reloadTime"].as_f64().unwrap_or(0.0));
-    let final_reload_time =
-        reload_time_after_speed_bonus(mode_reload, bonuses.reload_speed_pct)?;
+    let final_reload_time = reload_time_after_speed_bonus(mode_reload, bonuses.reload_speed_pct)?;
     let mut dot_element_damage_bonuses = serde_json::Map::new();
     for (element, pct) in &bonuses.ordered_element_pct {
         let prior = dot_element_damage_bonuses
@@ -2100,9 +2110,8 @@ pub fn focus_catalog_db(db: &Path) -> Result<Value, String> {
     crate::database::focus_catalog(db)
 }
 
-/// Return rank-30 Warframe base stats from DE's Public Export. These are kept
-/// alongside the runtime catalog because the normalized catalog intentionally
-/// stores only Warframe identity and ability data.
+/// Legacy fallback for rank-30 Warframe stats when the selected artifact is
+/// schema v1–v4. Newer artifacts carry these values in `warframe_stats`.
 pub fn list_warframe_stats(root: &Path) -> Result<Value, String> {
     let export = read_json_path(&root.join("data/public-export/ExportWarframes_en.json"))?;
     let mut stats = serde_json::Map::new();
@@ -2112,16 +2121,26 @@ pub fn list_warframe_stats(root: &Path) -> Result<Value, String> {
         {
             continue;
         }
-        let Some(name) = frame["name"].as_str() else { continue };
-        stats.insert(name.to_string(), json!({
-            "health": frame["health"],
-            "shield": frame["shield"],
-            "armor": frame["armor"],
-            "energy": frame["power"],
-            "sprintSpeed": frame["sprintSpeed"],
-        }));
+        let Some(name) = frame["name"].as_str() else {
+            continue;
+        };
+        stats.insert(
+            name.to_string(),
+            json!({
+                "health": frame["health"],
+                "shield": frame["shield"],
+                "armor": frame["armor"],
+                "energy": frame["power"],
+                "sprintSpeed": frame["sprintSpeed"],
+            }),
+        );
     }
     Ok(Value::Object(stats))
+}
+
+/// Read Warframe base stats from the selected versioned game-data artifact.
+pub fn list_warframe_stats_db(db: &Path) -> Result<Value, String> {
+    crate::database::warframe_stats_catalog(db)
 }
 
 fn list_warframe_abilities_from_catalog(catalog: &Value) -> Result<Value, String> {
@@ -2417,7 +2436,11 @@ mod tests {
         add_mod_effect(&mut bonuses, "+30% Reload Speed").unwrap();
 
         assert_eq!(bonuses.reload_speed_pct, 30.0);
-        assert!((reload_time_after_speed_bonus(2.0, bonuses.reload_speed_pct).unwrap() - 1.5384615385).abs() < 1e-9);
+        assert!(
+            (reload_time_after_speed_bonus(2.0, bonuses.reload_speed_pct).unwrap() - 1.5384615385)
+                .abs()
+                < 1e-9
+        );
     }
 
     #[test]

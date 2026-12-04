@@ -25,6 +25,20 @@ struct InitialData {
     companion_weapons: Vec<String>,
     indexed_records: u64,
 }
+
+fn warframe_stats_for_database(
+    db: &std::path::Path,
+    legacy_root: &std::path::Path,
+) -> Result<Value, String> {
+    let status = polaria_engine::database::status(db)?;
+    if status.schema_version >= 5 {
+        polaria_engine::data::list_warframe_stats_db(db)
+    } else {
+        // Keep schema v1–v4 artifacts readable while the app migrates to the
+        // schema-v5 release that bundles these stats alongside frame records.
+        polaria_engine::data::list_warframe_stats(legacy_root)
+    }
+}
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ModChoice {
@@ -97,10 +111,15 @@ fn select_game_database_path(
     explicit
         .or(configured_data_dir)
         .or_else(|| {
-            [development_release, bundled_release, development_legacy, legacy_user_database]
-                .into_iter()
-                .flatten()
-                .find(|path| path.is_file())
+            [
+                development_release,
+                bundled_release,
+                development_legacy,
+                legacy_user_database,
+            ]
+            .into_iter()
+            .flatten()
+            .find(|path| path.is_file())
         })
         .unwrap_or(fallback)
 }
@@ -125,6 +144,8 @@ fn valence_for_case(element: Option<&str>, bonus_pct: f64) -> (Option<&str>, f64
 #[tauri::command]
 fn initial_data(state: State<'_, AppState>) -> Result<InitialData, String> {
     let db = &state.game_database_path;
+    let database_status = polaria_engine::database::status(db)?;
+    let warframe_stats = warframe_stats_for_database(db, &state.game_data_root)?;
     let weapons = polaria_engine::data::list_weapon_names_db(db)?;
     let enemies = polaria_engine::data::list_enemy_names_db(db)?;
     Ok(InitialData {
@@ -136,10 +157,10 @@ fn initial_data(state: State<'_, AppState>) -> Result<InitialData, String> {
         warframes: polaria_engine::data::list_warframe_names_db(db)?,
         warframe_abilities: polaria_engine::data::list_warframe_abilities_db(db)?,
         focus_catalog: polaria_engine::data::focus_catalog_db(db)?,
-        warframe_stats: polaria_engine::data::list_warframe_stats(&state.game_data_root)?,
+        warframe_stats,
         companions: polaria_engine::data::list_companion_names_db(db)?,
         companion_weapons: polaria_engine::data::list_companion_weapon_names_db(db)?,
-        indexed_records: polaria_engine::database::status(&state.game_database_path)?.entity_count,
+        indexed_records: database_status.entity_count,
     })
 }
 
@@ -465,7 +486,10 @@ fn apply_exalted_ability_rank(case: &mut Value, loadout_context: &Value) {
     else {
         return;
     };
-    let rank = loadout_context["warframeRank"].as_u64().unwrap_or(30).min(30) as usize;
+    let rank = loadout_context["warframeRank"]
+        .as_u64()
+        .unwrap_or(30)
+        .min(30) as usize;
     let rank_index = (rank / 10).min(multipliers.len().saturating_sub(1));
     let Some(multiplier) = multipliers.get(rank_index).and_then(Value::as_f64) else {
         return;
@@ -484,7 +508,9 @@ fn apply_exalted_ability_rank(case: &mut Value, loadout_context: &Value) {
     // its rank-scaled Ability Strength coefficient. This bonus is additive
     // with weapon damage mods, matching the Wiki's maximization formula.
     let bonus_damage = base_damage * (ability_multiplier - 1.0);
-    let Some(stats) = case["weaponStats"].as_array_mut().and_then(|items| items.first_mut())
+    let Some(stats) = case["weaponStats"]
+        .as_array_mut()
+        .and_then(|items| items.first_mut())
     else {
         return;
     };
@@ -509,7 +535,9 @@ fn apply_exalted_ability_rank(case: &mut Value, loadout_context: &Value) {
     stats["base_damage"] = json!(final_damage);
     stats["totalFinalDamage"] = json!(final_damage);
     case["attackProfile"]["effectiveBaseDamage"] = json!(
-        (case["attackProfile"]["effectiveBaseDamage"].as_f64().unwrap_or(base_damage)
+        (case["attackProfile"]["effectiveBaseDamage"]
+            .as_f64()
+            .unwrap_or(base_damage)
             + bonus_damage)
             .max(0.0)
     );
@@ -974,7 +1002,8 @@ mod tests {
 
     #[test]
     fn pinned_release_database_wins_over_stale_ability_database() {
-        let root = std::env::temp_dir().join(format!("polaria-db-precedence-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("polaria-db-precedence-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let release = root.join("release.sqlite3");
         let stale = root.join("ability-scaling.sqlite3");
@@ -998,6 +1027,9 @@ mod tests {
     fn indexed_database() -> &'static PathBuf {
         static PATH: OnceLock<PathBuf> = OnceLock::new();
         PATH.get_or_init(|| {
+            if let Some(path) = std::env::var_os("POLARIA_DATA_DB") {
+                return PathBuf::from(path);
+            }
             let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rust-engine");
             let path = std::env::temp_dir()
                 .join(format!("polaria-tauri-e2e-{}.sqlite3", std::process::id()));
@@ -1005,6 +1037,16 @@ mod tests {
                 .expect("index the checked-in game data for the command integration test");
             path
         })
+    }
+
+    #[test]
+    fn warframe_stats_follow_the_selected_database_schema() {
+        let legacy_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rust-engine");
+        let stats = super::warframe_stats_for_database(indexed_database(), &legacy_root).unwrap();
+        assert_eq!(stats["Nova Prime"]["health"], 270);
+        assert_eq!(stats["Nova Prime"]["shield"], 270);
+        assert_eq!(stats["Nova Prime"]["energy"], 215);
+        assert_eq!(stats["Nova Prime"]["sprintSpeed"], 1.2);
     }
 
     #[test]

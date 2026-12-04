@@ -5,7 +5,11 @@ use std::{path::Path, path::PathBuf, sync::OnceLock};
 fn indexed_db() -> &'static Path {
     static DB: OnceLock<PathBuf> = OnceLock::new();
     DB.get_or_init(|| {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/release/polaria-data.sqlite3")
+        std::env::var_os("POLARIA_DATA_DB")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/release/polaria-data.sqlite3")
+            })
     })
 }
 
@@ -113,7 +117,7 @@ fn unmodded_braton_reference_uses_the_pinned_release_and_simulates() {
     )
     .unwrap();
 
-    assert_eq!(database::status(indexed_db()).unwrap().schema_version, 4);
+    assert!(database::status(indexed_db()).unwrap().schema_version >= 4);
     assert!(case["equippedMods"].as_array().unwrap().is_empty());
     assert_eq!(case["weapon"]["name"], "Braton");
     assert!((case["weapon"]["baseDamageTotal"].as_f64().unwrap() - 24.0).abs() < 1e-5);
@@ -123,6 +127,25 @@ fn unmodded_braton_reference_uses_the_pinned_release_and_simulates() {
     let simulation = simulate_batch(&case, 3, 20261204).unwrap();
     assert_eq!(simulation["runs"].as_array().unwrap().len(), 3);
     assert!(simulation["meanDps"].as_f64().unwrap().is_finite());
+}
+
+#[test]
+fn warframe_stats_are_loaded_from_schema_v5_catalog() {
+    let version = database::status(indexed_db()).unwrap().schema_version;
+    let stats = data::list_warframe_stats_db(indexed_db());
+    if version >= 5 {
+        let stats = stats.unwrap();
+        assert_eq!(stats.as_object().unwrap().len(), 117);
+        assert_eq!(stats["Nova Prime"]["health"], 270);
+        assert_eq!(stats["Nova Prime"]["shield"], 270);
+        assert_eq!(stats["Nova Prime"]["energy"], 215);
+        assert_eq!(stats["Nova Prime"]["sprintSpeed"], 1.2);
+    } else {
+        assert!(
+            stats.is_err(),
+            "pre-v5 artifacts use the compatibility fallback"
+        );
+    }
 }
 
 #[test]
@@ -138,8 +161,14 @@ fn galvanized_multishot_variants_stack_from_kills_and_decay_after_timeout() {
         case["enemyConfig"]["armor"] = Value::from(0.0);
         case["simulationParams"]["targetCount"] = Value::from(6);
 
-        assert_eq!(case["equippedMods"][0]["conditionalEffects"][0]["valuePct"], 30.0);
-        assert_eq!(case["equippedMods"][0]["conditionalEffects"][0]["maxStacks"], max_stacks);
+        assert_eq!(
+            case["equippedMods"][0]["conditionalEffects"][0]["valuePct"],
+            30.0
+        );
+        assert_eq!(
+            case["equippedMods"][0]["conditionalEffects"][0]["maxStacks"],
+            max_stacks
+        );
         let built = simulate_batch(&case, 1, 20261204).unwrap();
         assert_eq!(built["runs"][0]["killTriggeredMultishotStacks"], max_stacks);
         assert_eq!(built["runs"][0]["targetsKilled"], 6);
@@ -155,7 +184,10 @@ fn galvanized_multishot_variants_stack_from_kills_and_decay_after_timeout() {
 
         case["simulationParams"]["maxTime"] = Value::from(30.0);
         let expired = simulate_batch(&case, 1, 20261204).unwrap();
-        assert_eq!(expired["runs"][0]["killTriggeredMultishotStacks"], max_stacks - 1);
+        assert_eq!(
+            expired["runs"][0]["killTriggeredMultishotStacks"],
+            max_stacks - 1
+        );
     }
 }
 
