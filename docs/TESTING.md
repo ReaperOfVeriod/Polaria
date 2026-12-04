@@ -64,4 +64,4 @@ Weapon Arcane damage snapshots currently cover Primary/Secondary Merciless, Dead
 - Status probability boundaries, status-specific DoT inheritance, shield/Overguard break behavior, and special enemy defenses.
 - UI request regressions for changing from an adversary weapon to a normal weapon, retaining per-weapon configuration, and simulation-duration readouts.
 
-Promote a mechanic from “implemented” to “verified” only after a controlled in-game reference records the game build, exact weapon configuration, target, hit location, buffs, and expected readout.
+Promote a mechanic from “implemented” to “verified” only after a controlled in-game reference records the exact weapon configuration, target, hit location, buffs, and expected readout. Record the game build when visible; a user-confirmed latest-live-version note is sufficient when the exact build label is unavailable.

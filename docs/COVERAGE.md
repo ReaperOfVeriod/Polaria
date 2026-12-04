@@ -2,7 +2,7 @@
 
 This document describes the current app and engine against the game-data artifact pinned in [`polaria-data.lock.json`](../polaria-data.lock.json): Polaria-data `v0.5.0`, engine schema 5. A name or option appearing in the interface does not mean its effects are simulated.
 
-The table separates catalog/UI presence, user input, calculation, and evidence. **Regression** means an automated test protects a coded behavior against the local fixture or pinned catalog. **In-game verified** means a user-confirmed in-game observation matches the calculation for the recorded setup; the game build should also be recorded for versioned reproducibility. The Braton/Lancer reference now verifies rounded direct body-hit values with Madurai off and with Phoenix Talons Rank 4 on. Its game build is not recorded. See [`TESTING.md`](TESTING.md) for named regressions and [`REFERENCE-CASES.md`](REFERENCE-CASES.md) for the case details.
+The table separates catalog/UI presence, user input, calculation, and evidence. **Regression** means an automated test protects a coded behavior against the local fixture or pinned catalog. **In-game verified** means a user-confirmed in-game observation matches the recorded setup; version details are recorded when available. The user confirmed the level-220 modded-Braton recording uses the latest live game version. See [`TESTING.md`](TESTING.md) for named regressions and [`REFERENCE-CASES.md`](REFERENCE-CASES.md) for the case details.
 
 ## Current coverage
 

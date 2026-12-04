@@ -15,7 +15,7 @@ This paired reference isolates an unmodded standard Braton against a level-50 La
 | Weapon mods / buffs | No weapon mods; no other damage buffs reported | Arcane, Riven, shard, companion and target-debuff states were not reported as active |
 | Target | Lancer, level 50, normal path | Wiki armor value 553; Polaria scales it to 553.7463 |
 | Hit | Body, direct hit | Both in-game hit pairs are user-confirmed |
-| Game build | Not recorded | Preserve this as missing version metadata; the damage match itself is user-confirmed |
+| Game build | Latest live Warframe version at capture | User-confirmed; exact build label was not recorded |
 | Polaria version | Commit `538034e`; Polaria-data `v0.4.0`, engine schema 4 | Historical artifact used when this case was recorded |
 
 The user confirmed both pairs as **Verified**. The client build number remains unrecorded metadata. Damage values below are raw simulator values; the in-game display rounds them to integers. Keep normal and critical hit tiers separate from average DPS and status ticks.
@@ -53,7 +53,7 @@ This case records the user's level-220 Lancer setup. The first shot is against t
 | Hit | Body, direct hit | In-game recording shows 15 before buildup, then 83 non-critical / 133 critical at 13 Corrosive stacks (98% armor strip). Polaria's pre-proc preview rounds to 15 / 23. |
 | Data versions | Polaria commit `5fe8c01`; Polaria-data `v0.5.0`, engine schema 5 | Current pinned app and game-data release |
 
-The production Tauri request path has a regression for the configuration: 11.4% status chance, 2.15× status duration, 13.5625/s fire rate, 2.2 m punch-through, the Emerald's +3 stack-cap input, and rounded pre-proc damage of 15/23. Rust regressions cover the 13-stack/98%-strip state and, with Corrosive procs forced to reach that state deterministically, the modded Braton's post-strip body hits rounding to 83/133. Those match the in-game recording. The game build for this case is not recorded.
+The production Tauri request path has a regression for the configuration: 11.4% status chance, 2.15× status duration, 13.5625/s fire rate, 2.2 m punch-through, the Emerald's +3 stack-cap input, and rounded pre-proc damage of 15/23. Rust regressions cover the 13-stack/98%-strip state and, with Corrosive procs forced to reach that state deterministically, the modded Braton's post-strip body hits rounding to 83/133. Those match the in-game recording. The user confirmed the recording uses the latest live game version; its exact build label is not needed for this reference.
 
 ## Full-build candidate: Excalibur Umbra and Exalted Umbra Blade
 
