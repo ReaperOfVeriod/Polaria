@@ -850,8 +850,8 @@ fn galvanized_chamber_effect(stat: &str) -> Option<Value> {
     let stacks = stacks_text
         .trim()
         .strip_prefix("stacks up to ")?
-        .trim_end_matches('x')
         .trim_end_matches('.')
+        .trim_end_matches('x')
         .parse::<u32>()
         .ok()?;
     Some(json!({

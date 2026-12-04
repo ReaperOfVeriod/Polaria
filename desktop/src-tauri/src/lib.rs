@@ -85,6 +85,26 @@ fn default_target_count() -> u32 {
     1
 }
 
+fn select_game_database_path(
+    explicit: Option<PathBuf>,
+    configured_data_dir: Option<PathBuf>,
+    development_release: Option<PathBuf>,
+    bundled_release: Option<PathBuf>,
+    development_legacy: Option<PathBuf>,
+    legacy_user_database: Option<PathBuf>,
+    fallback: PathBuf,
+) -> PathBuf {
+    explicit
+        .or(configured_data_dir)
+        .or_else(|| {
+            [development_release, bundled_release, development_legacy, legacy_user_database]
+                .into_iter()
+                .flatten()
+                .find(|path| path.is_file())
+        })
+        .unwrap_or(fallback)
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LoadoutBonus {
@@ -879,26 +899,18 @@ pub fn run() {
                 .iter()
                 .find(|candidate| candidate.exists())
                 .cloned();
-            let game_database_path = configured_game_data
-                .or(configured_data_dir)
-                .or_else(|| {
-                    development_ability_data
-                        .is_file()
-                        .then_some(development_ability_data)
-                })
-                .or_else(|| bundled_game_data.is_file().then_some(bundled_game_data))
-                .or_else(|| {
-                    development_release_data
-                        .is_file()
-                        .then_some(development_release_data)
-                })
-                .or_else(|| {
-                    development_game_data
-                        .is_file()
-                        .then_some(development_game_data)
-                })
-                .or(legacy_game_data)
-                .unwrap_or_else(|| app_data.join("polaria-game-v1.sqlite3"));
+            let game_database_path = select_game_database_path(
+                configured_game_data,
+                configured_data_dir,
+                Some(development_release_data),
+                Some(bundled_game_data),
+                Some(development_ability_data),
+                development_game_data
+                    .is_file()
+                    .then_some(development_game_data)
+                    .or(legacy_game_data),
+                app_data.join("polaria-game-v1.sqlite3"),
+            );
 
             // Keep legacy v1 indexes usable until the pinned v2 artifact is
             // installed locally or bundled. A selected v2 artifact always wins.
@@ -939,7 +951,7 @@ pub fn run() {
 mod tests {
     use super::{
         BuildRequest, LoadoutBonus, apply_loadout_effects, build_result_from_database,
-        valence_for_case, with_companion_recovery_time,
+        select_game_database_path, valence_for_case, with_companion_recovery_time,
     };
     use serde_json::json;
     use std::{path::PathBuf, sync::OnceLock};
@@ -958,6 +970,29 @@ mod tests {
             with_companion_recovery_time(json!({"recoveryTime":30}), "Wyrm")["recoveryTime"],
             30
         );
+    }
+
+    #[test]
+    fn pinned_release_database_wins_over_stale_ability_database() {
+        let root = std::env::temp_dir().join(format!("polaria-db-precedence-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let release = root.join("release.sqlite3");
+        let stale = root.join("ability-scaling.sqlite3");
+        std::fs::write(&release, b"").unwrap();
+        std::fs::write(&stale, b"").unwrap();
+
+        let selected = select_game_database_path(
+            None,
+            None,
+            Some(release.clone()),
+            None,
+            Some(stale),
+            None,
+            root.join("fallback.sqlite3"),
+        );
+
+        assert_eq!(selected, release);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     fn indexed_database() -> &'static PathBuf {

@@ -1,6 +1,6 @@
 # Local game-data database
 
-The app reads a versioned, immutable SQLite game-data artifact built by [Polaria-data](https://github.com/ReaperOfVeriod/Polaria-data). This separates reviewed upstream snapshots and their provenance from the app and from user-owned data. The v2 game database opens read-only and requires no indexing at startup. The desktop bundles the version pinned in `polaria-data.lock.json`; the legacy v1 index remains a fallback for older installs.
+The app reads a versioned, immutable SQLite game-data artifact built by [Polaria-data](https://github.com/ReaperOfVeriod/Polaria-data). This separates reviewed upstream snapshots and their provenance from the app and from user-owned data. The currently pinned release is recorded in `polaria-data.lock.json` (Polaria-data `v0.4.0`, engine schema 4). The desktop opens the bundled catalog read-only and requires no indexing at startup; older v1 local indexes are a compatibility path for the legacy CLI, not the desktop's source of truth.
 
 ## What is indexed
 
@@ -8,11 +8,13 @@ The global search covers normalized weapons, mods, Warframes and abilities, comp
 
 ## Where it lives
 
-- Game data: the bundled `engine-data/polaria-data.sqlite3` when present. For development, run `python3 scripts/fetch_data_artifact.py` to download and verify the release pinned in `polaria-data.lock.json` into `rust-engine/data/release/`. Set `POLARIA_DATA_DB` to a custom artifact or `POLARIA_DATA_DIR` to a Polaria-data checkout to override it.
+- Game data: the bundled `engine-data/polaria-data.sqlite3` when present. For development, run `python3 scripts/fetch_data_artifact.py` to download and verify the release pinned in `polaria-data.lock.json` into `rust-engine/data/release/`. Runtime selection order is explicit `POLARIA_DATA_DB`, explicit `POLARIA_DATA_DIR`, the development pinned release, the bundled release, then legacy indexes. The old `data/ability-scaling.sqlite3` is fallback-only; it must not shadow the schema-v4 release. Set `POLARIA_DATA_DB` to a custom artifact or `POLARIA_DATA_DIR` to a Polaria-data checkout to override it.
 - User data: Tauri's OS-specific application data directory as `polaria-user.sqlite3`. Saved loadouts and future user-owned records live here, separate from the read-only game catalog.
 - Legacy CLI index: `rust-engine/data/local-index.sqlite3` remains available for the existing indexing CLI and compatibility fallback.
 
 The Tauri application identifier remains `com.reaper.warframedamagelab`, preserving the existing OS-specific user-data directory. On first launch with the split storage, saved builds and related user tables are copied idempotently from the previous combined database; the original file is left in place.
+
+Warframe base stats are currently read from the bundled/development Digital Extremes Public Export JSON, while abilities, Wiki scaling, and Focus catalogs come from the selected SQLite artifact. This is a known source-coherence gap: these inputs need to move into the same versioned Polaria-data database so one selected release fully determines the game catalog.
 
 For local development with the pinned private release, authenticate with `gh auth login`, then fetch the artifact and start the app:
 
@@ -40,7 +42,7 @@ The desktop header has a global search field with category filtering. Selecting 
 
 ## Database boundaries
 
-The v2 game-data artifact uses typed tables such as `weapons`, `mods`, `warframes`, `abilities`, `enemies`, `arcanes`, and `search_documents`, plus source manifests. The old v1 `entities` and `entity_search` schema remains readable for compatibility and powers the legacy index CLI.
+The current game-data artifact uses typed tables such as `weapons`, `mods`, `warframes`, `abilities`, `ability_scalings`, `enemies`, `arcanes`, `focus_schools`, `focus_nodes`, and `search_documents`, plus source manifests. The engine supports schemas v1–v4. The old v1 `entities` and `entity_search` schema remains readable for compatibility and powers the legacy index CLI.
 
 The separate user database owns `saved_builds`, `reference_scenarios`, and `damage_observations`; it does not contain game catalogs or source manifests.
 

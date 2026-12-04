@@ -5,13 +5,7 @@ use std::{path::Path, path::PathBuf, sync::OnceLock};
 fn indexed_db() -> &'static Path {
     static DB: OnceLock<PathBuf> = OnceLock::new();
     DB.get_or_init(|| {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let path = std::env::temp_dir().join(format!(
-            "polaria-regressions-{}.sqlite3",
-            std::process::id()
-        ));
-        database::sync_index(&root, &path).expect("index the pinned local game-data snapshot");
-        path
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/release/polaria-data.sqlite3")
     })
 }
 
@@ -99,6 +93,56 @@ fn ordinary_braton_has_no_adversary_bonus_and_builds_from_sqlite() {
     assert_eq!(case["attackProfile"]["isContinuousBeam"], false);
     assert!((case["weaponStats"][0]["moddedBaseDamage"].as_f64().unwrap() - 24.0).abs() < 1e-5);
     assert!(make_case("Braton", "default", 10.0, Some(("Toxin", 60.0)), 0).is_err());
+}
+
+#[test]
+fn unmodded_braton_reference_uses_the_pinned_release_and_simulates() {
+    let case = data::make_weapon_case_for_attack_with_valence_db(
+        indexed_db(),
+        "Braton",
+        "Lancer",
+        50,
+        false,
+        1.0,
+        "default",
+        0,
+        1.0,
+        None,
+        0.0,
+        &[],
+    )
+    .unwrap();
+
+    assert_eq!(database::status(indexed_db()).unwrap().schema_version, 4);
+    assert!(case["equippedMods"].as_array().unwrap().is_empty());
+    assert_eq!(case["weapon"]["name"], "Braton");
+    assert!((case["weapon"]["baseDamageTotal"].as_f64().unwrap() - 24.0).abs() < 1e-5);
+    assert_eq!(case["enemyProfile"]["name"], "Lancer");
+    assert_eq!(case["enemyProfile"]["level"], 50);
+
+    let simulation = simulate_batch(&case, 3, 20261204).unwrap();
+    assert_eq!(simulation["runs"].as_array().unwrap().len(), 3);
+    assert!(simulation["meanDps"].as_f64().unwrap().is_finite());
+}
+
+#[test]
+fn galvanized_chamber_stacks_from_weapon_kills_and_loses_one_stack_per_timeout() {
+    let mod_spec = ["Galvanized Chamber=10".to_string()];
+    let mut case = make_case_with_mods("Braton", "default", 1.0, None, 0, &mod_spec).unwrap();
+    case["enemyConfig"]["hp"] = Value::from(1.0);
+    case["enemyConfig"]["armor"] = Value::from(0.0);
+    case["simulationParams"]["targetCount"] = Value::from(6);
+    case["generateDebugLog"] = Value::Bool(true);
+
+    assert_eq!(case["equippedMods"][0]["conditionalEffects"][0]["valuePct"], 30.0);
+    assert_eq!(case["equippedMods"][0]["conditionalEffects"][0]["maxStacks"], 5);
+    let built = simulate_batch(&case, 1, 20261204).unwrap();
+    assert_eq!(built["runs"][0]["galvanizedChamberStacks"], 5);
+    assert_eq!(built["runs"][0]["targetsKilled"], 6);
+
+    case["simulationParams"]["maxTime"] = Value::from(21.0);
+    let expired = simulate_batch(&case, 1, 20261204).unwrap();
+    assert_eq!(expired["runs"][0]["galvanizedChamberStacks"], 4);
 }
 
 #[test]
@@ -304,29 +348,39 @@ fn dot_status_family_generates_ticks_and_non_dot_statuses_do_not() {
 
 #[test]
 fn named_loadout_storage_roundtrips_overwrites_and_deletes() {
-    let path = indexed_db();
+    let path = std::env::temp_dir().join(format!(
+        "polaria-user-db-{}-{}.sqlite3",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
     let original = serde_json::json!({"version":1,"primary":"Braton","mods":["Serration"]});
-    database::save_build(path, "Regression Save Slot", &original).unwrap();
+    database::save_build(&path, "Regression Save Slot", &original).unwrap();
     assert_eq!(
-        database::load_build(path, "regression save slot").unwrap(),
+        database::load_build(&path, "regression save slot").unwrap(),
         original
     );
 
     let updated = serde_json::json!({"version":1,"primary":"Tenet Glaxion","mods":[]});
-    database::save_build(path, "REGRESSION SAVE SLOT", &updated).unwrap();
+    database::save_build(&path, "REGRESSION SAVE SLOT", &updated).unwrap();
     assert_eq!(
-        database::load_build(path, "Regression Save Slot").unwrap(),
+        database::load_build(&path, "Regression Save Slot").unwrap(),
         updated
     );
     assert!(
-        database::list_saved_builds(path)
+        database::list_saved_builds(&path)
             .unwrap()
             .iter()
             .any(|entry| entry.name == "REGRESSION SAVE SLOT")
     );
-    assert!(database::delete_build(path, "Regression Save Slot").unwrap());
-    assert!(database::load_build(path, "Regression Save Slot").is_err());
-    assert!(database::save_build(path, "   ", &original).is_err());
+    assert!(database::delete_build(&path, "Regression Save Slot").unwrap());
+    assert!(database::load_build(&path, "Regression Save Slot").is_err());
+    assert!(database::save_build(&path, "   ", &original).is_err());
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(path.with_extension("sqlite3-wal"));
+    let _ = std::fs::remove_file(path.with_extension("sqlite3-shm"));
 }
 
 #[test]
