@@ -480,6 +480,11 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         .get("isHeavyAttack")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    let heavy_attack_wind_up = if is_heavy_attack && !is_slam {
+        num(attack_profile, "windUp", 0.0).max(0.0)
+    } else {
+        0.0
+    };
     let forced_status = strv(params, "forcedStatus", "");
     let forced_status = if forced_status.is_empty() {
         None
@@ -653,7 +658,11 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     let mut ttk = None;
     let fps = 60.0;
     let frames = (seconds * fps).ceil() as u64;
-    let mut next_shot = 1.0 / fps;
+    let mut next_shot = if heavy_attack_wind_up > 0.0 {
+        heavy_attack_wind_up
+    } else {
+        1.0 / fps
+    };
     let mut ammo = mag_size;
     let mut reload_until = 0.0;
     let mut beam_ramp_start: Option<f64> = None;
@@ -1043,7 +1052,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             raw_sum += shot_raw;
         }
         ammo -= ammo_consumption;
-        next_shot += 1.0 / fire_rate;
+        next_shot += 1.0 / fire_rate + heavy_attack_wind_up;
         if target.hp <= 0.0 && ttk.is_none() {
             ttk = Some(time);
         }

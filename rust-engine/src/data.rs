@@ -790,6 +790,7 @@ struct ModBonuses {
     status_chance_pct: f64,
     multishot_pct: f64,
     fire_rate_pct: f64,
+    heavy_attack_wind_up_speed_pct: f64,
     reload_speed_pct: f64,
     punch_through: f64,
     status_duration_pct: f64,
@@ -1286,6 +1287,7 @@ fn add_mod_effect(
         "status chance" => bonuses.status_chance_pct += pct,
         "multishot" => bonuses.multishot_pct += pct,
         "fire rate" | "melee attack speed" => bonuses.fire_rate_pct += pct,
+        "heavy attack wind up speed" => bonuses.heavy_attack_wind_up_speed_pct += pct,
         "reload speed" => bonuses.reload_speed_pct += pct,
         "status duration" => bonuses.status_duration_pct += pct,
         _ => {
@@ -1904,6 +1906,15 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
     } else {
         1.0
     });
+    let base_wind_up = selected_mode["windUp"].as_f64().unwrap_or(0.0);
+    let effective_wind_up = if is_heavy_attack && !is_slam {
+        base_wind_up / (1.0 + bonuses.heavy_attack_wind_up_speed_pct / 100.0)
+    } else {
+        0.0
+    };
+    selected_mode_result["windUp"] = json!(effective_wind_up);
+    selected_mode_result["heavyAttackWindUpSpeedPct"] =
+        json!(bonuses.heavy_attack_wind_up_speed_pct);
     selected_mode_result["forcedStatus"] = if is_arca_titron && is_slam {
         json!("Electricity")
     } else {
@@ -1966,6 +1977,7 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
         "simulationStatusDamageBonus": bonuses.status_damage_pct / 100.0,
         "simulationDotElementDamageBonuses": dot_element_damage_bonuses,
         "finalFireRate": mode_fire_rate * (1.0 + bonuses.fire_rate_pct / 100.0),
+        "heavyAttackWindUpSpeedPct": bonuses.heavy_attack_wind_up_speed_pct,
         "baseFireRate": mode_fire_rate,
         "finalMultishot": mode_multishot * (1.0 + bonuses.multishot_pct / 100.0),
         "finalPunchThrough": selected_mode["punchThrough"].as_f64().unwrap_or(0.0)

@@ -623,7 +623,22 @@
   const totalStats = $derived(result?.case?.weaponStats?.[0] ?? null);
   const firstHit = $derived(result?.simulation?.runs?.[0]?.firstHitDamage ?? 0);
   const firstHitStatusDamage = $derived(result?.simulation?.runs?.[0]?.firstHitStatusDamage ?? 0);
-  const selectedAttack = $derived(weaponProfile?.attackModes.find(mode => mode.id === attackMode) ?? null);
+  const heavyAttackWindUpSpeedPct = $derived.by(() => slots.reduce((total, slot) => {
+    if (!slot.mod) return total;
+    const mod = mods.find(item => item.name === slot.mod);
+    const stats = mod?.rankStats?.[Math.min(slot.rank, (mod.rankStats?.length ?? 1) - 1)] ?? [];
+    const line = stats.map(plainGameText).find(stat => /heavy attack wind up speed/i.test(stat));
+    const match = line?.match(/([+−-]?[0-9.]+)%\s*Heavy Attack Wind Up Speed/i);
+    return total + (match ? Number(match[1].replace('−', '-')) : 0);
+  }, 0));
+  const selectedAttack = $derived.by(() => {
+    const attack = weaponProfile?.attackModes.find(mode => mode.id === attackMode);
+    if (!attack) return null;
+    const windUp = attack.isHeavyAttack && !attack.isSlam
+      ? Number(attack.windUp ?? 0) / (1 + heavyAttackWindUpSpeedPct / 100)
+      : 0;
+    return { ...attack, windUp };
+  });
   const defaultIncarnonConfig: IncarnonConfig = { adapterInstalled: false, evolution2: '', evolution3: '', evolution4: '', evolution5: '', freshHavocStacks: 0, activeConditions: [], conditionStacks: {}, statusTypes: [] };
   const currentIncarnonConfig = $derived(incarnonConfigs[weapon] ?? defaultIncarnonConfig);
   const defaultAdversaryWeaponConfig: AdversaryWeaponConfig = { element: '', bonusPct: 25 };

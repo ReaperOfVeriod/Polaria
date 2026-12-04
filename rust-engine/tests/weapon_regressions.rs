@@ -796,3 +796,24 @@ fn condition_overload_rank_five_is_exposed_as_per_status_target_bonus() {
     assert_eq!(conditional[0]["kind"], "conditionOverloadPctPerStatusType");
     assert_eq!(conditional[0]["valuePct"], 80.0);
 }
+
+#[test]
+fn melee_elementalist_modifies_heavy_attack_wind_up_without_blocking_preview() {
+    let mods = ["Melee Elementalist=5".to_string()];
+    let case = make_case_with_mods(
+        "Exalted Umbra Blade",
+        "heavy",
+        1.0,
+        None,
+        0,
+        &mods,
+    )
+    .unwrap();
+    assert_eq!(case["weaponStats"][0]["simulationStatusDamageBonus"], 0.9);
+    assert_eq!(case["weaponStats"][0]["heavyAttackWindUpSpeedPct"], 60.0);
+    assert!((case["attackProfile"]["windUp"].as_f64().unwrap() - 0.375).abs() < 1e-6);
+
+    let simulation = simulate_batch(&case, 1, 20261204).unwrap();
+    let first_hit = debug_events(&simulation, "Projectile Hit")[0];
+    assert!((first_hit["time"].as_f64().unwrap() - 0.38333333333333336).abs() < 1e-6);
+}
