@@ -790,6 +790,8 @@ struct ModBonuses {
     multishot_pct: f64,
     fire_rate_pct: f64,
     reload_speed_pct: f64,
+    punch_through: f64,
+    status_duration_pct: f64,
     ordered_element_pct: Vec<(String, f64)>,
     equipped: Vec<Value>,
 }
@@ -822,6 +824,18 @@ fn parse_percent_effect(stat: &str) -> Result<(f64, String), String> {
         .parse::<f64>()
         .map_err(|_| format!("unsupported mod percentage in {stat:?}"))?;
     Ok((pct, clean_mod_label(label)))
+}
+
+fn parse_flat_effect(stat: &str) -> Result<(f64, String), String> {
+    let stat = stat.trim();
+    let (number, label) = stat
+        .split_once(char::is_whitespace)
+        .ok_or_else(|| format!("unsupported mod stat {stat:?}: expected a value and stat name"))?;
+    let value = number
+        .trim_start_matches('+')
+        .parse::<f64>()
+        .map_err(|_| format!("unsupported flat mod value in {stat:?}"))?;
+    Ok((value, clean_mod_label(label)))
 }
 
 fn is_conditional_mod_effect(stat: &str) -> bool {
@@ -1213,6 +1227,20 @@ fn resolve_mod<'a>(
 }
 
 fn add_mod_effect(bonuses: &mut ModBonuses, stat: &str) -> Result<(), String> {
+    // Punch Through is measured in meters rather than percent. It does not
+    // change a single-target hit's damage, but it is a valid weapon stat and
+    // must not prevent the rest of a multi-stat mod (such as Primed Shred)
+    // from contributing to the weapon preview or damage calculation.
+    if !stat.contains('%') {
+        let (value, label) = parse_flat_effect(stat)?;
+        if label.eq_ignore_ascii_case("Punch Through") {
+            bonuses.punch_through += value;
+            return Ok(());
+        }
+        return Err(format!(
+            "mod stat {stat:?} is not supported yet; supported flat stat: Punch Through"
+        ));
+    }
     let (pct, label) = parse_percent_effect(stat)?;
     match label.to_ascii_lowercase().as_str() {
         "damage" | "melee damage" => bonuses.damage_pct += pct,
@@ -1223,6 +1251,7 @@ fn add_mod_effect(bonuses: &mut ModBonuses, stat: &str) -> Result<(), String> {
         "multishot" => bonuses.multishot_pct += pct,
         "fire rate" | "melee attack speed" => bonuses.fire_rate_pct += pct,
         "reload speed" => bonuses.reload_speed_pct += pct,
+        "status duration" => bonuses.status_duration_pct += pct,
         _ => {
             let element = [
                 "Heat",
@@ -1244,7 +1273,7 @@ fn add_mod_effect(bonuses: &mut ModBonuses, stat: &str) -> Result<(), String> {
                     .push(((*element).to_string(), pct));
             } else {
                 return Err(format!(
-                    "mod stat {stat:?} is not supported yet; supported: Damage, Status Damage, Critical Chance, Critical Damage, Status Chance, Multishot, Fire Rate, and elemental damage types"
+                    "mod stat {stat:?} is not supported yet; supported: Damage, Status Damage, Critical Chance, Critical Damage, Status Chance, Status Duration, Multishot, Fire Rate, and elemental damage types"
                 ));
             }
         }
@@ -1867,12 +1896,15 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
             * (1.0 + bonuses.critical_damage_pct / 100.0),
         "finalStatusChance": mode_status_chance * 100.0 * (1.0 + bonuses.status_chance_pct / 100.0),
         "statusChanceModFactor": 1.0 + bonuses.status_chance_pct / 100.0,
+        "simulationStatusDurationMultiplier": (1.0 + bonuses.status_duration_pct / 100.0).max(0.0),
         "simulationPerProjectileStatusChance": mode_status_chance * 100.0 * (1.0 + bonuses.status_chance_pct / 100.0),
         "simulationStatusDamageBonus": bonuses.status_damage_pct / 100.0,
         "simulationDotElementDamageBonuses": dot_element_damage_bonuses,
         "finalFireRate": mode_fire_rate * (1.0 + bonuses.fire_rate_pct / 100.0),
         "baseFireRate": mode_fire_rate,
         "finalMultishot": mode_multishot * (1.0 + bonuses.multishot_pct / 100.0),
+        "finalPunchThrough": selected_mode["punchThrough"].as_f64().unwrap_or(0.0)
+            + bonuses.punch_through,
         "magazineSize": mode_magazine,
         "realMagazineSize": mode_magazine,
         "reloadTime": final_reload_time,
@@ -2448,5 +2480,24 @@ mod tests {
     #[test]
     fn reload_speed_cannot_reduce_reload_time_below_zero() {
         assert!(reload_time_after_speed_bonus(2.0, -100.0).is_err());
+    }
+
+    #[test]
+    fn punch_through_is_parsed_as_a_flat_weapon_stat() {
+        let mut bonuses = ModBonuses::default();
+        add_mod_effect(&mut bonuses, "+55% Fire Rate (x2 for Bows)").unwrap();
+        add_mod_effect(&mut bonuses, "+2.2 Punch Through").unwrap();
+
+        assert_eq!(bonuses.fire_rate_pct, 55.0);
+        assert_eq!(bonuses.punch_through, 2.2);
+    }
+
+    #[test]
+    fn status_duration_mods_are_passed_to_the_simulator() {
+        let mut bonuses = ModBonuses::default();
+        add_mod_effect(&mut bonuses, "+90% Status Duration").unwrap();
+        add_mod_effect(&mut bonuses, "+25% Status Duration").unwrap();
+
+        assert_eq!(bonuses.status_duration_pct, 115.0);
     }
 }

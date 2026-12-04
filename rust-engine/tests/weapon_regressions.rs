@@ -104,6 +104,42 @@ fn ordinary_braton_has_no_adversary_bonus_and_builds_from_sqlite() {
 }
 
 #[test]
+fn primed_shred_and_status_duration_mods_do_not_block_braton_simulation() {
+    let mods = [
+        "Stormbringer=5",
+        "Infected Clip=5",
+        "Rifle Aptitude=5",
+        "Primed Shred=10",
+        "Hunter Track=5",
+        "Continuous Misery=0",
+    ]
+    .map(str::to_string);
+    let case = data::make_weapon_case_for_attack_with_valence_db(
+        indexed_db(),
+        "Braton",
+        "Lancer",
+        220,
+        false,
+        10.0,
+        "default",
+        0,
+        1.0,
+        None,
+        0.0,
+        &mods,
+    )
+    .expect("the screenshot's Braton build should produce a simulation case");
+
+    let stats = &case["weaponStats"][0];
+    assert!((stats["finalFireRate"].as_f64().unwrap() - 13.5625).abs() < 1e-6);
+    assert!((stats["finalPunchThrough"].as_f64().unwrap() - 2.2).abs() < 1e-6);
+    assert_eq!(stats["simulationStatusDurationMultiplier"], 2.15);
+
+    simulate_batch(&case, 3, 20261204)
+        .expect("the screenshot's Braton build should run through the damage simulator");
+}
+
+#[test]
 fn unmodded_braton_reference_uses_the_pinned_release_and_simulates() {
     let pinned_db = pinned_release_db();
     let case = data::make_weapon_case_for_attack_with_valence_db(

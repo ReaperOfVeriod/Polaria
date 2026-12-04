@@ -94,10 +94,10 @@ struct Target {
     pending_dots: Vec<Dot>,
 }
 impl Target {
-    fn update_cold(&mut self, time: f64) {
+    fn update_cold(&mut self, time: f64, duration_multiplier: f64) {
         if self.cold_frozen_until.is_some_and(|until| time >= until) {
             self.cold_frozen_until = None;
-            self.cold_expires = vec![time + 6.0; 3];
+            self.cold_expires = vec![time + 6.0 * duration_multiplier; 3];
         }
         self.cold_expires.retain(|expires| *expires > time + 1e-9);
     }
@@ -112,7 +112,7 @@ impl Target {
         }
     }
 
-    fn add_cold_proc(&mut self, time: f64) {
+    fn add_cold_proc(&mut self, time: f64, duration_multiplier: f64) {
         if self.cold_frozen_until.is_some_and(|until| time < until) {
             return;
         }
@@ -120,9 +120,9 @@ impl Target {
         if self.cold_expires.len() >= stack_cap {
             return;
         }
-        self.cold_expires.push(time + 6.0);
+        self.cold_expires.push(time + 6.0 * duration_multiplier);
         if self.cold_expires.len() >= 10 {
-            self.cold_frozen_until = Some(time + 3.0);
+            self.cold_frozen_until = Some(time + 3.0 * duration_multiplier);
         }
     }
 
@@ -154,11 +154,11 @@ impl Target {
         1.0 + 0.10 * self.tau_expires.len().min(10) as f64
     }
 
-    fn add_heat_proc(&mut self, time: f64) {
+    fn add_heat_proc(&mut self, time: f64, duration_multiplier: f64) {
         if self.heat_until.is_none_or(|until| time >= until) {
             self.heat_started = Some(time);
         }
-        self.heat_until = Some(time + 6.0);
+        self.heat_until = Some(time + 6.0 * duration_multiplier);
     }
 
     fn update_heat_strip(&mut self, time: f64) {
@@ -422,21 +422,25 @@ fn roll_status_types(
     statuses
 }
 
-fn apply_status_stack(target: &mut Target, status: &str, time: f64) {
+fn apply_status_stack(target: &mut Target, status: &str, time: f64, duration_multiplier: f64) {
     if status == "Cold" {
-        target.add_cold_proc(time);
+        target.add_cold_proc(time, duration_multiplier);
         return;
     }
     if status == "Heat" {
-        target.add_heat_proc(time);
+        target.add_heat_proc(time, duration_multiplier);
         return;
     }
     let corrosive_stack_cap = target.corrosive_stack_cap;
     let (stacks, duration, max_stacks) = match status {
-        "Viral" => (&mut target.viral_expires, 6.0, 10),
-        "Corrosive" => (&mut target.corrosive_expires, 8.0, corrosive_stack_cap),
-        "Magnetic" => (&mut target.magnetic_expires, 6.0, 10),
-        "Tau" => (&mut target.tau_expires, 8.0, 10),
+        "Viral" => (&mut target.viral_expires, 6.0 * duration_multiplier, 10),
+        "Corrosive" => (
+            &mut target.corrosive_expires,
+            8.0 * duration_multiplier,
+            corrosive_stack_cap,
+        ),
+        "Magnetic" => (&mut target.magnetic_expires, 6.0 * duration_multiplier, 10),
+        "Tau" => (&mut target.tau_expires, 8.0 * duration_multiplier, 10),
         _ => return,
     };
     if stacks.len() >= max_stacks {
@@ -493,6 +497,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         1.0
     };
     let seconds = num(params, "maxTime", 5.0).clamp(0.05, 3600.0);
+    let status_duration_multiplier = num(stats, "simulationStatusDurationMultiplier", 1.0).max(0.0);
     let fire_rate = num(stats, "finalFireRate", num(stats, "baseFireRate", 1.0)).max(0.01);
     let reload = clamp_nonnegative(num(stats, "reloadTime", 0.0));
     let mag_size = num(
@@ -662,7 +667,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         target
             .tau_expires
             .retain(|expires| *expires > time + 1e-9);
-        target.update_cold(time);
+        target.update_cold(time, status_duration_multiplier);
         target.update_heat_strip(time);
         dots.append(&mut target.pending_dots);
         let mut keep = Vec::with_capacity(dots.len());
@@ -909,7 +914,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                     dots.push(Dot {
                         status: status.into(),
                         next_tick: time + 1.0,
-                        end: time + 5.0,
+                        end: time + (6.0 * status_duration_multiplier - 1.0).max(0.0),
                         seed: tick_seed,
                         tick_multiplier,
                         fixed_per_tick: None,
@@ -961,7 +966,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                 {
                     continue;
                 }
-                apply_status_stack(&mut target, status, time);
+                apply_status_stack(&mut target, status, time, status_duration_multiplier);
                 let dot_factor = match status.as_str() {
                     "Slash" => 0.35,
                     "Heat" | "Toxin" | "Electricity" | "Gas" => 0.5,
@@ -985,7 +990,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                             // Heat adds each seed into the shared tick group;
                             // the fixed accumulator value of 1 remains once.
                             heat.seed += seed;
-                            heat.end = time + 6.0;
+                            heat.end = time + 6.0 * status_duration_multiplier;
                             true
                         } else {
                             false
@@ -998,7 +1003,12 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                         dots.push(Dot {
                             status: status.clone(),
                             next_tick: if immediate { time } else { time + 1.0 },
-                            end: time + if immediate { 5.0 } else { 6.0 },
+                            end: time
+                                + if immediate {
+                                    (6.0 * status_duration_multiplier - 1.0).max(0.0)
+                                } else {
+                                    6.0 * status_duration_multiplier
+                                },
                             seed,
                             tick_multiplier,
                             fixed_per_tick: None,
