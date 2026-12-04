@@ -67,6 +67,8 @@ struct BuildRequest {
     samples: usize,
     #[serde(default = "default_simulation_seconds")]
     simulation_seconds: f64,
+    #[serde(default = "default_target_count")]
+    target_count: u32,
     attack_mode: String,
     slam_capacitor_charges: u8,
     heavy_attack_combo_multiplier: f64,
@@ -77,6 +79,10 @@ struct BuildRequest {
 
 fn default_simulation_seconds() -> f64 {
     10.0
+}
+
+fn default_target_count() -> u32 {
+    1
 }
 
 #[derive(Deserialize)]
@@ -421,6 +427,7 @@ fn prepare_weapon_case(
     case["simulationParams"]["headshotChance"] = json!(if is_headshot { 1.0 } else { 0.0 });
     case["generateDebugLog"] = json!(true);
     case["simulationParams"]["maxTime"] = json!(request.simulation_seconds.clamp(0.1, 60.0));
+    case["simulationParams"]["targetCount"] = json!(request.target_count.clamp(1, 100));
     Ok(case)
 }
 

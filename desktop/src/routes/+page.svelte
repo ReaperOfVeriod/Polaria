@@ -165,6 +165,7 @@
   let hitZone = $state('body');
   let critMode = $state('normal');
   let simulationSeconds = $state(10);
+  let targetSequenceCount = $state(1);
   let headMultiplier = $state(3);
   let slots = $state<Slot[]>(Array.from({ length: 8 }, () => ({ mod: '', rank: 0, polarity: '' })));
   const defaultRivenBuild: RivenBuild = { enabled: false, rank: 8, modPolarity: '', slotPolarity: '', traits: [] };
@@ -209,7 +210,9 @@
     });
     const dps = Number(result.simulation?.meanDps ?? runs[0]?.avgDps ?? 0);
     const kills = runs.filter((run: any) => !String(run.ttk).startsWith('>')).length;
-    return { duration, timeline, dps, total: dps * duration, kills, samples: runs.length, ttk: runs[0]?.ttk ?? `> ${duration}s` };
+    const targetsKilled = runs.length ? runs.reduce((sum: number, run: any) => sum + Number(run.targetsKilled ?? (String(run.ttk).startsWith('>') ? 0 : 1)), 0) / runs.length : 0;
+    const galvanizedStacks = runs.length ? runs.reduce((sum: number, run: any) => sum + Number(run.galvanizedChamberStacks ?? 0), 0) / runs.length : 0;
+    return { duration, timeline, dps, total: dps * duration, kills, targetsKilled, galvanizedStacks, samples: runs.length, ttk: runs[0]?.ttk ?? `> ${duration}s` };
   });
   let loading = $state(false);
   let error = $state('');
@@ -1550,6 +1553,7 @@
       auraSlot, auraSlot2, activeAbilities, activeWarframeAugments, companion, companionView, companionBuilds, companionWeaponBuilds, companionWeaponSelections, focusSchool, slingStrengthRank, slingStrengthUnlocked, slingStrengthActive, parazon, parazonSlots, powerDrainReady,
       shards, frameArcanes, enemy, level, steelPath,
       targetPrimed, hitZone, critMode, simulationSeconds, headMultiplier, slots, rivenBuilds,
+      targetSequenceCount,
       weaponRank, masteryRank, catalyst, includeFrameMods, includeAbilities, includeAuras,
       includeShards, includeArcanes, includeCompanionEffects, growingPowerActive,
     }));
@@ -1586,7 +1590,7 @@
       slingStrengthRank: 0, slingStrengthUnlocked: false, slingStrengthActive: false,
       parazonSlots: Array.from({ length: 3 }, () => ({ mod: '', rank: 0, polarity: '' })),
       powerDrainReady: false,
-      level: 50, simulationSeconds: 10, headMultiplier: 3, hitZone: 'body', critMode: 'normal',
+      level: 50, simulationSeconds: 10, targetSequenceCount: 1, headMultiplier: 3, hitZone: 'body', critMode: 'normal',
       weaponRank: 30, masteryRank: 0, warframeRank: 30, warframeForma: 0,
     };
     for (const [key, fallback] of Object.entries(defaults)) if (build[key] == null) build[key] = fallback;
@@ -1606,7 +1610,7 @@
     if (!isSavedSlot(build.warframeExilus) || !isSavedSlot(build.auraSlot) || (build.auraSlot2 != null && !isSavedSlot(build.auraSlot2))) throw new Error('This saved loadout has invalid Aura or Exilus slot data.');
     if (!Array.isArray(build.activeAbilities) || build.activeAbilities.length !== 4 || build.activeAbilities.some((item: any) => !isPlainRecord(item) || typeof item.kind !== 'string' || typeof item.active !== 'boolean' || typeof item.subsumed !== 'boolean' || !Number.isFinite(item.stacks))) throw new Error('This saved loadout has invalid ability settings.');
     if (!Number.isInteger(build.slingStrengthRank) || build.slingStrengthRank < 0 || build.slingStrengthRank > 3 || typeof build.slingStrengthUnlocked !== 'boolean' || typeof build.slingStrengthActive !== 'boolean') throw new Error('This saved loadout has invalid Focus settings.');
-    if (!Number.isFinite(build.level) || !Number.isFinite(build.simulationSeconds) || !Number.isFinite(build.headMultiplier) || !Number.isFinite(build.weaponRank) || !Number.isFinite(build.masteryRank) || !Number.isFinite(build.warframeRank) || !Number.isFinite(build.warframeForma) || !Number.isFinite(build.slamCharges) || !Number.isFinite(build.heavyComboMultiplier)) throw new Error('This saved loadout has invalid numeric settings.');
+    if (!Number.isFinite(build.level) || !Number.isFinite(build.simulationSeconds) || !Number.isFinite(build.targetSequenceCount) || !Number.isFinite(build.headMultiplier) || !Number.isFinite(build.weaponRank) || !Number.isFinite(build.masteryRank) || !Number.isFinite(build.warframeRank) || !Number.isFinite(build.warframeForma) || !Number.isFinite(build.slamCharges) || !Number.isFinite(build.heavyComboMultiplier)) throw new Error('This saved loadout has invalid numeric settings.');
     const requiredFlags = ['steelPath', 'targetPrimed', 'catalyst', 'includeFrameMods', 'includeAbilities', 'includeAuras', 'includeShards', 'includeArcanes', 'includeCompanionEffects', 'powerDrainReady'];
     if (requiredFlags.some(key => typeof build[key] !== 'boolean') || typeof build.growingPowerActive !== 'boolean') throw new Error('This saved loadout has invalid calculation settings.');
     for (const [weaponName, weaponSlots] of Object.entries(build.weaponBuilds)) {
@@ -1649,7 +1653,7 @@
       shards = normalizeShards(build.shards); frameArcanes = build.frameArcanes ?? [{ name: 'none', active: false }, { name: 'none', active: false }];
       enemy = build.enemy; level = build.level; steelPath = build.steelPath;
       targetPrimed = build.targetPrimed; hitZone = build.hitZone; critMode = build.critMode;
-      simulationSeconds = build.simulationSeconds; headMultiplier = build.headMultiplier; slots = build.slots;
+      simulationSeconds = build.simulationSeconds; targetSequenceCount = build.targetSequenceCount ?? 1; headMultiplier = build.headMultiplier; slots = build.slots;
       rivenBuilds = build.rivenBuilds; weaponRank = build.weaponRank; masteryRank = build.masteryRank;
       catalyst = build.catalyst; includeFrameMods = build.includeFrameMods; includeAbilities = build.includeAbilities;
       includeAuras = build.includeAuras; includeShards = build.includeShards; includeArcanes = build.includeArcanes;
@@ -1672,7 +1676,7 @@
   }
   function makeBuildRequest(requestedCritMode = critMode === 'both' ? 'noncrit' : critMode) {
     return {
-          weapon, enemy, level: Number(level), steelPath, hitZone, critMode: requestedCritMode, targetPrimed, headshotMultiplier: Number(headMultiplier), samples: 30, simulationSeconds: Number(simulationSeconds), attackMode,
+          weapon, enemy, level: Number(level), steelPath, hitZone, critMode: requestedCritMode, targetPrimed, headshotMultiplier: Number(headMultiplier), samples: 30, simulationSeconds: Number(simulationSeconds), targetCount: Number(targetSequenceCount), attackMode,
           incarnonAdapterInstalled: currentIncarnonConfig.adapterInstalled,
           valenceElement: currentAdversaryWeaponConfig.element || null,
           valenceBonusPct: weaponProfile?.adversary ? Number(currentAdversaryWeaponConfig.bonusPct) : 0,
@@ -2512,6 +2516,9 @@
         {#if hitZone === 'head'}<label class="field compact"><span>HEADSHOT MULTIPLIER <small>Editable assumption</small></span><input type="number" min="1" step="0.1" bind:value={headMultiplier} onchange={() => result = null}/></label>{/if}
         <label class="field compact"><span>CRITICAL HIT</span><select use:themedSelect bind:value={critMode} onchange={() => result = null}><option value="normal">Use weapon’s normal crit chance</option><option value="both">Show non-critical and critical</option></select></label>
         <label class="field compact"><span>SIMULATION DURATION</span><select use:themedSelect bind:value={simulationSeconds} onchange={() => result = null}><option value={5}>5 seconds</option><option value={10}>10 seconds</option><option value={20}>20 seconds</option><option value={30}>30 seconds</option></select></label>
+        {#if slots.some(slot => slot.mod === 'Galvanized Chamber')}
+          <label class="field compact"><span>CONSECUTIVE TARGETS</span><input type="number" min="1" max="100" bind:value={targetSequenceCount} onchange={(event) => { targetSequenceCount = Math.max(1, Math.min(100, Math.trunc(Number(event.currentTarget.value) || 1))); result = null; }}/><small>Same enemy repeats after each kill. Galvanized Chamber gains one stack per kill, up to 5; stacks last 20 seconds.</small></label>
+        {/if}
         <div class="divider"></div><div class="eyebrow">INCLUDE IN THIS CALCULATION</div>
         <div class="include-grid"><label><input type="checkbox" bind:checked={includeFrameMods} onchange={() => result = null}/> Warframe mods & Ability Strength</label><label><input type="checkbox" bind:checked={includeAbilities} onchange={() => result = null}/> Active ability buffs</label><label><input type="checkbox" bind:checked={includeAuras} onchange={() => result = null}/> Aura effects</label><label><input type="checkbox" bind:checked={includeShards} onchange={() => result = null}/> Archon Shards</label><label><input type="checkbox" bind:checked={includeArcanes} onchange={() => result = null}/> Warframe Arcanes</label><label><input type="checkbox" bind:checked={includeCompanionEffects} onchange={() => result = null}/> Companion effects</label></div>
         {#if activeAbilities.some(effect => effect.kind !== 'none' && effect.kind !== 'molecularPrime')}
@@ -2539,8 +2546,9 @@
           <div class="result-caption">Simulated {result.case?.attackProfile?.isContinuousBeam ? 'first beam tick' : weaponProfile?.isMelee ? 'melee hit' : 'first hit'} · {result.case?.attackProfile?.label ?? hitZone} · {hitZone}{result.case?.simulationParams?.heavyAttackComboMultiplier > 1 ? ` · ${result.case.simulationParams.heavyAttackComboMultiplier}× combo` : ''} · {critMode === 'normal' ? 'normal crit roll' : 'non-critical and critical hits'}</div>
           {#if simulationReadout}
             <section class="combat-readout" aria-label="Combat simulation results">
-              <div class="combat-heading"><div><div class="field-label">FULL COMBAT SIMULATION</div><b>{simulationReadout.duration}s on target</b></div><span>{simulationReadout.samples} runs</span></div>
-              <div class="combat-summary"><div><small>AVERAGE DAMAGE / SEC</small><b>{Math.round(simulationReadout.dps).toLocaleString()}</b></div><div><small>TOTAL DAMAGE</small><b>{Math.round(simulationReadout.total).toLocaleString()}</b></div><div><small>TIME TO KILL</small><b>{simulationReadout.kills}/{simulationReadout.samples ? simulationReadout.samples : 0} killed</b></div></div>
+              <div class="combat-heading"><div><div class="field-label">FULL COMBAT SIMULATION</div><b>{simulationReadout.duration}s{targetSequenceCount > 1 ? ` · up to ${targetSequenceCount} targets` : ' on target'}</b></div><span>{simulationReadout.samples} runs</span></div>
+              <div class="combat-summary"><div><small>AVERAGE DAMAGE / SEC</small><b>{Math.round(simulationReadout.dps).toLocaleString()}</b></div><div><small>TOTAL DAMAGE</small><b>{Math.round(simulationReadout.total).toLocaleString()}</b></div><div><small>{targetSequenceCount > 1 ? 'AVERAGE TARGETS KILLED' : 'TIME TO KILL'}</small><b>{targetSequenceCount > 1 ? `${simulationReadout.targetsKilled.toFixed(1)} / ${targetSequenceCount}` : `${simulationReadout.kills}/${simulationReadout.samples} killed`}</b></div></div>
+              {#if slots.some(slot => slot.mod === 'Galvanized Chamber')}<p class="simulation-note">Galvanized Chamber: {simulationReadout.galvanizedStacks.toFixed(1)} average stacks at the end of the sequence (each stack decays after 20 seconds without a kill).</p>{/if}
               <div class="timeline-title"><b>Damage over time</b><span>mean per second · cumulative {Math.round(simulationReadout.total).toLocaleString()}</span></div>
               <div class="timeline-chart" role="img" aria-label={`Average damage per second over ${simulationReadout.duration} seconds`}>
                 {#each simulationReadout.timeline as point}

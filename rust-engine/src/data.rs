@@ -836,6 +836,33 @@ fn is_conditional_mod_effect(stat: &str) -> bool {
         .is_some_and(|line| line.trim_end().ends_with(':'))
 }
 
+fn galvanized_chamber_effect(stat: &str) -> Option<Value> {
+    let (trigger, effect) = stat.split_once('\n')?;
+    if !trigger.trim().eq_ignore_ascii_case("On Kill:") {
+        return None;
+    }
+    let (amount, label) = effect.split_once('%')?;
+    let amount = amount.trim().trim_start_matches('+').parse::<f64>().ok()?;
+    let label = label.trim().to_ascii_lowercase();
+    let duration_text = label.strip_prefix("multishot for ")?;
+    let (duration_text, stacks_text) = duration_text.split_once("s.")?;
+    let duration = duration_text.trim().parse::<f64>().ok()?;
+    let stacks = stacks_text
+        .trim()
+        .strip_prefix("stacks up to ")?
+        .trim_end_matches('x')
+        .trim_end_matches('.')
+        .parse::<u32>()
+        .ok()?;
+    Some(json!({
+        "trigger":"On Kill",
+        "stat":"Multishot",
+        "valuePct":amount,
+        "durationSeconds":duration,
+        "maxStacks":stacks
+    }))
+}
+
 fn reload_time_after_speed_bonus(base_reload: f64, reload_speed_pct: f64) -> Result<f64, String> {
     let multiplier = 1.0 + reload_speed_pct / 100.0;
     if multiplier <= 0.0 {
@@ -1254,14 +1281,22 @@ fn resolve_mods(
         }
         for stat in &effects {
             if is_conditional_mod_effect(stat) {
+                // Conditional lines remain visible in `effects`; the combat
+                // simulator consumes explicitly modeled trigger metadata.
                 continue;
             }
             add_mod_effect(&mut bonuses, stat)
                 .map_err(|error| format!("{name} rank {rank}: {error}"))?;
         }
+        let conditional_effects: Vec<Value> = if string_field(item, "name") == "Galvanized Chamber" {
+            effects.iter().filter_map(|stat| galvanized_chamber_effect(stat)).collect()
+        } else {
+            Vec::new()
+        };
         bonuses.equipped.push(json!({
             "name":string_field(item,"name"), "rank":rank,
-            "uniqueName":unique_name, "effects":effects
+            "uniqueName":unique_name, "effects":effects,
+            "conditionalEffects":conditional_effects
         }));
     }
     Ok(bonuses)

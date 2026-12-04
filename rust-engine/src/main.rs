@@ -45,6 +45,8 @@ struct RunResult {
     forced_status: Option<String>,
     ttk: String,
     shots: u64,
+    targets_killed: u32,
+    galvanized_chamber_stacks: u32,
     debug_log: Option<Vec<Event>>,
     debug_log_truncated: bool,
     model: &'static str,
@@ -71,6 +73,7 @@ struct Dot {
     bypass_armor: bool,
     bypass_shields: bool,
 }
+#[derive(Clone)]
 struct Target {
     hp: f64,
     shields: f64,
@@ -591,6 +594,31 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         heat_armor_reduction: 0.0,
         pending_dots: Vec::new(),
     };
+    let initial_target = target.clone();
+    let target_count = num(params, "targetCount", 1.0).round().clamp(1.0, 100.0) as u32;
+    let galvanized_chamber = input
+        .get("equippedMods")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|item| item.get("name").and_then(Value::as_str) == Some("Galvanized Chamber"))
+        .and_then(|item| item.get("conditionalEffects").and_then(Value::as_array))
+        .into_iter()
+        .flatten()
+        .find(|effect| effect.get("trigger").and_then(Value::as_str) == Some("On Kill"));
+    let galvanized_per_stack = galvanized_chamber
+        .map(|effect| num(effect, "valuePct", 0.0))
+        .unwrap_or(0.0);
+    let galvanized_duration = galvanized_chamber
+        .map(|effect| num(effect, "durationSeconds", 20.0))
+        .unwrap_or(20.0)
+        .max(0.0);
+    let galvanized_max_stacks = galvanized_chamber
+        .map(|effect| num(effect, "maxStacks", 5.0).round().clamp(0.0, 99.0) as u32)
+        .unwrap_or(0);
+    let mut galvanized_stacks = 0u32;
+    let mut galvanized_expires: Option<f64> = None;
+    let mut targets_killed = 0u32;
     let mut rng = SplitMix64::new(seed);
     let mut dots: Vec<Dot> = Vec::new();
     let mut events = Vec::new();
@@ -613,6 +641,10 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     let mut beam_ramp_start: Option<f64> = None;
     for frame in 0..=frames {
         let time = frame as f64 / fps;
+        if galvanized_expires.is_some_and(|expires| expires <= time + 1e-9) {
+            galvanized_stacks = galvanized_stacks.saturating_sub(1);
+            galvanized_expires = (galvanized_stacks > 0).then_some(time + galvanized_duration);
+        }
         target
             .viral_expires
             .retain(|expires| *expires > time + 1e-9);
@@ -699,6 +731,21 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                 );
             }
         }
+        // A killed target consumes one sequence slot. Remaining targets use a
+        // fresh copy of the configured enemy; target-applied statuses and DoTs
+        // do not transfer. The killing weapon grants/refreshed Galvanized stacks
+        // before the next target is engaged.
+        if target.hp <= 0.0 && targets_killed < target_count {
+            targets_killed += 1;
+            if galvanized_max_stacks > 0 {
+                galvanized_stacks = (galvanized_stacks + 1).min(galvanized_max_stacks);
+                galvanized_expires = Some(time + galvanized_duration);
+            }
+            if targets_killed < target_count {
+                target = initial_target.clone();
+                dots.clear();
+            }
+        }
         if target.hp <= 0.0 {
             continue;
         }
@@ -720,7 +767,10 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             reload_until = 0.0;
             next_shot = time;
         }
-        let pellets = multishot.floor() as u32 + u32::from(rng.unit() < multishot.fract());
+        let active_multishot =
+            multishot * (1.0 + galvanized_stacks as f64 * galvanized_per_stack / 100.0);
+        let pellets = active_multishot.floor() as u32
+            + u32::from(rng.unit() < active_multishot.fract());
         let mut shot_raw = 0.0;
         // Same-target copies from a continuous weapon form one damage tick.
         // Ordinary projectiles continue to resolve as independent hit groups.
@@ -1003,6 +1053,8 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             .map(|t| format!("{t:.3}s"))
             .unwrap_or_else(|| format!("> {seconds:.3}s")),
         shots,
+        targets_killed,
+        galvanized_chamber_stacks: galvanized_stacks,
         debug_log: if generate_debug_log {
             Some(events)
         } else {
@@ -1012,7 +1064,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         model: "polaria-mvp-0.1",
         limitations: vec![
             "models weapon damage quantization, current base armor reduction, per-type armored-health minimum damage, Toxin shield bypass, and the faction modifiers listed in docs/DAMAGE_MODEL.md; enemy-specific exceptions and hit-zone profiles are not modeled",
-            "models Arca Titron's guaranteed Electricity proc and weapon-declared forced status types supported by the status model; Impact control effects, proc chaining to nearby enemies, multi-target radial falloff/coverage, forced-status-specific exceptions, armor stripping, and buff/conditional semantics remain unsupported",
+            "models Arca Titron's guaranteed Electricity proc and weapon-declared forced status types supported by the status model; Galvanized Chamber kill-triggered Multishot is modeled across the configured sequence of identical targets, while other conditional mods, Impact control effects, proc chaining to nearby enemies, multi-target radial falloff/coverage, forced-status-specific exceptions, and armor stripping remain unsupported",
             "base critical damage quantization is modeled; crit chance above 100% and fractional multishot use a simplified roll model",
             "continuous beam same-target multishot merging, common startup ramp with selected exceptions, and Wiki ammo cost are modeled; target-switch decay, chaining, area effects, and other weapon-specific beam behavior remain incomplete",
             "status chance above 100% can roll multiple independently weighted procs; Tau status-chance vulnerability, Viral and Magnetic stacks, Emerald-extended Corrosive stacks, timed Heat armor stripping, and Slash, Heat, Toxin, Electricity, and Gas damage-over-time are modeled; binary32 precision, Hydroid's Corrosive exception, Heat inheritance, Magnetic regeneration and break-trigger edge cases, Electricity/Gas area effects, status-duration modifiers, and control immunities remain incomplete",
