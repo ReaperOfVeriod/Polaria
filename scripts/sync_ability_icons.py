@@ -14,7 +14,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CATALOG = ROOT / "rust-engine/data/normalized/catalog.json"
+WARFRAME_EXPORT = ROOT / "rust-engine/data/public-export/ExportWarframes_en.json"
 OUTPUT = ROOT / "desktop/static/ability-icons"
 MODULE_URL = "https://wiki.warframe.com/w/Module:Ability/data?action=raw"
 IMAGE_ROOT = "https://wiki.warframe.com/images/"
@@ -43,11 +43,13 @@ def read_wiki_abilities(source: str) -> tuple[dict[str, dict[str, str]], dict[st
 
 
 def main() -> None:
-    catalog = json.loads(CATALOG.read_text())
+    export = json.loads(WARFRAME_EXPORT.read_text())
     module = get(MODULE_URL).decode("utf-8")
     abilities: dict[str, str] = {}
-    for frame in catalog["warframes"]:
-        for ability in frame["abilities"]:
+    for frame in export["ExportWarframes"]:
+        if frame.get("productCategory") != "Suits":
+            continue
+        for ability in frame.get("abilities", []):
             abilities[ability["abilityUniqueName"]] = ability["abilityName"]
 
     wiki_by_id, icons_by_name = read_wiki_abilities(module)
@@ -92,8 +94,10 @@ def main() -> None:
 
     by_name: dict[str, str] = {}
     name_icons: dict[str, set[str]] = defaultdict(set)
-    for frame in catalog["warframes"]:
-        for ability in frame["abilities"]:
+    for frame in export["ExportWarframes"]:
+        if frame.get("productCategory") != "Suits":
+            continue
+        for ability in frame.get("abilities", []):
             icon = mapping[ability["abilityUniqueName"]]
             name_icons[ability["abilityName"].casefold()].add(icon)
     for name, icons in name_icons.items():
@@ -103,7 +107,7 @@ def main() -> None:
     manifest = {
         "source": "https://wiki.warframe.com/w/Module:Ability/data",
         "retrieved": __import__("datetime").date.today().isoformat(),
-        "catalogSource": "rust-engine/data/normalized/catalog.json",
+        "catalogSource": "rust-engine/data/public-export/ExportWarframes_en.json",
         "entries": [
             {
                 "ability": sources[wiki_filename],

@@ -2,7 +2,7 @@ export type WikiAbilityDefinition = {
   wikiName?: string;
   wikiRevisionId?: string;
   inputs?: Array<Record<string, unknown>>;
-  outputs?: Array<Record<string, unknown>>;
+  outputs?: Array<Record<string, unknown> | [string, Record<string, unknown>]>;
 };
 
 export type AbilityOutputValue = {
@@ -10,6 +10,14 @@ export type AbilityOutputValue = {
   value: string;
   numericValue: number;
 };
+
+function normalizedOutput(output: Record<string, unknown> | [string, Record<string, unknown>]): Record<string, unknown> {
+  if (Array.isArray(output)) {
+    const [label, fields] = output;
+    return { ...fields, label };
+  }
+  return output;
+}
 
 function parseNumeric(value: unknown, fallback = 0): number {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -149,6 +157,7 @@ export function calculateAbilityOutputs(
   options: { infused?: boolean; activeAugmentNames?: string[] } = {},
 ): AbilityOutputValue[] {
   if (!definition?.outputs?.length) return [];
+  const outputs = definition.outputs.map(normalizedOutput);
   const activeMods = new Set((options.activeAugmentNames ?? []).map(name => name.toUpperCase().replace(/[^A-Z0-9]/g, '')));
   const variables: Record<string, number> = {
     STR: stats.strength,
@@ -176,12 +185,12 @@ export function calculateAbilityOutputs(
     if (value === 0) falseInputs.add(name);
   }
 
-  const values: Array<number | undefined> = Array(definition.outputs.length);
+  const values: Array<number | undefined> = Array(outputs.length);
   // Some Wiki formulas reference a named output that appears later in the
   // table, so resolve those dependencies over a few passes before rendering.
-  for (let pass = 0; pass < definition.outputs.length; pass += 1) {
+  for (let pass = 0; pass < outputs.length; pass += 1) {
     let resolvedAny = false;
-    definition.outputs.forEach((output, index) => {
+    outputs.forEach((output, index) => {
       if (values[index] !== undefined) return;
       const expression = typeof output.expr === 'string' ? output.expr : '';
       const value = expression
@@ -196,7 +205,7 @@ export function calculateAbilityOutputs(
   }
 
   const rendered: AbilityOutputValue[] = [];
-  definition.outputs.forEach((output, index) => {
+  outputs.forEach((output, index) => {
     const value = values[index];
     if (value === undefined) return;
     const expression = typeof output.expr === 'string' ? output.expr : '';

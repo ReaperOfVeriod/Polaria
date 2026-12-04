@@ -27,7 +27,15 @@ test.beforeEach(async ({ page }) => {
           warframeAbilities: {
             'Excalibur Umbra': [
               { abilityName: 'Slash Dash', description: 'Dash through enemies.' },
-              { abilityName: 'Radial Blind', description: 'Blind nearby enemies.' },
+              {
+                abilityName: 'Radial Howl',
+                abilityUniqueName: '/Lotus/Powersuits/Excalibur/Abilities/UmbraRadialRoarAbility',
+                description: 'Let out a ferocious howl that stuns nearby enemies and removes Sentient resistances.',
+                wikiScaling: { outputs: [
+                  ['Blind duration:', { expr: 'DUR 15 %of', fmt: '2dec', suff: 's' }],
+                  ['Radius:', { expr: 'RNG 25 %of', fmt: '1dec', suff: 'm' }],
+                ] },
+              },
               { abilityName: 'Radial Javelin', description: 'Impale nearby enemies.' },
               { abilityName: 'Exalted Blade', description: 'Summon the Exalted Blade.' },
             ],
@@ -162,6 +170,25 @@ test('Warframe navigation renders the selected frame and its stats', async ({ pa
   await page.getByRole('button', { name: 'Warframe' }).click();
   await expect(page.getByRole('heading', { name: 'Warframe configuration' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Health 270' })).toBeVisible();
+});
+
+test('Excalibur Umbra Radial Howl shows its unique icon and Wiki scaling', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Warframe' }).click();
+  await page.locator('.frame-select-row .polaria-select-trigger').click();
+  await page.getByRole('option', { name: 'Excalibur Umbra' }).click();
+
+  const howl = page.getByRole('button', { name: 'Configure Radial Howl' });
+  await expect(howl.locator('.frame-ability-icon img')).toHaveAttribute(
+    'src',
+    '/ability-icons/RadialHowlIcon-xWhite-c1dcab1429.png',
+  );
+  await howl.hover();
+  const tooltip = howl.locator('.ability-tooltip');
+  await expect(tooltip).toContainText('Blind duration:');
+  await expect(tooltip).toContainText('15.00s');
+  await expect(tooltip).toContainText('Radius:');
+  await expect(tooltip).toContainText('25.0m');
 });
 
 test('Excalibur Umbra can record Warcry subsumed in ability slot 3 with Naramon', async ({ page }) => {

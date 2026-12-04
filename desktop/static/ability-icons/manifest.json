@@ -1,7 +1,7 @@
 {
   "source": "https://wiki.warframe.com/w/Module:Ability/data",
-  "retrieved": "2026-12-03",
-  "catalogSource": "rust-engine/data/normalized/catalog.json",
+  "retrieved": "2026-12-04",
+  "catalogSource": "rust-engine/data/public-export/ExportWarframes_en.json",
   "entries": [
     {
       "ability": "Absorb",
@@ -950,6 +950,12 @@
       "wikiFile": "RadialDisarmIcon(xWhite).png",
       "file": "RadialDisarmIcon-xWhite-1e1ea60101.png",
       "wikiPage": "https://wiki.warframe.com/wiki/File:RadialDisarmIcon%28xWhite%29.png"
+    },
+    {
+      "ability": "Radial Howl",
+      "wikiFile": "RadialHowlIcon(xWhite).png",
+      "file": "RadialHowlIcon-xWhite-c1dcab1429.png",
+      "wikiPage": "https://wiki.warframe.com/wiki/File:RadialHowlIcon%28xWhite%29.png"
     },
     {
       "ability": "Radial Javelin",
