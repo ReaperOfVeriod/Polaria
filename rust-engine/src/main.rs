@@ -41,6 +41,7 @@ struct RunResult {
     avg_dot_per_shot: f64,
     avg_hit: f64,
     first_hit_damage: f64,
+    first_attack_damage: f64,
     first_hit_status_damage: f64,
     total_healing: f64,
     forced_status: Option<String>,
@@ -87,6 +88,7 @@ struct Target {
     corrosive_stack_cap: usize,
     magnetic_expires: Vec<f64>,
     tau_expires: Vec<f64>,
+    condition_overload_statuses: Vec<(String, f64)>,
     cold_expires: Vec<f64>,
     cold_frozen_until: Option<f64>,
     heat_started: Option<f64>,
@@ -424,6 +426,21 @@ fn roll_status_types(
 }
 
 fn apply_status_stack(target: &mut Target, status: &str, time: f64, duration_multiplier: f64) {
+    let duration = match status {
+        "Corrosive" | "Tau" => 8.0,
+        _ => 6.0,
+    } * duration_multiplier;
+    if let Some((_, expires)) = target
+        .condition_overload_statuses
+        .iter_mut()
+        .find(|(active, expires)| active == status && *expires > time + 1e-9)
+    {
+        *expires = time + duration;
+    } else {
+        target
+            .condition_overload_statuses
+            .push((status.to_string(), time + duration));
+    }
     if status == "Cold" {
         target.add_cold_proc(time, duration_multiplier);
         return;
@@ -456,6 +473,16 @@ fn apply_status_stack(target: &mut Target, status: &str, time: f64, duration_mul
     stacks.push(time + duration);
 }
 
+fn active_condition_overload_status_type_count(target: &Target, time: f64) -> usize {
+    let mut active: Vec<&str> = Vec::new();
+    for (status, expires) in &target.condition_overload_statuses {
+        if *expires > time + 1e-9 && !active.contains(&status.as_str()) {
+            active.push(status.as_str());
+        }
+    }
+    active.len()
+}
+
 fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     let modes = input
         .get("weaponStats")
@@ -473,14 +500,27 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         .get("isContinuousBeam")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let is_slam = attack_profile
-        .get("isSlam")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
     let is_heavy_attack = attack_profile
         .get("isHeavyAttack")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    let is_slam = attack_profile
+        .get("isSlam")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let exalted_heavy_wave_count = if is_heavy_attack && !is_slam {
+        num(attack_profile, "exaltedHeavyWaveCount", 1.0)
+            .round()
+            .clamp(1.0, 8.0) as u32
+    } else {
+        1
+    };
+    let exalted_heavy_waves_ignore_combo = is_heavy_attack
+        && !is_slam
+        && attack_profile
+            .get("exaltedHeavyWavesIgnoreCombo")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
     let heavy_attack_wind_up = if is_heavy_attack && !is_slam {
         num(attack_profile, "windUp", 0.0).max(0.0)
     } else {
@@ -524,8 +564,8 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     .max(1.0);
     let noncrit_proc_chance = num(stats, "nonCritProcChance", 0.0).clamp(0.0, 1.0);
     let noncrit_proc_multiplier = 1.0 + num(stats, "nonCritProcDamagePct", 0.0).max(0.0) / 100.0;
-    let heavy_attack_efficiency = (num(stats, "heavyAttackEfficiencyPct", 0.0) / 100.0)
-        .clamp(0.0, 0.9);
+    let heavy_attack_efficiency =
+        (num(stats, "heavyAttackEfficiencyPct", 0.0) / 100.0).clamp(0.0, 0.9);
     let life_steal_on_heavy_attack = if is_heavy_attack {
         (num(stats, "lifeStealOnHeavyAttackPct", 0.0) / 100.0).max(0.0)
     } else {
@@ -613,6 +653,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                 .clamp(0.0, 15.0) as usize,
         magnetic_expires: Vec::new(),
         tau_expires: Vec::new(),
+        condition_overload_statuses: Vec::new(),
         cold_expires: Vec::new(),
         cold_frozen_until: None,
         heat_started: None,
@@ -620,6 +661,14 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         heat_armor_reduction: 0.0,
         pending_dots: Vec::new(),
     };
+    if let Some(initial_statuses) = params
+        .get("initialTargetStatusTypes")
+        .and_then(Value::as_array)
+    {
+        for status in initial_statuses.iter().filter_map(Value::as_str) {
+            apply_status_stack(&mut target, status, 0.0, status_duration_multiplier);
+        }
+    }
     let initial_target = target.clone();
     let target_count = num(params, "targetCount", 1.0).round().clamp(1.0, 100.0) as u32;
     let kill_multishot = input
@@ -662,6 +711,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     let mut hit_events = 0u64;
     let mut shots = 0u64;
     let mut first_hit = 0.0;
+    let mut first_attack_damage = 0.0;
     let mut first_hit_status_damage = 0.0;
     let mut total_healing = 0.0;
     let mut ttk = None;
@@ -691,6 +741,9 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             .magnetic_expires
             .retain(|expires| *expires > time + 1e-9);
         target.tau_expires.retain(|expires| *expires > time + 1e-9);
+        target
+            .condition_overload_statuses
+            .retain(|(_, expires)| *expires > time + 1e-9);
         target.update_cold(time, status_duration_multiplier);
         target.update_heat_strip(time);
         dots.append(&mut target.pending_dots);
@@ -807,9 +860,14 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         let hit_groups: Vec<u32> = if is_continuous_beam && pellets > 0 {
             vec![pellets]
         } else {
-            vec![1; pellets as usize]
+            vec![1; pellets as usize * exalted_heavy_wave_count as usize]
         };
         for copies_in_hit in hit_groups {
+            let hit_combo_multiplier = if exalted_heavy_waves_ignore_combo {
+                1.0
+            } else {
+                combo_multiplier
+            };
             let merged_damage_scale = copies_in_hit as f64;
             let beam_damage_scale = if is_continuous_beam {
                 let start = *beam_ramp_start.get_or_insert(time);
@@ -845,14 +903,24 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             } else {
                 1.0
             };
+            let condition_overload_pct = if is_slam {
+                0.0
+            } else {
+                num(stats, "conditionOverloadPctPerStatusType", 0.0).max(0.0)
+            };
+            let condition_overload_scale = 1.0
+                + condition_overload_pct
+                    * active_condition_overload_status_type_count(&target, time) as f64
+                    / 100.0;
+            let hit_damage_scale = direct_damage_scale * condition_overload_scale;
             let slam_multiplier = remaining_slam_capacitor;
             let raw = raw_per_projectile
                 * merged_damage_scale
                 * beam_damage_scale
-                * direct_damage_scale
+                * hit_damage_scale
                 * crit_factor
                 * head_mult
-                * combo_multiplier
+                * hit_combo_multiplier
                 * slam_multiplier
                 * noncrit_proc_factor;
             shot_raw += raw;
@@ -862,10 +930,10 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                 let component = amount
                     * merged_damage_scale
                     * beam_damage_scale
-                    * direct_damage_scale
+                    * hit_damage_scale
                     * crit_factor
                     * head_mult
-                    * combo_multiplier
+                    * hit_combo_multiplier
                     * slam_multiplier
                     * noncrit_proc_factor;
                 hit_components.push((
@@ -891,6 +959,9 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             }
             total_damage += dealt;
             hit_sum += dealt;
+            if shots == 0 {
+                first_attack_damage += dealt;
+            }
             hit_events += 1;
             // Life Strike heals from heavy-attack damage after target defenses.
             // apply_damage includes damage absorbed by shields and Overguard,
@@ -902,9 +973,10 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                     // proc damage is based on modded base damage, not elemental total.
                     let tick_seed = modded_base_damage
                         * global_scale
+                        * condition_overload_scale
                         * crit_factor
                         * head_mult
-                        * combo_multiplier
+                        * hit_combo_multiplier
                         * slam_multiplier;
                     let tick_multiplier = 0.5
                         * status_faction_scale
@@ -1008,9 +1080,10 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                         * merged_damage_scale
                         * beam_damage_scale
                         * global_scale
+                        * condition_overload_scale
                         * crit_factor
                         * head_mult
-                        * combo_multiplier
+                        * hit_combo_multiplier
                         * slam_multiplier
                         * noncrit_proc_factor;
                     let merged_heat = if status == "Heat" {
@@ -1095,6 +1168,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         },
         avg_hit: hit_avg,
         first_hit_damage: first_hit,
+        first_attack_damage,
         first_hit_status_damage,
         total_healing,
         forced_status,

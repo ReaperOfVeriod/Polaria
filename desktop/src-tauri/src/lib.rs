@@ -72,6 +72,8 @@ struct BuildRequest {
     #[serde(default)]
     target_primed: bool,
     #[serde(default)]
+    target_status_types: Vec<String>,
+    #[serde(default)]
     incarnon_adapter_installed: bool,
     #[serde(default)]
     valence_element: Option<String>,
@@ -414,7 +416,7 @@ fn prepare_weapon_case(
         valence_bonus_pct,
         &mod_specs,
     )?;
-    apply_exalted_ability_rank(&mut case, &request.loadout_context);
+    attach_exalted_blade_mechanics(&mut case);
     let mut loadout_bonuses = request
         .loadout_bonuses
         .iter()
@@ -440,6 +442,8 @@ fn prepare_weapon_case(
         &loadout_bonuses,
         request.enemy_armor_reduction_pct,
     )?;
+    apply_exalted_ability_rank(&mut case, &request.loadout_context);
+    case["simulationParams"]["initialTargetStatusTypes"] = json!(request.target_status_types);
     case["loadoutContext"] = request.loadout_context.clone();
     let headshot_bonus = {
         let stats = case["weaponStats"]
@@ -472,8 +476,38 @@ fn prepare_weapon_case(
     Ok(case)
 }
 
+fn attach_exalted_blade_mechanics(case: &mut Value) {
+    let Some(name) = case["weapon"]["name"].as_str() else {
+        return;
+    };
+    let warframe = match name {
+        "Exalted Umbra Blade" => "Excalibur Umbra",
+        "Exalted Prime Blade" => "Excalibur Prime",
+        "Exalted Blade" => "Excalibur",
+        _ => return,
+    };
+
+    // Public Export exposes the weapon's unranked 35 damage. The ability's
+    // rank-scaled base damage is 100/125/200/250, so store those values and
+    // convert from Export damage when preparing the requested attack.
+    case["weapon"]["ability"] = json!("Exalted Blade");
+    case["weapon"]["warframe"] = json!(warframe);
+    case["attackProfile"]["abilityBaseDamageByRank"] = json!([100.0, 125.0, 200.0, 250.0]);
+
+    // Exalted Blade heavy attacks launch two cross-shaped energy waves. They
+    // are separate hit entities and their damage does not use melee combo.
+    if case["attackProfile"]["isHeavyAttack"].as_bool() == Some(true)
+        && case["attackProfile"]["isSlam"].as_bool() != Some(true)
+    {
+        case["attackProfile"]["exaltedHeavyWaveCount"] = json!(2);
+        case["attackProfile"]["exaltedHeavyWavesIgnoreCombo"] = json!(true);
+        case["attackProfile"]["forcedProcs"] = json!(["Lifted"]);
+        case["attackProfile"]["label"] = json!("Heavy attack energy wave");
+    }
+}
+
 /// Apply rank and Ability Strength scaling for Warframe-granted weapons when
-/// their curated profile declares Ability Strength coefficients by frame rank.
+/// their curated profile declares rank-scaled ability base damage.
 fn apply_exalted_ability_rank(case: &mut Value, loadout_context: &Value) {
     let weapon = &case["weapon"];
     if weapon["weaponClass"].as_str() != Some("Exalted Weapon")
@@ -482,7 +516,7 @@ fn apply_exalted_ability_rank(case: &mut Value, loadout_context: &Value) {
     {
         return;
     }
-    let Some(multipliers) = case["attackProfile"]["abilityDamageMultipliersByRank"].as_array()
+    let Some(base_damage_by_rank) = case["attackProfile"]["abilityBaseDamageByRank"].as_array()
     else {
         return;
     };
@@ -490,24 +524,33 @@ fn apply_exalted_ability_rank(case: &mut Value, loadout_context: &Value) {
         .as_u64()
         .unwrap_or(30)
         .min(30) as usize;
-    let rank_index = (rank / 10).min(multipliers.len().saturating_sub(1));
-    let Some(multiplier) = multipliers.get(rank_index).and_then(Value::as_f64) else {
+    let ability_rank_index = match rank {
+        0..=2 => 0,
+        3..=6 => 1,
+        7..=9 => 2,
+        _ => 3,
+    };
+    let rank_index = ability_rank_index.min(base_damage_by_rank.len().saturating_sub(1));
+    let Some(ability_base_damage) = base_damage_by_rank.get(rank_index).and_then(Value::as_f64)
+    else {
         return;
     };
+    let exported_base_damage = case["weapon"]["baseDamageTotal"].as_f64().unwrap_or(0.0);
+    if exported_base_damage <= 0.0 {
+        return;
+    }
+    let rank_multiplier = ability_base_damage / exported_base_damage;
     let ability_strength = loadout_context["abilityStrength"]
         .as_f64()
         .unwrap_or(100.0)
         .max(0.0)
         / 100.0;
-    let ability_multiplier = ability_strength * multiplier;
-    if !ability_multiplier.is_finite() {
+    let ability_multiplier = ability_strength * rank_multiplier;
+    if !ability_multiplier.is_finite() || !rank_multiplier.is_finite() {
         return;
     }
-    let base_damage = case["attackProfile"]["baseDamage"].as_f64().unwrap_or(0.0);
-    // Exalted Solo replaces the default 100% weapon-damage contribution with
-    // its rank-scaled Ability Strength coefficient. This bonus is additive
-    // with weapon damage mods, matching the Wiki's maximization formula.
-    let bonus_damage = base_damage * (ability_multiplier - 1.0);
+    let rank_scaled_base_damage =
+        case["attackProfile"]["baseDamage"].as_f64().unwrap_or(0.0) * rank_multiplier;
     let Some(stats) = case["weaponStats"]
         .as_array_mut()
         .and_then(|items| items.first_mut())
@@ -518,11 +561,11 @@ fn apply_exalted_ability_rank(case: &mut Value, loadout_context: &Value) {
     if current_modded_base <= 0.0 {
         return;
     }
-    // Exalted Solo's Ability Strength bonus is additive with base-damage mods.
-    // Scale the resolved damage types by the equivalent final ratio so the
-    // simulator's critical/status paths consume the same updated totals.
-    let scaled_modded_base = (current_modded_base + bonus_damage).max(0.0);
-    let factor = scaled_modded_base / current_modded_base;
+    // Ability rank changes the Exalted Blade's base damage. Ability Strength
+    // then multiplies the fully modded result, rather than being added to
+    // melee damage mods. Every resolved damage type must receive both scales.
+    let factor = ability_multiplier;
+    let scaled_modded_base = current_modded_base * factor;
     if let Some(types) = stats["finalDamageTypes"].as_object_mut() {
         for value in types.values_mut() {
             if let Some(amount) = value.as_f64() {
@@ -534,14 +577,15 @@ fn apply_exalted_ability_rank(case: &mut Value, loadout_context: &Value) {
     stats["moddedBaseDamage"] = json!(scaled_modded_base);
     stats["base_damage"] = json!(final_damage);
     stats["totalFinalDamage"] = json!(final_damage);
+    case["attackProfile"]["baseDamage"] = json!(rank_scaled_base_damage);
     case["attackProfile"]["effectiveBaseDamage"] = json!(
-        (case["attackProfile"]["effectiveBaseDamage"]
+        case["attackProfile"]["effectiveBaseDamage"]
             .as_f64()
-            .unwrap_or(base_damage)
-            + bonus_damage)
-            .max(0.0)
+            .unwrap_or(rank_scaled_base_damage)
+            * rank_multiplier
     );
-    case["attackProfile"]["appliedAbilityRankMultiplier"] = json!(multiplier);
+    case["attackProfile"]["appliedAbilityBaseDamage"] = json!(ability_base_damage);
+    case["attackProfile"]["appliedAbilityRankMultiplier"] = json!(rank_multiplier);
     case["attackProfile"]["appliedAbilityStrength"] = json!(ability_strength * 100.0);
     case["attackProfile"]["appliedAbilityDamageMultiplier"] = json!(ability_multiplier);
 }
@@ -1074,6 +1118,157 @@ mod tests {
     fn pinned_release_database() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../rust-engine/data/release/polaria-data.sqlite3")
+    }
+
+    #[test]
+    fn exalted_blade_heavy_waves_scale_with_frame_rank_and_strength_without_combo() {
+        let make_result = |combo: f64| {
+            let request: BuildRequest = serde_json::from_value(json!({
+                "weapon": "Exalted Umbra Blade",
+                "enemy": "Lancer",
+                "level": 220,
+                "steelPath": false,
+                "mods": [],
+                "hitZone": "body",
+                "critMode": "noncrit",
+                "targetPrimed": false,
+                "incarnonAdapterInstalled": false,
+                "valenceElement": null,
+                "valenceBonusPct": 0.0,
+                "headshotMultiplier": 3.0,
+                "samples": 1,
+                "simulationSeconds": 1.0,
+                "targetCount": 1,
+                "attackMode": "heavy",
+                "slamCapacitorCharges": 0,
+                "heavyAttackComboMultiplier": combo,
+                "loadoutBonuses": [],
+                "enemyArmorReductionPct": 0.0,
+                "loadoutContext": {
+                    "warframe": "Excalibur Umbra",
+                    "warframeRank": 30,
+                    "abilityStrength": 177.0
+                }
+            }))
+            .expect("deserialize an Exalted Blade heavy-wave request");
+            build_result_from_database(request, &pinned_release_database()).unwrap()
+        };
+
+        let one_combo = make_result(1.0);
+        let two_combo = make_result(2.0);
+        let case = &one_combo["case"];
+        assert_eq!(case["weapon"]["ability"], "Exalted Blade");
+        assert_eq!(case["attackProfile"]["exaltedHeavyWaveCount"], 2);
+        assert_eq!(case["attackProfile"]["exaltedHeavyWavesIgnoreCombo"], true);
+        assert!(
+            (case["weaponStats"][0]["moddedBaseDamage"].as_f64().unwrap() - 2212.5).abs() < 1e-8
+        );
+
+        let hit_events = one_combo["simulation"]["runs"][0]["debugLog"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|event| event["kind"] == "Projectile Hit")
+            .count();
+        assert_eq!(hit_events, 2, "one heavy attack should resolve both waves");
+        let one_combo_hit = one_combo["simulation"]["runs"][0]["firstHitDamage"]
+            .as_f64()
+            .unwrap();
+        let two_combo_hit = two_combo["simulation"]["runs"][0]["firstHitDamage"]
+            .as_f64()
+            .unwrap();
+        assert!(
+            (one_combo_hit - two_combo_hit).abs() < 1e-8,
+            "heavy waves must ignore the selected melee combo multiplier"
+        );
+    }
+
+    #[test]
+    fn exalted_umbra_blade_reference_build_resolves_rank_strength_mods_and_shards() {
+        let run = |crit_mode: &str| {
+            let request: BuildRequest = serde_json::from_value(json!({
+                "weapon": "Exalted Umbra Blade",
+                "enemy": "Lancer",
+                "level": 220,
+                "steelPath": false,
+                "mods": [
+                    {"name":"Sacrificial Pressure","rank":10},
+                    {"name":"Sacrificial Steel","rank":10},
+                    {"name":"Virulent Scourge","rank":3},
+                    {"name":"Volcanic Edge","rank":3},
+                    {"name":"Condition Overload","rank":5},
+                    {"name":"Melee Elementalist","rank":5},
+                    {"name":"Galvanized Reflex","rank":10},
+                    {"name":"Life Strike","rank":3},
+                    {"name":"Dispatch Overdrive","rank":5}
+                ],
+                "hitZone": "body",
+                "critMode": crit_mode,
+                "targetPrimed": false,
+                "incarnonAdapterInstalled": false,
+                "valenceElement": null,
+                "valenceBonusPct": 0.0,
+                "headshotMultiplier": 3.0,
+                "samples": 100,
+                "simulationSeconds": 1.0,
+                "targetCount": 1,
+                "attackMode": "heavy",
+                "slamCapacitorCharges": 0,
+                "heavyAttackComboMultiplier": 2.0,
+                "loadoutBonuses": [
+                    {"source":"Excalibur passive · Sword damage","kind":"damagePct","value":10.0},
+                    {"source":"Violet Shard 1","kind":"critDamagePct","value":75.0},
+                    {"source":"Violet Shard 2","kind":"critDamagePct","value":75.0},
+                    {"source":"Violet Shard 3","kind":"critDamagePct","value":75.0},
+                    {"source":"Violet Shard 4","kind":"critDamagePct","value":75.0},
+                    {"source":"Warcry","kind":"fireRatePct","value":53.1}
+                ],
+                "enemyArmorReductionPct": 0.0,
+                "loadoutContext": {
+                    "warframe": "Excalibur Umbra",
+                    "warframeRank": 30,
+                    "abilityStrength": 177.0
+                }
+            }))
+            .expect("deserialize the in-game Excalibur Umbra heavy-attack reference");
+            build_result_from_database(request, &pinned_release_database()).unwrap()
+        };
+
+        let crit = run("crit");
+        let rolled = run("normal");
+        let stats = &crit["case"]["weaponStats"][0];
+        let profile = &crit["case"]["attackProfile"];
+        assert_eq!(profile["appliedAbilityBaseDamage"], 250.0);
+        assert_eq!(profile["appliedAbilityStrength"], 177.0);
+        assert_eq!(profile["exaltedHeavyWaveCount"], 2);
+        assert_eq!(profile["exaltedHeavyWavesIgnoreCombo"], true);
+        assert_eq!(profile["forcedProcs"], json!(["Lifted"]));
+        assert_eq!(stats["finalCritMultiplier"], 8.0);
+        assert!(
+            (stats["totalFinalDamage"].as_f64().unwrap() - 12_047.0625).abs() < 0.01,
+            "rank, Ability Strength, weapon mods, and Excalibur's sword passive must resolve before defenses"
+        );
+        let mixed_wave_total = rolled["simulation"]["runs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find_map(|run| {
+                let hits = run["debugLog"]
+                    .as_array()?
+                    .iter()
+                    .filter(|event| event["kind"] == "Projectile Hit")
+                    .collect::<Vec<_>>();
+                if hits.len() >= 2 && hits[0]["critTier"] == 1 && hits[1]["critTier"] == 0 {
+                    run["firstAttackDamage"].as_f64()
+                } else {
+                    None
+                }
+            })
+            .expect("the seeded reference batch includes one critical and one non-critical wave");
+        assert!(
+            (mixed_wave_total - 18_865.0).abs() <= 18_865.0 * 0.01,
+            "the two modeled waves should match the combined 18,865 damage observed in the clean-spawn clip; got {mixed_wave_total:.2}"
+        );
     }
 
     #[test]

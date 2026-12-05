@@ -41,7 +41,7 @@
   type CatalogHit = { id: string; category: string; name: string; summary: string; source: string; payload: Record<string, any>; score: number };
   type AttackMode = { id: string; label: string; baseDamage: number; radius: number; windUp: number; isSlam: boolean; isHeavyAttack: boolean; isIncarnon?: boolean; isContinuousBeam?: boolean; forcedProcs?: string[]; shotType?: string; isArea?: boolean; ammoCostPerAttack?: number; backbeatForcedProcCount?: number; punchThrough?: number; projectileVelocity?: number; abilityDamageMultipliersByRank?: number[] };
   type WeaponProfile = { name: string; isMelee: boolean; weaponCategory?: string; weaponClass?: string; weaponUniqueName?: string; attackModes: AttackMode[]; baseDamageTotal?: number; baseDamageByType?: Record<string, number>; criticalChance?: number; criticalMultiplier?: number; statusChance?: number; fireRate?: number; magazineSize?: number; reloadTime?: number; multishot?: number; accuracy?: number; adversary?: AdversaryWeaponProfile | null; incarnon?: { adapterName: string; requiresAdapter: boolean; naturalIncarnon: boolean; evolutions: Record<string, string[]>; evolutionOptions: Record<string, EvolutionOption[]>; notes: string[]; sourceUrls: string[]; hasFormModes?: boolean } | null; slamCapacitor?: { maxCharges: number; damageBonusPerCharge: number; rangeBonusPerCharge: number; forcedStatus: string } | null; range?: number; followThrough?: number; comboDuration?: number };
-  type Result = { case: any; simulation: any; critComparison?: { nonCrit: number; critical: number } };
+  type Result = { case: any; simulation: any; critComparison?: { nonCrit: number; critical: number; attackNonCrit?: number; attackCritical?: number } };
   const polarities = [
     { key: '', label: 'No polarity' }, { key: 'AP_ATTACK', label: 'Madurai' },
     { key: 'AP_DEFENSE', label: 'Vazarin' }, { key: 'AP_TACTIC', label: 'Naramon' },
@@ -539,16 +539,12 @@
   const loadoutBonuses = $derived.by(() => {
     const bonuses: { source: string; kind: string; value: number; element?: string; chance?: number }[] = [];
     const melee = weaponProfile?.isMelee ?? false;
+    const exaltedBlade = ['Exalted Blade', 'Exalted Prime Blade', 'Exalted Umbra Blade'].includes(weaponProfile?.name ?? '');
     if (focusSchool === 'Madurai' && phoenixTalonsUnlocked) bonuses.push({ source: `Madurai · Phoenix Talons Rank ${Number(phoenixTalonsRank) + 1}`, kind: 'phoenixTalonsPct', value: currentPhoenixTalonsBonus });
     if (includeFrameMods) bonuses.push(...styanaxPassiveBonuses(warframe, warframeStatValues?.shield ?? 0));
+    if (includeFrameMods && exaltedBlade && warframe.startsWith('Excalibur')) bonuses.push({ source: 'Excalibur passive · Sword damage', kind: 'damagePct', value: 10 });
     const steelChargeAura = equippedAuraSlots.find(slot => slot.mod === 'Steel Charge');
     if (includeAuras && steelChargeAura && melee) bonuses.push({ source: 'Steel Charge', kind: 'damagePct', value: auraPercent(steelChargeAura, 'Melee Damage') });
-    const conditionOverloadSlot = melee ? slots.find(slot => slot.mod === 'Condition Overload') : undefined;
-    const conditionOverloadPct = conditionOverloadSlot ? conditionOverloadModPct(conditionOverloadSlot) : 0;
-    const conditionOverloadAttackSupported = !selectedAttack?.isSlam && !(selectedAttack?.isArea && selectedAttack.isHeavyAttack);
-    if (conditionOverloadAttackSupported && conditionOverloadPct > 0 && targetStatusTypes.length) {
-      bonuses.push({ source: `Condition Overload (${targetStatusTypes.length} target status types)`, kind: 'damagePct', value: conditionOverloadPct * targetStatusTypes.length });
-    }
     if (includeAbilities && includeFrameMods) for (const slot of [...warframeSlots, warframeExilus]) {
       const element = augmentElement(slot.mod);
       if (element && activeWarframeAugments[slot.mod]) bonuses.push({ source: `${slot.mod} (active augment)`, kind: 'elementalPct', element, value: frameModStat(slot, `${element} Damage`) * abilityStrength / 100 });
@@ -691,7 +687,8 @@
     const value = Number(amount);
     const quantized = scale > 0 ? Math.sign(value) * Math.floor(Math.abs(value / scale) + 0.5) * scale : value;
     const chargeMultiplier = Number(result?.case?.simulationParams?.slamCapacitorMultiplier ?? 1);
-    const comboMultiplier = Number(result?.case?.simulationParams?.heavyAttackComboMultiplier ?? 1);
+    const ignoresCombo = result?.case?.attackProfile?.exaltedHeavyWavesIgnoreCombo === true;
+    const comboMultiplier = ignoresCombo ? 1 : Number(result?.case?.simulationParams?.heavyAttackComboMultiplier ?? 1);
     return [kind, quantized * chargeMultiplier * comboMultiplier] as [string, number];
   }));
   const calculation = $derived.by(() => {
@@ -703,16 +700,19 @@
     const target = c.enemyConfig ?? {};
     const attack = c.attackProfile ?? {};
     const attackBase = Number(attack.baseDamage ?? 0);
+    const abilityStrength = Number(attack.appliedAbilityStrength ?? 100) / 100;
+    const abilityScaledBase = attackBase * abilityStrength;
     const moddedBase = Number(stats.moddedBaseDamage ?? attackBase);
     const valenceElement = String(attack.valenceElement ?? '');
     const valenceBonusPct = Number(attack.valenceBonusPct ?? 0);
     const valenceBaseDamage = valenceElement ? attackBase * valenceBonusPct / 100 : 0;
-    const unmoddedWithValence = attackBase + valenceBaseDamage;
+    const unmoddedWithValence = abilityScaledBase + valenceBaseDamage * abilityStrength;
     const baseDamageFactor = unmoddedWithValence > 0 ? moddedBase / unmoddedWithValence : 1;
     const charges = Number(params.slamCapacitorCharges ?? 0);
     const chargeBonusPct = charges * Number(weaponProfile?.slamCapacitor?.damageBonusPerCharge ?? 250);
     const chargeFactor = Number(params.slamCapacitorMultiplier ?? 1);
     const combo = Number(params.heavyAttackComboMultiplier ?? 1);
+    const attackCombo = attack.exaltedHeavyWavesIgnoreCombo === true ? 1 : combo;
     const critEvent = (run.debugLog ?? []).find((event: any) => event.kind === 'Projectile Hit');
     const critTier = Number(critEvent?.critTier ?? 0);
     const baseCrit = Number(stats.baseCritMultiplier ?? stats.finalCritMultiplier ?? 1);
@@ -781,7 +781,7 @@
     });
     const slamFactor = Number(params.slamCapacitorMultiplier ?? 1);
     const electricElementMultiplier = 1 + Number(stats.simulationDotElementDamageBonuses?.Electricity ?? 0);
-    const electricProcBase = (moddedBase * combo * slamFactor * effectiveCritFactor * headMultiplier * globalFactor + 1)
+    const electricProcBase = (moddedBase * attackCombo * slamFactor * effectiveCritFactor * headMultiplier * globalFactor + 1)
       * 0.5
       * (1 + Number(stats.simulationFactionDamageBonus ?? 0))
       * sentientDamageFactor
@@ -797,7 +797,7 @@
       : procHealth;
     const predictedProc = procOver + procShield + procHealthDamage;
     return {
-      attackBase, moddedBase, baseDamageFactor, valenceElement, valenceBonusPct, valenceBaseDamage, charges, chargeBonusPct, chargeFactor, combo,
+      attackBase, abilityStrength, abilityScaledBase, appliedAbilityBaseDamage: Number(attack.appliedAbilityBaseDamage ?? 0), moddedBase, baseDamageFactor, valenceElement, valenceBonusPct, valenceBaseDamage, charges, chargeBonusPct, chargeFactor, combo: attackCombo,
       critTier, critMult, critFactor: effectiveCritFactor, headshot, headMultiplier,
       armor, armorFactor, armorReductionPct, hitTypeRows, predictedHit, electricProcBase, predictedProc, vulnerabilityMultiplier, targetStatusDamageMultiplier,
       hasElectricProc: String(run.forcedStatus ?? '') === 'Electricity' && Number(run.firstHitStatusDamage ?? 0) > 0,
@@ -1782,7 +1782,7 @@
   }
   function makeBuildRequest(requestedCritMode = critMode === 'both' ? 'noncrit' : critMode) {
     return {
-          weapon, enemy, level: Number(level), steelPath, hitZone, critMode: requestedCritMode, targetPrimed, headshotMultiplier: Number(headMultiplier), samples: 30, simulationSeconds: Number(simulationSeconds), targetCount: Number(targetSequenceCount), attackMode,
+          weapon, enemy, level: Number(level), steelPath, hitZone, critMode: requestedCritMode, targetPrimed, targetStatusTypes, headshotMultiplier: Number(headMultiplier), samples: 30, simulationSeconds: Number(simulationSeconds), targetCount: Number(targetSequenceCount), attackMode,
           incarnonAdapterInstalled: currentIncarnonConfig.adapterInstalled,
           valenceElement: currentAdversaryWeaponConfig.element || null,
           valenceBonusPct: weaponProfile?.adversary ? Number(currentAdversaryWeaponConfig.bonusPct) : 0,
@@ -1817,6 +1817,10 @@
         result = { ...normal, critComparison: {
           nonCrit: Number(nonCrit.simulation?.runs?.[0]?.firstHitDamage ?? 0),
           critical: Number(critical.simulation?.runs?.[0]?.firstHitDamage ?? 0),
+          ...(Number(normal.case?.attackProfile?.exaltedHeavyWaveCount ?? 1) > 1 ? {
+            attackNonCrit: Number(nonCrit.simulation?.runs?.[0]?.firstAttackDamage ?? 0),
+            attackCritical: Number(critical.simulation?.runs?.[0]?.firstAttackDamage ?? 0),
+          } : {}),
         } };
       } else {
         result = await invoke<Result>('build_result', { request });
@@ -2620,7 +2624,7 @@
         {#if canPrimeSelectedTarget}<label class="steel-toggle"><input type="checkbox" checked={targetPrimed} onchange={(event) => { targetPrimed = event.currentTarget.checked; recalculateVisibleResult(); }}/><span class="switch"></span><span><b>Target primed by Molecular Prime</b><small>Apply +100% damage vulnerability (×2 damage)</small></span><span class="tag">TARGET</span></label>{/if}
         {#if hasFatalAffliction || hasConditionOverload}
           <div class="subsection-heading"><b>STATUS TYPES ON TARGET</b><small>{hasConditionOverload ? `Condition Overload adds ${conditionOverloadPctForReadout}% melee damage per selected type` : 'Fatal Affliction adds 40% direct damage per type'}</small></div>
-          <p class="fineprint">These statuses are already affecting the target before the first hit. Each type counts once; statuses caused during the simulation are not added to this starting set.</p>
+          <p class="fineprint">These statuses are already affecting the target before the first hit. Each active type counts once for Condition Overload; new types applied during the simulation count on later hits.</p>
           <div class="include-grid">{#each conditionOverloadStatusTypes as status}<label><input aria-label={`Target status type ${status}`} type="checkbox" checked={targetStatusTypes.includes(status)} onchange={(event) => setTargetStatusType(status, event.currentTarget.checked)}/>{status}</label>{/each}</div>
         {/if}
         {#if conditionalIncarnonEffects.length > 0}
@@ -2657,10 +2661,13 @@
         {#if result}
           {#if result.critComparison}
             <div class="crit-comparison"><div><span>NON-CRITICAL</span><b>{Math.round(result.critComparison.nonCrit).toLocaleString()}<small>damage</small></b></div><div><span>CRITICAL</span><b>{Math.round(result.critComparison.critical).toLocaleString()}<small>damage</small></b></div></div>
+            {#if result.critComparison.attackNonCrit !== undefined && result.critComparison.attackCritical !== undefined}
+              <div class="heavy-attack-total"><span>TWO-WAVE HEAVY ATTACK TOTAL</span><b>{Math.round(result.critComparison.attackNonCrit).toLocaleString()} <small>non-critical</small><i>·</i> {Math.round(result.critComparison.attackCritical).toLocaleString()} <small>critical</small></b><p>Each wave rolls its own critical hit and status effects. A real heavy attack can land between these all-hit outcomes.</p></div>
+            {/if}
           {:else}
             <div class="damage-number">{Math.round(firstHit).toLocaleString()}<small>damage</small></div>
           {/if}
-          <div class="result-caption">Simulated {result.case?.attackProfile?.isContinuousBeam ? 'first beam tick' : weaponProfile?.isMelee ? 'melee hit' : 'first hit'} · target starts with no status stacks · {result.case?.attackProfile?.label ?? hitZone} · {hitZone}{result.case?.simulationParams?.heavyAttackComboMultiplier > 1 ? ` · ${result.case.simulationParams.heavyAttackComboMultiplier}× combo` : ''} · {critMode === 'normal' ? 'normal crit roll' : 'non-critical and critical hits'}</div>
+          <div class="result-caption">Simulated {Number(result.case?.attackProfile?.exaltedHeavyWaveCount ?? 1) > 1 ? 'one heavy-attack wave' : result.case?.attackProfile?.isContinuousBeam ? 'first beam tick' : weaponProfile?.isMelee ? 'melee hit' : 'first hit'} · target starts with no status stacks · {result.case?.attackProfile?.label ?? hitZone} · {hitZone}{Number(result.case?.attackProfile?.exaltedHeavyWaveCount ?? 1) > 1 ? ` · ${result.case.attackProfile.exaltedHeavyWaveCount} waves per heavy attack` : ''}{result.case?.simulationParams?.heavyAttackComboMultiplier > 1 ? ` · ${result.case.simulationParams.heavyAttackComboMultiplier}× combo` : ''} · {critMode === 'normal' ? 'normal crit roll' : 'non-critical and critical hits'}</div>
           {#if simulationReadout}
             <section class="combat-readout" aria-label="Combat simulation results">
               <div class="combat-heading"><div><div class="field-label">FULL COMBAT SIMULATION</div><b>{simulationReadout.duration}s{targetSequenceCount > 1 ? ` · up to ${targetSequenceCount} targets` : ' on target'}</b></div><span>{simulationReadout.samples} runs</span></div>
@@ -2691,8 +2698,9 @@
               <summary>How this number was calculated</summary>
               <div class="calc-steps">
                 <div class="calc-step"><b>1 · Start with the attack</b><code>{calculation.attackBase.toFixed(2)} base attack damage</code></div>
-                {#if calculation.valenceElement}<div class="calc-step"><b>2 · Add {weaponProfile?.adversary?.family} Valence bonus</b><code>{calculation.attackBase.toFixed(2)} × {calculation.valenceBonusPct.toFixed(1)}% = {calculation.valenceBaseDamage.toFixed(2)} {calculation.valenceElement} base damage</code><small>The bonus is part of weapon base damage, so weapon elemental mods scale from it.</small></div>{/if}
-                <div class="calc-step"><b>{calculation.valenceElement ? '3' : '2'} · Apply base damage mods</b><code>{(calculation.attackBase + calculation.valenceBaseDamage).toFixed(2)} × {calculation.baseDamageFactor.toFixed(3)} = {calculation.moddedBase.toFixed(2)} modded base damage</code><small>{calculation.damageBonusPct >= 0 ? '+' : ''}{calculation.damageBonusPct.toFixed(1)}% from equipped weapon and loadout damage bonuses.</small></div>
+                {#if calculation.appliedAbilityBaseDamage > 0}<div class="calc-step"><b>2 · Apply Exalted Blade rank and Ability Strength</b><code>{calculation.appliedAbilityBaseDamage.toFixed(0)} rank {calculation.appliedAbilityBaseDamage >= 250 ? '3' : calculation.appliedAbilityBaseDamage >= 200 ? '2' : calculation.appliedAbilityBaseDamage >= 125 ? '1' : '0'} ability damage → {calculation.attackBase.toFixed(2)} heavy-attack base × {calculation.abilityStrength.toFixed(2)} Ability Strength = {calculation.abilityScaledBase.toFixed(2)}</code><small>Ability Strength multiplies Exalted Blade damage separately from weapon damage mods.</small></div>{/if}
+                {#if calculation.valenceElement}<div class="calc-step"><b>{calculation.appliedAbilityBaseDamage > 0 ? '3' : '2'} · Add {weaponProfile?.adversary?.family} Valence bonus</b><code>{calculation.attackBase.toFixed(2)} × {calculation.valenceBonusPct.toFixed(1)}% = {calculation.valenceBaseDamage.toFixed(2)} {calculation.valenceElement} base damage</code><small>The bonus is part of weapon base damage, so weapon elemental mods scale from it.</small></div>{/if}
+                <div class="calc-step"><b>{(calculation.valenceElement ? 3 : 2) + (calculation.appliedAbilityBaseDamage > 0 ? 1 : 0)} · Apply base damage mods</b><code>{(calculation.abilityScaledBase + calculation.valenceBaseDamage * calculation.abilityStrength).toFixed(2)} × {calculation.baseDamageFactor.toFixed(3)} = {calculation.moddedBase.toFixed(2)} modded base damage</code><small>{calculation.damageBonusPct >= 0 ? '+' : ''}{calculation.damageBonusPct.toFixed(1)}% from equipped weapon and loadout damage bonuses.</small></div>
                 {#if result.case?.loadoutBonusEffects?.length}<div class="calc-step"><b>Active loadout effects</b>{#each result.case.loadoutBonusEffects as effect}<code>{effect.source}: {#if effect.kind === 'corrosiveStatusStackBonus'}+{Number(effect.value).toFixed(0)} maximum Corrosive stacks{:else}{effect.value > 0 ? '+' : ''}{Number(effect.value).toFixed(1)}% {effect.kind}{effect.element ? ` · ${effect.element}` : ''}{/if}</code>{/each}<small>Corrosive stack bonuses raise the maximum stack count; they do not pre-apply Corrosive procs. Ability effects use configured Ability Strength and active state.</small></div>{/if}
                 {#if calculation.charges > 0}
                   <div class="calc-step"><b>3 · Add Slam Capacitor</b><code>(1 + {calculation.damageBonusPct.toFixed(1)}% + {calculation.chargeBonusPct.toFixed(0)}%) ÷ (1 + {calculation.damageBonusPct.toFixed(1)}%) = {calculation.chargeFactor.toFixed(3)}×</code><small>{calculation.charges} charge{calculation.charges === 1 ? '' : 's'} add {calculation.chargeBonusPct.toFixed(0)}% to base damage.</small></div>
@@ -2875,7 +2883,7 @@
   .calculation-breakdown{margin-top:12px}.calculation-breakdown summary{color:var(--app-accent);font-weight:650}.calc-steps{display:grid;gap:10px;margin-top:12px}.calc-step{display:grid;gap:4px;padding-left:9px;border-left:2px solid var(--app-line-soft)}.calc-step b{font-size:10px;color:#d4d8d5}.calc-step code,.calc-result code{font:11px ui-monospace,SFMono-Regular,Consolas,monospace;color:#e5e9e5;overflow-wrap:anywhere}.calc-step small{font-size:10px;color:#a5aba8;line-height:1.45}.calc-result{display:flex;flex-direction:column;gap:5px;padding:9px;background:color-mix(in srgb, var(--app-accent) 8%, var(--app-bg));border:1px solid var(--app-line);border-radius:3px}.calc-result span{font-size:9px;letter-spacing:.8px;color:var(--app-accent);font-weight:750}
   .attack-meta{display:flex;flex-wrap:wrap;gap:12px;margin:-8px 0 15px;color:#aab1ad;font-size:10px}.attack-meta span{letter-spacing:.7px}.attack-meta b{color:var(--app-accent);font-weight:600;margin-left:4px}
   main{width:100%;max-width:none;margin:0;padding:0 12px}.workbench{display:grid;grid-template-columns:220px minmax(0,1fr);gap:17px;align-items:start}.layout{grid-template-columns:1fr;min-width:0}.layout.sim-layout{grid-template-columns:1fr}.right-column{grid-template-columns:1fr 1fr;align-items:start}.loadout-rail{position:sticky;top:14px;display:grid;gap:6px;padding:12px;background:var(--ed-panel);border:1px solid var(--app-line-soft);border-radius:5px}.rail-heading{display:flex;justify-content:space-between;align-items:center;padding:2px 3px 7px}.rail-heading>span{font-size:8px;color:#9da4a0;border:1px solid #363b3d;padding:4px 6px;border-radius:3px}.rail-item{width:100%;display:grid;grid-template-columns:35px minmax(0,1fr) 12px;gap:8px;align-items:center;text-align:left;background:var(--app-control);border:1px solid var(--app-line-soft);border-radius:3px;padding:7px;color:#e5e9e5;cursor:pointer}.rail-item:hover,.rail-item.rail-active{border-color:var(--app-focus);background:color-mix(in srgb, var(--app-accent) 8%, var(--app-bg))}.rail-icon{width:32px;height:32px;display:grid;place-items:center;border:1px solid #2c3949;color:#779de2;font-size:17px}.rail-icon.frame-icon{color:#f06bd4;border-color:#60365e}.rail-item b{display:block;font-size:9px;letter-spacing:.8px}.rail-item small{display:block;margin-top:3px;color:#a9b0ad;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rail-item i{font-style:normal;color:#a6b0ab}.rail-divider{height:1px;background:var(--app-line-soft);margin:5px 0}.rail-simulate{display:flex;align-items:center;gap:8px;width:100%;padding:10px 8px;background:var(--app-accent);border:0;border-radius:3px;color:#171a0d;font-size:9px;font-weight:850;letter-spacing:.6px;text-align:left;cursor:pointer}.rail-simulate span{font-size:16px}.rail-simulate i{margin-left:auto;font-style:normal;font-size:14px}.weapon-select-row{display:flex;gap:8px;align-items:center;min-width:0;margin:6px 0}.weapon-select-row>span{font-size:9px;letter-spacing:.8px;color:#a8afac;font-weight:800}.frame-rank-row label{display:flex;align-items:center;gap:4px;color:#9ea6a2;font-size:8px;letter-spacing:.5px;white-space:nowrap}.frame-rank-row input{width:42px;padding:5px;background:var(--app-control);border:1px solid #414749;color:#f0f2ed;border-radius:3px;font-size:10px}.frame-rank-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:8px 0}.ability-config{display:grid;gap:8px}.include-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:11px 0 14px}.include-grid label{display:flex;gap:6px;align-items:center;color:#c1c6c3;font-size:10px}.include-grid input{accent-color:var(--app-accent)}.right-column{display:grid;gap:17px;min-width:0}.build-column{display:grid;gap:17px;min-width:0}
-  .mechanic-field{margin:-3px 0 15px}.mechanic-field small{color:#a6abaa;font-size:10px;margin-top:-3px}.proc-readout{font-size:11px;color:var(--app-accent);margin-top:5px}.crit-comparison{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--ui-divider);border-bottom:1px solid var(--ui-divider);margin:7px 0 10px}.crit-comparison>div{padding:10px 9px}.crit-comparison>div+div{border-left:1px solid var(--ui-divider)}.crit-comparison span{display:block;color:var(--app-muted);font-size:9px;font-weight:750;letter-spacing:.8px}.crit-comparison b{display:flex;align-items:baseline;gap:6px;color:var(--app-accent);font-size:30px;line-height:1.2}.crit-comparison small{color:var(--app-muted);font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+  .mechanic-field{margin:-3px 0 15px}.mechanic-field small{color:#a6abaa;font-size:10px;margin-top:-3px}.proc-readout{font-size:11px;color:var(--app-accent);margin-top:5px}.crit-comparison{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--ui-divider);border-bottom:1px solid var(--ui-divider);margin:7px 0 10px}.crit-comparison>div{padding:10px 9px}.crit-comparison>div+div{border-left:1px solid var(--ui-divider)}.crit-comparison span{display:block;color:var(--app-muted);font-size:9px;font-weight:750;letter-spacing:.8px}.crit-comparison b{display:flex;align-items:baseline;gap:6px;color:var(--app-accent);font-size:30px;line-height:1.2}.crit-comparison small{color:var(--app-muted);font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}.heavy-attack-total{padding:9px 10px;background:var(--app-control);border:1px solid var(--app-line-soft);border-radius:var(--app-radius);margin:0 0 10px}.heavy-attack-total>span{display:block;color:var(--app-muted);font-size:9px;font-weight:750;letter-spacing:.8px}.heavy-attack-total>b{display:block;color:var(--app-accent);font-size:16px;margin-top:5px}.heavy-attack-total small{font-size:9px;color:var(--app-muted);font-weight:600;text-transform:uppercase}.heavy-attack-total i{font-style:normal;color:var(--app-muted);padding:0 5px}.heavy-attack-total p{font-size:10px;color:var(--app-muted);margin:6px 0 0}
   .build-column{display:grid;gap:17px;min-width:0}.subsection-heading{display:flex;justify-content:space-between;gap:8px;margin:17px 0 8px;color:#a8afac;font-size:9px;letter-spacing:.8px}.subsection-heading small{font-size:9px;letter-spacing:0;font-weight:500;color:#989f9c}.shard-slots,.arcane-slots{display:grid;gap:6px}.shard-row,.arcane-row{display:flex;gap:7px;align-items:center;min-width:0}.shard-row>select,.arcane-row>select{flex:1;min-width:0;padding:7px;background:var(--app-control);border:1px solid var(--app-line);color:#eff1ed;border-radius:3px;font-size:10px}.shard-tau{display:flex;align-items:center;gap:4px;color:#b8bfbb;font-size:9px;white-space:nowrap}.shard-tau input{accent-color:var(--app-accent)}
 
   @media(max-width:850px){main{padding:0 20px}.layout{grid-template-columns:1fr}.status{font-size:0}.status .pulse{font-size:initial}}

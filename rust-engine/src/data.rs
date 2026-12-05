@@ -793,6 +793,7 @@ struct ModBonuses {
     heavy_attack_wind_up_speed_pct: f64,
     heavy_attack_efficiency_pct: f64,
     life_steal_on_heavy_attack_pct: f64,
+    condition_overload_pct_per_status_type: f64,
     reload_speed_pct: f64,
     punch_through: f64,
     status_duration_pct: f64,
@@ -850,17 +851,16 @@ fn is_conditional_mod_effect(stat: &str) -> bool {
     // condition/state enabled.
     stat.to_ascii_lowercase()
         .contains("damage per status type affecting the target")
-        || stat.trim_start()
-        .lines()
-        .next()
-        .is_some_and(|line| line.trim_end().ends_with(':'))
+        || stat
+            .trim_start()
+            .lines()
+            .next()
+            .is_some_and(|line| line.trim_end().ends_with(':'))
 }
 
 fn condition_overload_effect(stat: &str) -> Option<Value> {
     let (value_pct, label) = parse_percent_effect(stat).ok()?;
-    let label = label
-        .strip_prefix("Melee ")
-        .unwrap_or(&label);
+    let label = label.strip_prefix("Melee ").unwrap_or(&label);
     if !label.eq_ignore_ascii_case("Damage per Status Type affecting the target") {
         return None;
     }
@@ -1376,6 +1376,12 @@ fn resolve_mods(
         }
         for stat in &effects {
             if is_conditional_mod_effect(stat) {
+                if name.trim().eq_ignore_ascii_case("Condition Overload") {
+                    bonuses.condition_overload_pct_per_status_type +=
+                        condition_overload_effect(stat)
+                            .and_then(|effect| effect["valuePct"].as_f64())
+                            .unwrap_or(0.0);
+                }
                 // Conditional lines remain visible in `effects`; the combat
                 // simulator consumes explicitly modeled trigger metadata.
                 continue;
@@ -1984,6 +1990,7 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
         "heavyAttackWindUpSpeedPct": bonuses.heavy_attack_wind_up_speed_pct,
         "heavyAttackEfficiencyPct": bonuses.heavy_attack_efficiency_pct.min(90.0),
         "lifeStealOnHeavyAttackPct": bonuses.life_steal_on_heavy_attack_pct,
+        "conditionOverloadPctPerStatusType": bonuses.condition_overload_pct_per_status_type,
         "baseFireRate": mode_fire_rate,
         "finalMultishot": mode_multishot * (1.0 + bonuses.multishot_pct / 100.0),
         "finalPunchThrough": selected_mode["punchThrough"].as_f64().unwrap_or(0.0)

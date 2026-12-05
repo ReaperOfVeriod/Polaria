@@ -780,15 +780,7 @@ fn arca_titron_heavy_slam_applies_charges_and_radius() {
 #[test]
 fn condition_overload_rank_five_is_exposed_as_per_status_target_bonus() {
     let mods = ["Condition Overload=5".to_string()];
-    let case = make_case_with_mods(
-        "Exalted Umbra Blade",
-        "combo",
-        1.0,
-        None,
-        0,
-        &mods,
-    )
-    .unwrap();
+    let case = make_case_with_mods("Exalted Umbra Blade", "combo", 1.0, None, 0, &mods).unwrap();
     let conditional = case["equippedMods"][0]["conditionalEffects"]
         .as_array()
         .expect("Condition Overload conditional metadata");
@@ -800,15 +792,7 @@ fn condition_overload_rank_five_is_exposed_as_per_status_target_bonus() {
 #[test]
 fn melee_elementalist_modifies_heavy_attack_wind_up_without_blocking_preview() {
     let mods = ["Melee Elementalist=5".to_string()];
-    let case = make_case_with_mods(
-        "Exalted Umbra Blade",
-        "heavy",
-        1.0,
-        None,
-        0,
-        &mods,
-    )
-    .unwrap();
+    let case = make_case_with_mods("Exalted Umbra Blade", "heavy", 1.0, None, 0, &mods).unwrap();
     assert_eq!(case["weaponStats"][0]["simulationStatusDamageBonus"], 0.9);
     assert_eq!(case["weaponStats"][0]["heavyAttackWindUpSpeedPct"], 60.0);
     assert!((case["attackProfile"]["windUp"].as_f64().unwrap() - 0.375).abs() < 1e-6);
@@ -821,15 +805,8 @@ fn melee_elementalist_modifies_heavy_attack_wind_up_without_blocking_preview() {
 #[test]
 fn galvanized_reflex_retains_combo_after_heavy_attacks() {
     let mods = ["Galvanized Reflex=10".to_string()];
-    let mut case = make_case_with_mods(
-        "Exalted Umbra Blade",
-        "heavy",
-        3.0,
-        None,
-        0,
-        &mods,
-    )
-    .unwrap();
+    let mut case =
+        make_case_with_mods("Exalted Umbra Blade", "heavy", 3.0, None, 0, &mods).unwrap();
     assert_eq!(case["weaponStats"][0]["heavyAttackEfficiencyPct"], 50.0);
     case["simulationParams"]["heavyAttackComboMultiplier"] = Value::from(12.0);
     case["enemyConfig"]["hp"] = Value::from(1_000_000.0);
@@ -843,21 +820,17 @@ fn galvanized_reflex_retains_combo_after_heavy_attacks() {
     assert!(hits.len() >= 2, "expected repeated heavy attacks: {hits:?}");
     let first = hits[0]["damage"].as_f64().unwrap();
     let second = hits[1]["damage"].as_f64().unwrap();
-    assert!((second / first - 0.5).abs() < 1e-6, "first={first}, second={second}");
+    assert!(
+        (second / first - 0.5).abs() < 1e-6,
+        "first={first}, second={second}"
+    );
 }
 
 #[test]
 fn life_strike_heals_for_ranked_heavy_attack_life_steal_only() {
     let mods = ["Life Strike=3".to_string()];
-    let mut heavy = make_case_with_mods(
-        "Exalted Umbra Blade",
-        "heavy",
-        1.0,
-        None,
-        0,
-        &mods,
-    )
-    .expect("Life Strike should be a supported melee mod");
+    let mut heavy = make_case_with_mods("Exalted Umbra Blade", "heavy", 1.0, None, 0, &mods)
+        .expect("Life Strike should be a supported melee mod");
     assert_eq!(heavy["weaponStats"][0]["lifeStealOnHeavyAttackPct"], 20.0);
     heavy["enemyConfig"]["hp"] = Value::from(1_000_000.0);
     heavy["enemyConfig"]["armor"] = Value::from(0.0);
@@ -872,15 +845,8 @@ fn life_strike_heals_for_ranked_heavy_attack_life_steal_only() {
     assert!(heavy_hit > 0.0);
     assert!((healing - heavy_hit * 0.2).abs() < 1e-6);
 
-    let mut ordinary = make_case_with_mods(
-        "Exalted Umbra Blade",
-        "combo",
-        1.0,
-        None,
-        0,
-        &mods,
-    )
-    .unwrap();
+    let mut ordinary =
+        make_case_with_mods("Exalted Umbra Blade", "combo", 1.0, None, 0, &mods).unwrap();
     ordinary["enemyConfig"]["hp"] = Value::from(1_000_000.0);
     ordinary["enemyConfig"]["armor"] = Value::from(0.0);
     ordinary["enemyConfig"]["shields"] = Value::from(0.0);
@@ -888,4 +854,34 @@ fn life_strike_heals_for_ranked_heavy_attack_life_steal_only() {
     assert_eq!(ordinary["attackProfile"]["isHeavyAttack"], false);
     let ordinary_sim = simulate_batch(&ordinary, 1, 20261205).unwrap();
     assert_eq!(ordinary_sim["runs"][0]["totalHealing"], 0.0);
+}
+
+#[test]
+fn condition_overload_counts_statuses_applied_during_simulation() {
+    let mods = ["Condition Overload=5".to_string()];
+    let mut case = make_case_with_mods("Exalted Umbra Blade", "combo", 3.0, None, 0, &mods)
+        .expect("Condition Overload should be supported");
+    assert_eq!(
+        case["weaponStats"][0]["conditionOverloadPctPerStatusType"],
+        80.0
+    );
+    case["enemyConfig"]["hp"] = Value::from(1_000_000.0);
+    case["enemyConfig"]["armor"] = Value::from(0.0);
+    case["enemyConfig"]["shields"] = Value::from(0.0);
+    case["enemyConfig"]["overguard"] = Value::from(0.0);
+    case["weaponStats"][0]["finalCritChance"] = Value::from(0.0);
+    case["weaponStats"][0]["finalStatusChance"] = Value::from(100.0);
+    case["weaponStats"][0]["simulationPerProjectileStatusChance"] = Value::from(100.0);
+    case["weaponStats"][0]["finalDamageTypes"] = serde_json::json!({"Gas": 35.0});
+
+    let simulation = simulate_batch(&case, 1, 20261205).unwrap();
+    let hits = debug_events(&simulation, "Projectile Hit");
+    assert!(hits.len() >= 2, "expected repeated hits: {hits:?}");
+    let first = hits[0]["damage"].as_f64().unwrap();
+    let second = hits[1]["damage"].as_f64().unwrap();
+    assert!(first > 0.0);
+    assert!(
+        (second / first - 1.8).abs() < 1e-6,
+        "one active status type should add 80% to later hits: first={first}, second={second}"
+    );
 }
