@@ -123,6 +123,8 @@
   const currentWeaponArcane = $derived(weaponArcaneConfigs[weapon] ?? defaultWeaponArcane);
   let warframe = $state('Nova Prime');
   const exaltedWeaponOptions = $derived((exaltedWeaponLoadouts[warframe] ?? []).filter(option => data?.weapons.includes(option.name)));
+  const selectedExaltedWeapon = $derived(exaltedWeaponOptions.find(option => option.name === weapon) ?? null);
+  const simulationWeaponChoice = $derived(selectedExaltedWeapon ? `exalted:${selectedExaltedWeapon.name}` : selectedWeaponSlot);
   let companion = $state('');
   let companionView = $state<'companion' | 'weapon'>('companion');
   type CompanionGenetics = { mutagens: string[]; antigens: string[] };
@@ -1257,10 +1259,21 @@
     activeAbilities = saved?.abilities.map(effect => ({ ...effect })) ?? createAbilitySlots(name);
     result = null;
   }
-  async function chooseSimulationWeapon(slot: WeaponSlot) {
+  async function chooseSimulationWeapon(choice: string) {
     saveCurrentWeaponBuild();
-    selectedWeaponSlot = slot;
-    weapon = loadoutWeapons[slot];
+    const exalted = choice.startsWith('exalted:')
+      ? exaltedWeaponOptions.find(option => option.name === choice.slice('exalted:'.length))
+      : null;
+    if (exalted) {
+      selectedWeaponSlot = exalted.weaponSlot;
+      weapon = exalted.name;
+    } else if (choice === 'primary' || choice === 'secondary' || choice === 'melee') {
+      selectedWeaponSlot = choice;
+      weapon = loadoutWeapons[choice];
+    } else {
+      return;
+    }
+    result = null;
     try { await loadMods(weapon); }
     catch (e) { error = String(e); mods = []; }
   }
@@ -2594,7 +2607,7 @@
       <section class="panel target-panel">
 
         <div class="target-grid">
-          <label class="field"><span>WEAPON SLOT</span><select use:themedSelect value={selectedWeaponSlot} onchange={(e) => chooseSimulationWeapon(e.currentTarget.value as WeaponSlot)}><option value="primary">Primary · {loadoutWeapons.primary}</option><option value="secondary">Secondary · {loadoutWeapons.secondary}</option><option value="melee">Melee · {loadoutWeapons.melee}</option></select></label>
+          <label class="field"><span>WEAPON SLOT</span><select use:themedSelect value={simulationWeaponChoice} onchange={(e) => chooseSimulationWeapon(e.currentTarget.value)}><option value="primary">Primary · {loadoutWeapons.primary}</option><option value="secondary">Secondary · {loadoutWeapons.secondary}</option><option value="melee">Melee · {loadoutWeapons.melee}</option>{#each exaltedWeaponOptions as option (option.name)}<option value={`exalted:${option.name}`}>Exalted · {option.name}</option>{/each}</select></label>
           <label class="field"><span>ENEMY</span><select use:themedSelect bind:value={enemy} onchange={() => result = null}>{#each data?.enemies ?? [] as item}<option>{item}</option>{/each}</select></label>
           <label class="field"><span>ENEMY LEVEL</span><input type="number" min="1" max="999" bind:value={level} onchange={() => result = null}/></label>
         </div>

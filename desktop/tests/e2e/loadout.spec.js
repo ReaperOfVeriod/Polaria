@@ -354,6 +354,23 @@ test('Excalibur Umbra can record Warcry subsumed in ability slot 3 with Naramon'
   expect(request.loadoutBonuses).toContainEqual({ source: 'Warcry (Helminth active)', kind: 'fireRatePct', value: 30 });
 });
 
+test('damage simulation can select the current Warframe exalted weapon', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Warframe' }).click();
+  await page.locator('.frame-select-row .polaria-select-trigger').click();
+  await page.getByRole('option', { name: 'Excalibur Umbra' }).click();
+  await page.getByRole('button', { name: 'Damage simulation' }).click();
+
+  const weaponSlot = page.locator('label.field').filter({ hasText: 'WEAPON SLOT' });
+  await weaponSlot.locator('.polaria-select-trigger').click();
+  await page.getByRole('option', { name: 'Exalted · Exalted Umbra Blade' }).click();
+  await page.getByRole('button', { name: 'Calculate first hit' }).click();
+
+  const request = await page.evaluate(() => window.__polariaE2E.calls.find(call => call.command === 'build_result')?.args.request);
+  expect(request.weapon).toBe('Exalted Umbra Blade');
+  expect(request.loadoutContext.selectedWeaponSlot).toBe('melee');
+});
+
 test('Madurai Phoenix Talons rank and unlock state reach the damage request', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Focus' }).click();
