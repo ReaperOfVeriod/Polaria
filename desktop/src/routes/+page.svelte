@@ -29,6 +29,7 @@
   type RivenBuild = { enabled: boolean; rank: number; modPolarity: string; slotPolarity: string; traits: RivenTrait[] };
   type ActiveAbility = { kind: string; active: boolean; subsumed: boolean; stacks: number };
   type WarframeArcaneConfig = { name: string; active: boolean; rank: number };
+  type DeveloperTraceEntry = { capturedAt: string; label: string; request: Record<string, any>; response: Result };
   type WarframeAbility = { abilityName: string; abilityUniqueName: string; description: string; wikiScaling?: WikiAbilityDefinition };
   type WarframeBaseStats = { health: number; shield: number; armor: number; energy: number; sprintSpeed: number };
   type IncarnonConfig = { adapterInstalled: boolean; evolution2: string; evolution3: string; evolution4: string; evolution5: string; freshHavocStacks: number; activeConditions: string[]; conditionStacks: Record<string, number>; statusTypes: string[] };
@@ -193,6 +194,11 @@
   const virtualRivenSlot = $derived(currentRiven.enabled && rivenCardIndex < 0);
   const killStackingMultishotMod = $derived(slots.find(slot => ['Galvanized Chamber', 'Galvanized Diffusion', 'Galvanized Hell'].includes(slot.mod))?.mod ?? null);
   let result = $state<Result | null>(null);
+  let developerTraceCapture = $state(false);
+  let developerTraceEntries = $state<DeveloperTraceEntry[]>([]);
+  let selectedDeveloperTrace = $state(0);
+  let selectedDeveloperTraceRun = $state(0);
+  let developerTraceMessage = $state('');
   let previewWeaponStats = $state<Record<string, any> | null>(null);
   let previewWeaponStatsError = $state('');
   let statsPreviewGeneration = 0;
@@ -666,6 +672,28 @@
   const totalStats = $derived(result?.case?.weaponStats?.[0] ?? null);
   const firstHit = $derived(result?.simulation?.runs?.[0]?.firstHitDamage ?? 0);
   const firstHitStatusDamage = $derived(result?.simulation?.runs?.[0]?.firstHitStatusDamage ?? 0);
+  const selectedDeveloperTraceEntry = $derived(developerTraceEntries[selectedDeveloperTrace] ?? null);
+  const selectedDeveloperTraceResponse = $derived(selectedDeveloperTraceEntry?.response ?? null);
+  const developerTraceRuns = $derived(selectedDeveloperTraceResponse?.simulation?.runs ?? []);
+  const developerTraceText = $derived.by(() => {
+    const entry = selectedDeveloperTraceEntry;
+    const response = selectedDeveloperTraceResponse;
+    if (!entry || !response) return '';
+    const run = developerTraceRuns[Math.min(selectedDeveloperTraceRun, Math.max(0, developerTraceRuns.length - 1))] ?? null;
+    return JSON.stringify({
+      capturedAt: entry.capturedAt,
+      call: entry.label,
+      request: entry.request,
+      engineCase: response.case,
+      simulation: {
+        model: response.simulation?.model,
+        meanDps: response.simulation?.meanDps,
+        runCount: developerTraceRuns.length,
+        selectedRunIndex: selectedDeveloperTraceRun,
+        run,
+      },
+    }, null, 2);
+  });
   const heavyAttackWindUpSpeedPct = $derived.by(() => slots.reduce((total, slot) => {
     if (!slot.mod) return total;
     const mod = mods.find(item => item.name === slot.mod);
@@ -1826,7 +1854,7 @@
   }
   function makeBuildRequest(requestedCritMode = critMode === 'both' ? 'noncrit' : critMode) {
     return {
-          weapon, enemy, level: Number(level), steelPath, hitZone, critMode: requestedCritMode, targetPrimed, targetStatusTypes, headshotMultiplier: Number(headMultiplier), samples: 30, simulationSeconds: Number(simulationSeconds), targetCount: Number(targetSequenceCount), attackMode,
+          weapon, enemy, level: Number(level), steelPath, hitZone, critMode: requestedCritMode, targetPrimed, targetStatusTypes, developerTrace: import.meta.env.DEV && developerTraceCapture, headshotMultiplier: Number(headMultiplier), samples: 30, simulationSeconds: Number(simulationSeconds), targetCount: Number(targetSequenceCount), attackMode,
           incarnonAdapterInstalled: currentIncarnonConfig.adapterInstalled,
           valenceElement: currentAdversaryWeaponConfig.element || null,
           valenceBonusPct: weaponProfile?.adversary ? Number(currentAdversaryWeaponConfig.bonusPct) : 0,
@@ -1843,21 +1871,40 @@
           },
         };
   }
+  async function copyDeveloperTrace() {
+    if (!developerTraceText) return;
+    try {
+      await navigator.clipboard.writeText(developerTraceText);
+      developerTraceMessage = 'Trace copied. Paste it into the debugging conversation.';
+    } catch {
+      developerTraceMessage = 'Clipboard access failed. Select and copy the JSON below.';
+    }
+  }
   async function calculate() {
     if (!data) return;
     if (weaponProfile?.adversary && !currentAdversaryWeaponConfig.element) {
       error = `Set the ${weaponProfile.adversary.family} weapon's bonus element before calculating.`;
       return;
     }
-    loading = true; error = ''; result = null;
+    loading = true; error = ''; result = null; developerTraceEntries = []; developerTraceMessage = '';
     try {
       const request = makeBuildRequest();
       if (critMode === 'both') {
+        const criticalRequest = { ...request, critMode: 'crit' };
+        const normalRequest = { ...request, critMode: 'normal' };
+        const capturedAt = new Date().toISOString();
         const [nonCrit, critical, normal] = await Promise.all([
           invoke<Result>('build_result', { request }),
-          invoke<Result>('build_result', { request: { ...request, critMode: 'crit' } }),
-          invoke<Result>('build_result', { request: { ...request, critMode: 'normal' } }),
+          invoke<Result>('build_result', { request: criticalRequest }),
+          invoke<Result>('build_result', { request: normalRequest }),
         ]);
+        developerTraceEntries = [
+          { capturedAt, label: 'Non-critical comparison', request, response: nonCrit },
+          { capturedAt, label: 'Critical comparison', request: criticalRequest, response: critical },
+          { capturedAt, label: 'Normal simulation', request: normalRequest, response: normal },
+        ];
+        selectedDeveloperTrace = 0;
+        selectedDeveloperTraceRun = 0;
         result = { ...normal, critComparison: {
           nonCrit: Number(nonCrit.simulation?.runs?.[0]?.firstHitDamage ?? 0),
           critical: Number(critical.simulation?.runs?.[0]?.firstHitDamage ?? 0),
@@ -1867,7 +1914,12 @@
           } : {}),
         } };
       } else {
-        result = await invoke<Result>('build_result', { request });
+        const capturedAt = new Date().toISOString();
+        const response = await invoke<Result>('build_result', { request });
+        developerTraceEntries = [{ capturedAt, label: 'Damage simulation', request, response }];
+        selectedDeveloperTrace = 0;
+        selectedDeveloperTraceRun = 0;
+        result = response;
       }
     } catch (e) { error = String(e); }
     finally { loading = false; }
@@ -2697,6 +2749,7 @@
             {/each}
           </div>
         {/if}
+        {#if import.meta.env.DEV}<label class="developer-capture"><input aria-label="Capture detailed developer trace" type="checkbox" bind:checked={developerTraceCapture} onchange={() => { result = null; developerTraceEntries = []; developerTraceMessage = ''; }}/><span><b>Capture detailed developer trace</b><small>Include per-hit damage factors and target state in the result.</small></span></label>{/if}
         <button class="calculate" disabled={!data || loading || Boolean(weaponProfile?.adversary && !currentAdversaryWeaponConfig.element)} onclick={calculate}>{loading ? 'Calculating…' : 'Calculate first hit'}<span>↗</span></button>
       </section>
 
@@ -2761,6 +2814,27 @@
                   <div class="calc-step"><b>Immediate Electricity proc</b><code>(modded-base seed + 1) × 0.5 × Electricity, faction, status, and hit multipliers = {calculation.predictedProc.toFixed(2)} after target defenses</code><small>The Wiki's tick accumulator adds its fixed +1 before the status coefficient; faction damage, matching Electricity bonuses, and status damage bonuses then scale the proc.</small></div>
                 {/if}
               </div>
+            </details>
+          {/if}
+          {#if import.meta.env.DEV && developerTraceCapture && developerTraceEntries.length}
+            <details class="developer-trace">
+              <summary>Developer trace · exact request and engine events</summary>
+              <p class="fineprint">Includes the exact UI request, the prepared engine case, and the selected deterministic run’s per-hit/status log. Copy this JSON when reporting a calculation mismatch.</p>
+              <div class="developer-trace-controls">
+                {#if developerTraceEntries.length > 1}
+                  <label><span>SIMULATION CALL</span><select use:themedSelect aria-label="Developer trace simulation call" value={String(selectedDeveloperTrace)} onchange={(event) => { selectedDeveloperTrace = Number(event.currentTarget.value); selectedDeveloperTraceRun = 0; }}>
+                    {#each developerTraceEntries as entry, index}<option value={index}>{entry.label}</option>{/each}
+                  </select></label>
+                {/if}
+                {#if developerTraceRuns.length > 1}
+                  <label><span>RUN</span><select use:themedSelect aria-label="Developer trace run" value={String(selectedDeveloperTraceRun)} onchange={(event) => { selectedDeveloperTraceRun = Number(event.currentTarget.value); }}>
+                    {#each developerTraceRuns as run, index}<option value={index}>Run {index + 1} · seed {run.seed}</option>{/each}
+                  </select></label>
+                {/if}
+                <button type="button" onclick={copyDeveloperTrace}>Copy trace JSON</button>
+              </div>
+              {#if developerTraceMessage}<p class="developer-trace-message" role="status">{developerTraceMessage}</p>{/if}
+              <pre aria-label="Developer trace JSON">{developerTraceText}</pre>
             </details>
           {/if}
           <details><summary>Model notes & limitations</summary><ul>{#each result.simulation.runs[0].limitations as note}<li>{note}</li>{/each}{#if result.case?.attackProfile?.isIncarnon}<li>Incarnon damage profiles and evolution selections use the pinned weapon Wiki snapshot. Not every listed evolution effect is translated into a numeric simulation; untranslated perks remain visible by description. Charge generation, form-switch timing, ammo transitions, transformations with multi-step behavior, and special kill-triggered effects are not simulated unless explicitly modeled.</li>{/if}<li>Active ability presets currently model Roar, Solar Eclipse, Vex Armor Fury, Nourish weapon Viral, and Xata’s Whisper Void damage. Buff duration, range, casts, stacks, and ability-specific exceptions must be selected correctly by the user. Other abilities require a manually entered effect and are not inferred from descriptions.</li>{#if weaponProfile?.isMelee}<li>Attack totals come from Public Export. Arca Titron capacitor bonuses are additive with base-damage mods, and the guaranteed Electricity proc is shown separately. Heavy attack combo tier is configured separately. Stance-specific combo multipliers, radial multi-target/falloff, and exact attack timing remain outside this model.</li>{/if}</ul></details>
@@ -3237,4 +3311,6 @@
   .parazon-page{display:grid;align-content:start;gap:12px}.parazon-build-panel{display:grid;gap:0}.parazon-heading{margin:0 0 10px}.parazon-slots-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.parazon-slot{min-height:178px;padding:8px}.parazon-slot-controls,.parazon-slot-label{display:flex;align-items:center;justify-content:space-between;min-height:24px;color:var(--app-muted);font-size:8px;font-weight:800;letter-spacing:.65px}.parazon-slot-controls .rank-control{gap:5px;font-size:8px}.parazon-slot-controls .rank-control input{width:42px;height:22px;padding:2px 4px;font-size:10px}.parazon-slot .slot-dropzone{width:min(190px,100%);min-height:0;aspect-ratio:190 / 145;align-self:center}.parazon-slot>:global(.mod-card-host.equipped){width:min(190px,100%);height:145px;align-self:center}.parazon-slot.drop-neutral{border-color:var(--app-accent)}.parazon-power-drain{margin-top:12px}.parazon-library{position:relative;margin:0;padding:12px;border:1px solid var(--app-line-soft);background:var(--ed-panel);box-shadow:none;backdrop-filter:none}.parazon-library .subsection-heading{margin:0 0 8px}.parazon-library .search{margin:0 0 10px}.parazon-mod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;max-height:390px;overflow:auto;padding:2px 3px 8px;overscroll-behavior:contain}.parazon-mod-grid :global(.mod-card-host.library){width:100%;height:auto;min-width:0;aspect-ratio:190 / 102}.parazon-mod-grid :global(.mod-card-face){width:100%;height:auto;aspect-ratio:190 / 102}
   @media(max-width:700px){.parazon-slots-grid{grid-template-columns:1fr}.parazon-mod-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
   .update-button{flex:none;padding:5px 8px;border:1px solid var(--app-line);border-radius:var(--app-radius);background:var(--app-control);color:var(--app-muted);font-size:8px;font-weight:800;letter-spacing:.45px;white-space:nowrap;cursor:pointer}.update-button:hover:not(:disabled){border-color:var(--app-focus);color:var(--app-focus)}.update-button.update-available{border-color:var(--app-accent);color:var(--app-accent)}.update-button.update-error{border-color:var(--ed-danger);color:var(--ed-danger)}.update-button:disabled{opacity:.7;cursor:progress}
+  .developer-trace{margin-top:12px;padding:10px;border:1px solid var(--app-line-soft);background:var(--app-control);font-size:10px}.developer-trace>summary{color:var(--app-focus);font-weight:800;cursor:pointer}.developer-trace-controls{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin-top:10px}.developer-trace-controls label{display:grid;gap:4px;min-width:150px}.developer-trace-controls label>span{font-size:8px;letter-spacing:.7px;color:var(--app-muted);font-weight:800}.developer-trace-controls select{max-width:250px;padding:6px 8px;background:var(--app-control);border:1px solid var(--app-line);color:var(--app-text)}.developer-trace-controls button{padding:7px 10px;border:1px solid var(--app-line);background:var(--ed-panel);color:var(--app-text);cursor:pointer}.developer-trace-controls button:hover{border-color:var(--app-focus);color:var(--app-focus)}.developer-trace-message{margin:8px 0;color:var(--app-focus);font-size:9px}.developer-trace pre{max-height:420px;overflow:auto;margin:9px 0 0;padding:10px;background:#05090e;border:1px solid var(--app-line-soft);color:#bfced7;font:9px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;tab-size:2}
+  .developer-capture{display:flex;align-items:center;gap:8px;margin:12px 0;padding:9px 10px;border:1px solid var(--app-line-soft);background:var(--app-control);cursor:pointer}.developer-capture>input{accent-color:var(--app-accent)}.developer-capture>span{display:grid;gap:3px}.developer-capture b{font-size:10px}.developer-capture small{font-size:9px;color:var(--app-muted)}
 </style>

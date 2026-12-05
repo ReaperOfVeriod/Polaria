@@ -873,12 +873,24 @@ fn condition_overload_counts_statuses_applied_during_simulation() {
     case["weaponStats"][0]["finalStatusChance"] = Value::from(100.0);
     case["weaponStats"][0]["simulationPerProjectileStatusChance"] = Value::from(100.0);
     case["weaponStats"][0]["finalDamageTypes"] = serde_json::json!({"Gas": 35.0});
+    case["generateDebugLog"] = Value::from(true);
+    case["includeDeveloperTrace"] = Value::from(true);
 
     let simulation = simulate_batch(&case, 1, 20261205).unwrap();
     let hits = debug_events(&simulation, "Projectile Hit");
     assert!(hits.len() >= 2, "expected repeated hits: {hits:?}");
     let first = hits[0]["damage"].as_f64().unwrap();
     let second = hits[1]["damage"].as_f64().unwrap();
+    assert_eq!(
+        hits[0]["hitTrace"]["activeStatusTypesBeforeHit"],
+        serde_json::json!([])
+    );
+    assert_eq!(
+        hits[1]["hitTrace"]["activeStatusTypesBeforeHit"],
+        serde_json::json!(["Gas"])
+    );
+    assert_eq!(hits[0]["hitTrace"]["conditionOverloadMultiplier"], 1.0);
+    assert_eq!(hits[1]["hitTrace"]["conditionOverloadMultiplier"], 1.8);
     assert!(first > 0.0);
     assert!(
         (second / first - 1.8).abs() < 1e-6,

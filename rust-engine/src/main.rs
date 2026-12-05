@@ -31,6 +31,31 @@ struct Event {
     damage: f64,
     crit_tier: u32,
     status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hit_trace: Option<HitTrace>,
+}
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HitTrace {
+    active_status_types_before_hit: Vec<String>,
+    condition_overload_pct_per_status_type: f64,
+    condition_overload_multiplier: f64,
+    direct_damage_multiplier: f64,
+    raw_per_projectile_before_target: f64,
+    crit_multiplier: f64,
+    headshot_multiplier: f64,
+    combo_multiplier: f64,
+    target_health_before_hit: f64,
+    target_shields_before_hit: f64,
+    target_overguard_before_hit: f64,
+    target_armor_before_hit: f64,
+    damage_types_before_target: Vec<HitDamageType>,
+}
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HitDamageType {
+    damage_type: String,
+    amount: f64,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -473,14 +498,14 @@ fn apply_status_stack(target: &mut Target, status: &str, time: f64, duration_mul
     stacks.push(time + duration);
 }
 
-fn active_condition_overload_status_type_count(target: &Target, time: f64) -> usize {
+fn active_condition_overload_status_types(target: &Target, time: f64) -> Vec<String> {
     let mut active: Vec<&str> = Vec::new();
     for (status, expires) in &target.condition_overload_statuses {
         if *expires > time + 1e-9 && !active.contains(&status.as_str()) {
             active.push(status.as_str());
         }
     }
-    active.len()
+    active.into_iter().map(str::to_owned).collect()
 }
 
 fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
@@ -703,6 +728,8 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     let mut dots: Vec<Dot> = Vec::new();
     let mut events = Vec::new();
     let generate_debug_log = input.get("generateDebugLog").and_then(Value::as_bool) == Some(true);
+    let include_hit_trace =
+        input.get("includeDeveloperTrace").and_then(Value::as_bool) == Some(true);
     let mut debug_log_truncated = false;
     let mut total_damage = 0.0;
     let mut raw_sum = 0.0;
@@ -809,6 +836,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                         damage: dealt,
                         crit_tier: 0,
                         status: Some(status),
+                        hit_trace: None,
                     },
                     &mut debug_log_truncated,
                 );
@@ -908,10 +936,10 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             } else {
                 num(stats, "conditionOverloadPctPerStatusType", 0.0).max(0.0)
             };
-            let condition_overload_scale = 1.0
-                + condition_overload_pct
-                    * active_condition_overload_status_type_count(&target, time) as f64
-                    / 100.0;
+            let active_status_types_before_hit =
+                active_condition_overload_status_types(&target, time);
+            let condition_overload_scale =
+                1.0 + condition_overload_pct * active_status_types_before_hit.len() as f64 / 100.0;
             let hit_damage_scale = direct_damage_scale * condition_overload_scale;
             let slam_multiplier = remaining_slam_capacitor;
             let raw = raw_per_projectile
@@ -926,6 +954,11 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             shot_raw += raw;
             let mut dealt = 0.0;
             let mut hit_components = Vec::with_capacity(damage_types.len());
+            let mut damage_types_before_target = if include_hit_trace {
+                Vec::with_capacity(damage_types.len())
+            } else {
+                Vec::new()
+            };
             for (kind, amount) in &damage_types {
                 let component = amount
                     * merged_damage_scale
@@ -936,15 +969,33 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                     * hit_combo_multiplier
                     * slam_multiplier
                     * noncrit_proc_factor;
-                hit_components.push((
-                    component * type_multiplier(&faction, kind),
-                    false,
-                    bypasses_shields(kind),
-                ));
+                let effective_component = component * type_multiplier(&faction, kind);
+                if include_hit_trace {
+                    damage_types_before_target.push(HitDamageType {
+                        damage_type: kind.clone(),
+                        amount: effective_component,
+                    });
+                }
+                hit_components.push((effective_component, false, bypasses_shields(kind)));
             }
             if first_hit == 0.0 {
                 first_hit = hit_damage_number(&target, hit_components.iter().copied());
             }
+            let hit_trace = include_hit_trace.then(|| HitTrace {
+                active_status_types_before_hit: active_status_types_before_hit.clone(),
+                condition_overload_pct_per_status_type: condition_overload_pct,
+                condition_overload_multiplier: condition_overload_scale,
+                direct_damage_multiplier: direct_damage_scale,
+                raw_per_projectile_before_target: raw,
+                crit_multiplier: crit_factor,
+                headshot_multiplier: head_mult,
+                combo_multiplier: hit_combo_multiplier,
+                target_health_before_hit: target.hp,
+                target_shields_before_hit: target.shields,
+                target_overguard_before_hit: target.overguard,
+                target_armor_before_hit: target.armor,
+                damage_types_before_target,
+            });
             for (effective_component, bypass_armor, bypass_shields) in hit_components {
                 dealt += apply_damage(
                     &mut target,
@@ -1003,6 +1054,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                                 damage: instant,
                                 crit_tier,
                                 status: Some(status.into()),
+                                hit_trace: None,
                             },
                             &mut debug_log_truncated,
                         );
@@ -1053,6 +1105,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                         damage: dealt,
                         crit_tier,
                         status: first_proc,
+                        hit_trace,
                     },
                     &mut debug_log_truncated,
                 );
@@ -1127,6 +1180,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
                             damage: 0.0,
                             crit_tier,
                             status: Some(status.clone()),
+                            hit_trace: None,
                         },
                         &mut debug_log_truncated,
                     );

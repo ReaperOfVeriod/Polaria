@@ -74,6 +74,8 @@ struct BuildRequest {
     #[serde(default)]
     target_status_types: Vec<String>,
     #[serde(default)]
+    developer_trace: bool,
+    #[serde(default)]
     incarnon_adapter_installed: bool,
     #[serde(default)]
     valence_element: Option<String>,
@@ -444,6 +446,7 @@ fn prepare_weapon_case(
     )?;
     apply_exalted_ability_rank(&mut case, &request.loadout_context);
     case["simulationParams"]["initialTargetStatusTypes"] = json!(request.target_status_types);
+    case["includeDeveloperTrace"] = json!(request.developer_trace);
     case["loadoutContext"] = request.loadout_context.clone();
     let headshot_bonus = {
         let stats = case["weaponStats"]

@@ -254,6 +254,23 @@ test('unmodded Braton reference setup reaches the calculation request unchanged'
   expect(request.loadoutBonuses).toEqual([]);
 });
 
+test('developer trace captures the exact damage request and selected engine run', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Primary' }).click();
+  await page.getByRole('button', { name: 'Damage simulation' }).click();
+  await page.getByLabel('Capture detailed developer trace').check();
+  await page.getByRole('button', { name: 'Calculate first hit' }).click();
+  const trace = page.locator('details.developer-trace');
+  await expect(trace).toBeVisible();
+  await trace.locator('summary').click();
+  const traceJson = page.getByLabel('Developer trace JSON');
+  await expect(traceJson).toContainText('"weapon": "Braton"');
+  await expect(traceJson).toContainText('"enemy": "Lancer"');
+  await expect(traceJson).toContainText('"level": 50');
+  await expect(traceJson).toContainText('"developerTrace": true');
+  await expect(traceJson).toContainText('"engineCase"');
+});
+
 test('Styanax passive contributes crit chance and both-hit mode keeps natural crits for the simulation', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Warframe' }).click();
