@@ -42,6 +42,7 @@ struct RunResult {
     avg_hit: f64,
     first_hit_damage: f64,
     first_hit_status_damage: f64,
+    total_healing: f64,
     forced_status: Option<String>,
     ttk: String,
     shots: u64,
@@ -525,6 +526,11 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     let noncrit_proc_multiplier = 1.0 + num(stats, "nonCritProcDamagePct", 0.0).max(0.0) / 100.0;
     let heavy_attack_efficiency = (num(stats, "heavyAttackEfficiencyPct", 0.0) / 100.0)
         .clamp(0.0, 0.9);
+    let life_steal_on_heavy_attack = if is_heavy_attack {
+        (num(stats, "lifeStealOnHeavyAttackPct", 0.0) / 100.0).max(0.0)
+    } else {
+        0.0
+    };
     let mut damage_types = get_damage_types(stats);
     let raw_per_projectile: f64 = damage_types.iter().map(|(_, x)| *x).sum();
     let modded_base_damage = num(stats, "moddedBaseDamage", raw_per_projectile);
@@ -657,6 +663,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
     let mut shots = 0u64;
     let mut first_hit = 0.0;
     let mut first_hit_status_damage = 0.0;
+    let mut total_healing = 0.0;
     let mut ttk = None;
     let fps = 60.0;
     let frames = (seconds * fps).ceil() as u64;
@@ -885,6 +892,10 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
             total_damage += dealt;
             hit_sum += dealt;
             hit_events += 1;
+            // Life Strike heals from heavy-attack damage after target defenses.
+            // apply_damage includes damage absorbed by shields and Overguard,
+            // matching the game's current life-steal behavior.
+            total_healing += dealt * life_steal_on_heavy_attack;
             if let Some(status) = forced_status.as_deref() {
                 if status == "Electricity" && is_slam {
                     // Electricity status ticks immediately and once per second;
@@ -1085,6 +1096,7 @@ fn simulate(input: &Value, seed: u64) -> Result<RunResult, String> {
         avg_hit: hit_avg,
         first_hit_damage: first_hit,
         first_hit_status_damage,
+        total_healing,
         forced_status,
         ttk: ttk
             .map(|t| format!("{t:.3}s"))

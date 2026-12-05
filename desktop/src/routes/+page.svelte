@@ -218,10 +218,11 @@
       return { second: index + 1, damage, cumulative };
     });
     const dps = Number(result.simulation?.meanDps ?? runs[0]?.avgDps ?? 0);
+    const totalHealing = runs.length ? runs.reduce((sum: number, run: any) => sum + Number(run.totalHealing ?? 0), 0) / runs.length : 0;
     const kills = runs.filter((run: any) => !String(run.ttk).startsWith('>')).length;
     const targetsKilled = runs.length ? runs.reduce((sum: number, run: any) => sum + Number(run.targetsKilled ?? (String(run.ttk).startsWith('>') ? 0 : 1)), 0) / runs.length : 0;
     const killTriggeredMultishotStacks = runs.length ? runs.reduce((sum: number, run: any) => sum + Number(run.killTriggeredMultishotStacks ?? 0), 0) / runs.length : 0;
-    return { duration, timeline, dps, total: dps * duration, kills, targetsKilled, killTriggeredMultishotStacks, samples: runs.length, ttk: runs[0]?.ttk ?? `> ${duration}s` };
+    return { duration, timeline, dps, total: dps * duration, totalHealing, kills, targetsKilled, killTriggeredMultishotStacks, samples: runs.length, ttk: runs[0]?.ttk ?? `> ${duration}s` };
   });
   let loading = $state(false);
   let error = $state('');
@@ -2650,7 +2651,7 @@
           {#if simulationReadout}
             <section class="combat-readout" aria-label="Combat simulation results">
               <div class="combat-heading"><div><div class="field-label">FULL COMBAT SIMULATION</div><b>{simulationReadout.duration}s{targetSequenceCount > 1 ? ` · up to ${targetSequenceCount} targets` : ' on target'}</b></div><span>{simulationReadout.samples} runs</span></div>
-              <div class="combat-summary"><div><small>AVERAGE DAMAGE / SEC</small><b>{Math.round(simulationReadout.dps).toLocaleString()}</b></div><div><small>TOTAL DAMAGE</small><b>{Math.round(simulationReadout.total).toLocaleString()}</b></div><div><small>{targetSequenceCount > 1 ? 'AVERAGE TARGETS KILLED' : 'TIME TO KILL'}</small><b>{targetSequenceCount > 1 ? `${simulationReadout.targetsKilled.toFixed(1)} / ${targetSequenceCount}` : `${simulationReadout.kills}/${simulationReadout.samples} killed`}</b></div></div>
+              <div class="combat-summary"><div><small>AVERAGE DAMAGE / SEC</small><b>{Math.round(simulationReadout.dps).toLocaleString()}</b></div><div><small>TOTAL DAMAGE</small><b>{Math.round(simulationReadout.total).toLocaleString()}</b></div>{#if result.case?.attackProfile?.isHeavyAttack && Number(result.case?.weaponStats?.[0]?.lifeStealOnHeavyAttackPct ?? 0) > 0}<div><small>POTENTIAL HEALING</small><b>{Math.round(simulationReadout.totalHealing).toLocaleString()}</b></div>{/if}<div><small>{targetSequenceCount > 1 ? 'AVERAGE TARGETS KILLED' : 'TIME TO KILL'}</small><b>{targetSequenceCount > 1 ? `${simulationReadout.targetsKilled.toFixed(1)} / ${targetSequenceCount}` : `${simulationReadout.kills}/${simulationReadout.samples} killed`}</b></div></div>
               {#if killStackingMultishotMod}<p class="simulation-note">{killStackingMultishotMod}: {simulationReadout.killTriggeredMultishotStacks.toFixed(1)} average stacks at the end of the sequence (each stack decays after 20 seconds without a kill).</p>{/if}
               <div class="timeline-title"><b>Damage over time</b><span>mean per second · cumulative {Math.round(simulationReadout.total).toLocaleString()}</span></div>
               <div class="timeline-chart" role="img" aria-label={`Average damage per second over ${simulationReadout.duration} seconds`}>

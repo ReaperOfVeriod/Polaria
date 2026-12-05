@@ -845,3 +845,47 @@ fn galvanized_reflex_retains_combo_after_heavy_attacks() {
     let second = hits[1]["damage"].as_f64().unwrap();
     assert!((second / first - 0.5).abs() < 1e-6, "first={first}, second={second}");
 }
+
+#[test]
+fn life_strike_heals_for_ranked_heavy_attack_life_steal_only() {
+    let mods = ["Life Strike=3".to_string()];
+    let mut heavy = make_case_with_mods(
+        "Exalted Umbra Blade",
+        "heavy",
+        1.0,
+        None,
+        0,
+        &mods,
+    )
+    .expect("Life Strike should be a supported melee mod");
+    assert_eq!(heavy["weaponStats"][0]["lifeStealOnHeavyAttackPct"], 20.0);
+    heavy["enemyConfig"]["hp"] = Value::from(1_000_000.0);
+    heavy["enemyConfig"]["armor"] = Value::from(0.0);
+    heavy["enemyConfig"]["shields"] = Value::from(0.0);
+    heavy["enemyConfig"]["overguard"] = Value::from(0.0);
+    heavy["weaponStats"][0]["finalCritChance"] = Value::from(0.0);
+    let heavy_sim = simulate_batch(&heavy, 1, 20261205).unwrap();
+    let heavy_hit = debug_events(&heavy_sim, "Projectile Hit")[0]["damage"]
+        .as_f64()
+        .unwrap();
+    let healing = heavy_sim["runs"][0]["totalHealing"].as_f64().unwrap();
+    assert!(heavy_hit > 0.0);
+    assert!((healing - heavy_hit * 0.2).abs() < 1e-6);
+
+    let mut ordinary = make_case_with_mods(
+        "Exalted Umbra Blade",
+        "combo",
+        1.0,
+        None,
+        0,
+        &mods,
+    )
+    .unwrap();
+    ordinary["enemyConfig"]["hp"] = Value::from(1_000_000.0);
+    ordinary["enemyConfig"]["armor"] = Value::from(0.0);
+    ordinary["enemyConfig"]["shields"] = Value::from(0.0);
+    ordinary["enemyConfig"]["overguard"] = Value::from(0.0);
+    assert_eq!(ordinary["attackProfile"]["isHeavyAttack"], false);
+    let ordinary_sim = simulate_batch(&ordinary, 1, 20261205).unwrap();
+    assert_eq!(ordinary_sim["runs"][0]["totalHealing"], 0.0);
+}

@@ -792,6 +792,7 @@ struct ModBonuses {
     fire_rate_pct: f64,
     heavy_attack_wind_up_speed_pct: f64,
     heavy_attack_efficiency_pct: f64,
+    life_steal_on_heavy_attack_pct: f64,
     reload_speed_pct: f64,
     punch_through: f64,
     status_duration_pct: f64,
@@ -1290,6 +1291,7 @@ fn add_mod_effect(
         "fire rate" | "melee attack speed" => bonuses.fire_rate_pct += pct,
         "heavy attack wind up speed" => bonuses.heavy_attack_wind_up_speed_pct += pct,
         "heavy attack efficiency" => bonuses.heavy_attack_efficiency_pct += pct,
+        "life steal on heavy attack" => bonuses.life_steal_on_heavy_attack_pct += pct,
         "reload speed" => bonuses.reload_speed_pct += pct,
         "status duration" => bonuses.status_duration_pct += pct,
         _ => {
@@ -1313,7 +1315,7 @@ fn add_mod_effect(
                     .push(((*element).to_string(), pct));
             } else {
                 return Err(format!(
-                    "mod stat {stat:?} is not supported yet; supported: Damage, Status Damage, Critical Chance, Critical Damage, Status Chance, Status Duration, Multishot, Fire Rate, and elemental damage types"
+                    "mod stat {stat:?} is not supported yet; supported: Damage, Status Damage, Critical Chance, Critical Damage, Status Chance, Status Duration, Multishot, Fire Rate, Heavy Attack Wind Up Speed, Heavy Attack Efficiency, Life Steal on Heavy Attack, and elemental damage types"
                 ));
             }
         }
@@ -1981,6 +1983,7 @@ fn make_weapon_case_for_attack_with_mechanics_from_sources(
         "finalFireRate": mode_fire_rate * (1.0 + bonuses.fire_rate_pct / 100.0),
         "heavyAttackWindUpSpeedPct": bonuses.heavy_attack_wind_up_speed_pct,
         "heavyAttackEfficiencyPct": bonuses.heavy_attack_efficiency_pct.min(90.0),
+        "lifeStealOnHeavyAttackPct": bonuses.life_steal_on_heavy_attack_pct,
         "baseFireRate": mode_fire_rate,
         "finalMultishot": mode_multishot * (1.0 + bonuses.multishot_pct / 100.0),
         "finalPunchThrough": selected_mode["punchThrough"].as_f64().unwrap_or(0.0)

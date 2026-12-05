@@ -47,6 +47,11 @@ const galvanizedReflex = {
   kind: 'MELEE', compatibility: 'Melee', maxRank: 10,
   rankStats: [4.5, 9.1, 13.6, 18.2, 22.7, 27.3, 31.8, 36.4, 40.9, 45.5, 50].map(value => [`+${value}% Heavy Attack Efficiency`]),
 };
+const lifeStrike = {
+  ...mod, name: 'Life Strike', rarity: 'RARE', polarity: 'AP_DEFENSE',
+  kind: 'MELEE', compatibility: 'Melee', maxRank: 3,
+  rankStats: [5, 10, 15, 20].map(value => [`+${value}% Life Steal on Heavy Attack`]),
+};
 const umbralIntensify = {
   ...mod, name: 'Umbral Intensify', rarity: 'LEGENDARY', polarity: 'AP_UMBRA',
   kind: 'WARFRAME', compatibility: 'WARFRAME',
@@ -64,7 +69,7 @@ const umbralFiber = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(({ modFixture, galvanizedFixture, sacrificialPressureFixture, sacrificialSteelFixture, conditionOverloadFixture, meleeElementalistFixture, galvanizedReflexFixture, umbralFixtures }) => {
+  await page.addInitScript(({ modFixture, galvanizedFixture, sacrificialPressureFixture, sacrificialSteelFixture, conditionOverloadFixture, meleeElementalistFixture, galvanizedReflexFixture, lifeStrikeFixture, umbralFixtures }) => {
     window.__polariaE2E = { calls: [] };
     window.__TAURI_INTERNALS__ = {
       invoke: async (command, args = {}) => {
@@ -115,7 +120,7 @@ test.beforeEach(async ({ page }) => {
               { ...modFixture, name: 'Fetch', kind: 'SENTINEL', maxRank: 5, compatibility: 'BEAST' },
             ];
         if (command === 'weapon_arcane_options') return [];
-        if (command === 'mods_for_weapon') return [modFixture, galvanizedFixture, sacrificialPressureFixture, sacrificialSteelFixture, conditionOverloadFixture, meleeElementalistFixture, galvanizedReflexFixture];
+        if (command === 'mods_for_weapon') return [modFixture, galvanizedFixture, sacrificialPressureFixture, sacrificialSteelFixture, conditionOverloadFixture, meleeElementalistFixture, galvanizedReflexFixture, lifeStrikeFixture];
         if (command === 'weapon_profile') return {
           name: args.weapon, isMelee: args.weapon === 'Arca Titron' || args.weapon === 'Exalted Umbra Blade', weaponClass: args.weapon === 'Arca Titron' || args.weapon === 'Exalted Umbra Blade' ? 'Melee' : 'Rifle', attackModes: [{ id: 'default', label: 'Default', baseDamage: 24, isSlam: false, isHeavyAttack: false }, ...(args.weapon === 'Arca Titron' || args.weapon === 'Exalted Umbra Blade' ? [{ id: 'heavy', label: 'Heavy attack', baseDamage: 48, windUp: 0.6, isSlam: false, isHeavyAttack: true }] : [])],
           baseDamageTotal: 24, baseDamageByType: { Impact: 7.9, Puncture: 7.9, Slash: 8.2 },
@@ -130,7 +135,7 @@ test.beforeEach(async ({ page }) => {
         return null;
       },
     };
-  }, { modFixture: mod, galvanizedFixture: galvanizedChamber, sacrificialPressureFixture: sacrificialPressure, sacrificialSteelFixture: sacrificialSteel, conditionOverloadFixture: conditionOverload, meleeElementalistFixture: meleeElementalist, galvanizedReflexFixture: galvanizedReflex, umbralFixtures: [umbralIntensify, umbralVitality, umbralFiber] });
+  }, { modFixture: mod, galvanizedFixture: galvanizedChamber, sacrificialPressureFixture: sacrificialPressure, sacrificialSteelFixture: sacrificialSteel, conditionOverloadFixture: conditionOverload, meleeElementalistFixture: meleeElementalist, galvanizedReflexFixture: galvanizedReflex, lifeStrikeFixture: lifeStrike, umbralFixtures: [umbralIntensify, umbralVitality, umbralFiber] });
 });
 
 test('weapon loadout equips a mod and submits it through the simulation request', async ({ page }) => {
@@ -222,6 +227,15 @@ test('Galvanized Reflex heavy attack efficiency no longer blocks the weapon prev
 
   await expect(page.locator('.weapon-stats-error')).toHaveCount(0);
   await expect(page.locator('.mechanic-field')).toContainText('retains');
+});
+
+test('Life Strike life-steal stat no longer blocks a melee heavy-attack preview', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Melee' }).click();
+  await page.getByRole('button', { name: /Life Strike, rare/ }).click();
+  await page.locator('label.melee-mode select').selectOption('heavy');
+
+  await expect(page.locator('.weapon-stats-error')).toHaveCount(0);
 });
 
 test('unmodded Braton reference setup reaches the calculation request unchanged', async ({ page }) => {
