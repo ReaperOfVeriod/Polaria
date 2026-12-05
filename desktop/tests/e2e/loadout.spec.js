@@ -204,9 +204,8 @@ test('Condition Overload reads selected unique target statuses as additive melee
 
   const request = await page.evaluate(() => window.__polariaE2E.calls.find(call => call.command === 'build_result')?.args.request);
   expect(request.weapon).toBe('Arca Titron');
-  expect(request.loadoutBonuses).toContainEqual({
-    source: 'Condition Overload (2 target status types)', kind: 'damagePct', value: 160,
-  });
+  expect(request.targetStatusTypes).toEqual(['Viral', 'Heat']);
+  expect(request.loadoutBonuses).not.toContainEqual(expect.objectContaining({ source: expect.stringContaining('Condition Overload') }));
 });
 
 test('Melee Elementalist wind-up bonus updates the heavy attack readout without a preview error', async ({ page }) => {
