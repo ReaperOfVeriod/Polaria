@@ -12,6 +12,7 @@
   import RichGameText from '$lib/RichGameText.svelte';
   import { plainGameText } from '$lib/mod-stat-text';
   import { emeraldCorrosiveBonuses, styanaxPassiveBonuses } from '$lib/loadout-bonuses';
+  import { calculateMaxEnergy, violetMeleeCritBonus } from '$lib/warframe-energy';
   import { sacrificialSetDisplayStats, sacrificialSetMultiplier as getSacrificialSetMultiplier } from '$lib/sacrificial-set';
   import { umbralSetDisplayStats, umbralSetMultiplier as getUmbralSetMultiplier } from '$lib/umbral-set';
   import { VULPAPHYLA_ANTIGENS, VULPAPHYLA_DUPLICATE_RESISTANCE_PERCENT, VULPAPHYLA_MUTAGENS, VULPAPHYLA_RESISTANCE_PERCENT } from '$lib/vulpaphyla-genetics';
@@ -27,6 +28,7 @@
   type RivenTrait = { statId: string; value: number; negative: boolean };
   type RivenBuild = { enabled: boolean; rank: number; modPolarity: string; slotPolarity: string; traits: RivenTrait[] };
   type ActiveAbility = { kind: string; active: boolean; subsumed: boolean; stacks: number };
+  type WarframeArcaneConfig = { name: string; active: boolean; rank: number };
   type WarframeAbility = { abilityName: string; abilityUniqueName: string; description: string; wikiScaling?: WikiAbilityDefinition };
   type WarframeBaseStats = { health: number; shield: number; armor: number; energy: number; sprintSpeed: number };
   type IncarnonConfig = { adapterInstalled: boolean; evolution2: string; evolution3: string; evolution4: string; evolution5: string; freshHavocStacks: number; activeConditions: string[]; conditionStacks: Record<string, number>; statusTypes: string[] };
@@ -155,14 +157,14 @@
   let companionClawStance = $state('');
   let focusSchool = $state('Naramon');
   let parazon = $state('Standard');
-  let shards = $state(Array.from({ length: 5 }, () => ({ color: '', effect: 'none', tauforged: false, violetHighEnergy: false })));
+  let shards = $state(Array.from({ length: 5 }, () => ({ color: '', effect: 'none', tauforged: false })));
   let slingStrengthRank = $state(0);
   let slingStrengthUnlocked = $state(false);
   let slingStrengthActive = $state(false);
   let phoenixTalonsRank = $state(0);
   let phoenixTalonsUnlocked = $state(false);
   let shardEditorOpen = $state(false);
-  let frameArcanes = $state([{ name: 'none', active: false }, { name: 'none', active: false }]);
+  let frameArcanes = $state<WarframeArcaneConfig[]>([{ name: 'none', active: false, rank: 5 }, { name: 'none', active: false, rank: 5 }]);
   let frameArcaneEditorOpen = $state(false);
   let enemy = $state('Lancer');
   let level = $state(50);
@@ -278,6 +280,34 @@
   const phoenixTalonsRanks = [5, 10, 20, 30];
   const currentPhoenixTalonsBonus = $derived(phoenixTalonsRanks[Math.max(0, Math.min(3, Number(phoenixTalonsRank) || 0))]);
   let abilityStrength = $derived(100 + (includeFrameMods ? warframeSlots.reduce((sum, slot) => sum + frameModStat(slot, 'Ability Strength'), 0) + frameModStat(warframeExilus, 'Ability Strength') : 0) + (includeAuras && equippedAuraSlots.some(slot => slot.mod === 'Growing Power') && growingPowerActive ? auraPercent(equippedAuraSlots.find(slot => slot.mod === 'Growing Power')!, 'Ability Strength') : 0) + (includeShards ? shards.reduce((sum, shard) => shard.effect === 'crimsonStrength' ? sum + (shard.tauforged ? 15 : 10) : 0, 0) : 0) + activeSlingStrengthBonus + (includeAbilities && powerDrainEquipped && powerDrainReady ? 50 : 0));
+  function maxEnergyForScenario(options: { includeFrameMods?: boolean; includeShards?: boolean; includeArcanes?: boolean } = {}) {
+    const base = data?.warframeStats?.[warframe];
+    if (!base) return 0;
+    const rank = Math.max(0, Math.min(30, Number(warframeRank) || 0));
+    const rankedEnergy = 100 + (base.energy - 100) * rank / 30;
+    const includeMods = options.includeFrameMods ?? true;
+    const includeShardBonuses = options.includeShards ?? true;
+    const includeArcaneBonuses = options.includeArcanes ?? true;
+    const energyModPct = includeMods ? frameStatModPercent(['Energy Max', 'Maximum Energy']) : 0;
+    const armorModPct = includeMods ? frameStatModPercent(['Armor']) : 0;
+    const azureEnergy = includeShardBonuses
+      ? shards.reduce((sum, shard) => shard.effect === 'azureEnergy' ? sum + (shard.tauforged ? 75 : 50) : sum, 0)
+      : 0;
+    const azureArmor = includeShardBonuses
+      ? shards.reduce((sum, shard) => shard.effect === 'azureArmor' ? sum + (shard.tauforged ? 225 : 150) : sum, 0)
+      : 0;
+    const armor = Math.round(base.armor * (1 + armorModPct / 100) + azureArmor);
+    const battery = includeArcaneBonuses
+      ? frameArcanes.find(arcane => arcane.name === 'arcaneBattery')?.rank ?? null
+      : null;
+    return calculateMaxEnergy({
+      baseEnergy: rankedEnergy,
+      energyModPct,
+      flatEnergy: azureEnergy,
+      armor,
+      arcaneBatteryRank: battery,
+    });
+  }
   const warframeStatValues = $derived.by(() => {
     const base = data?.warframeStats?.[warframe];
     if (!base) return null;
@@ -290,7 +320,6 @@
     const shardPct = (effect: string) => shards.reduce((sum, shard) => shard.effect === effect ? sum + (shard.tauforged ? 15 : 10) : sum, 0);
     const healthBase = ranked(base.health) + shardFlat('azureHealth');
     const shieldBase = ranked(base.shield) + shardFlat('azureShields');
-    const energyBase = ranked(base.energy) + shardFlat('azureEnergy');
     const growingPowerBonus = equippedAuraSlots.some(slot => slot.mod === 'Growing Power') && growingPowerActive
       ? auraPercent(equippedAuraSlots.find(slot => slot.mod === 'Growing Power')!, 'Ability Strength') : 0;
     const strength = 100 + pct(['Ability Strength']) + growingPowerBonus + shardPct('crimsonStrength') + activeSlingStrengthBonus + (includeAbilities && powerDrainEquipped && powerDrainReady ? 50 : 0);
@@ -300,8 +329,8 @@
     return {
       health: Math.round(healthBase * (1 + pct(['Health', 'Maximum Health']) / 100)),
       shield: Math.round(shieldBase * (1 + pct(['Shield Capacity', 'Shields']) / 100)),
-      armor: Math.round(base.armor * (1 + pct(['Armor']) / 100)),
-      energy: Math.round(energyBase * (1 + pct(['Energy Max', 'Maximum Energy']) / 100)),
+      armor: Math.round(base.armor * (1 + pct(['Armor']) / 100) + shardFlat('azureArmor')),
+      energy: Math.round(maxEnergyForScenario()),
       sprintSpeed: Number((base.sprintSpeed * (1 + pct(['Sprint Speed']) / 100)).toFixed(2)),
       duration, efficiency, range, strength,
     };
@@ -387,7 +416,6 @@
     shard.color = color;
     shard.effect = 'none';
     shard.tauforged = false;
-    shard.violetHighEnergy = false;
     result = null;
   }
   function normalizeShards(saved: any) {
@@ -397,11 +425,22 @@
       const color = shard.color ?? legacyColors[shard.effect] ?? '';
       const available = shardPowerups[color] ?? [];
       const effect = available.some(option => option.value === shard.effect) ? shard.effect : 'none';
-      return { color, effect, tauforged: Boolean(shard.tauforged), violetHighEnergy: Boolean(shard.violetHighEnergy) };
+      return { color, effect, tauforged: Boolean(shard.tauforged) };
+    });
+  }
+  function normalizeFrameArcanes(saved: any): WarframeArcaneConfig[] {
+    return Array.from({ length: 2 }, (_, index) => {
+      const arcane = saved?.[index] ?? {};
+      return {
+        name: typeof arcane.name === 'string' ? arcane.name : 'none',
+        active: Boolean(arcane.active),
+        rank: Math.max(0, Math.min(5, Math.trunc(Number(arcane.rank ?? 5)) || 0)),
+      };
     });
   }
   const arcaneChoices = [
     { value: 'none', label: 'Empty' },
+    { value: 'arcaneBattery', label: 'Arcane Battery · Max Energy from Armor' },
     { value: 'arcaneFury', label: 'Arcane Fury · +180% melee damage' },
     { value: 'arcaneAvenger', label: 'Arcane Avenger · +45% critical chance' },
     { value: 'other', label: 'Other arcane · tracked only' },
@@ -601,7 +640,12 @@
       shards.forEach((shard, index) => {
         if (shard.effect !== 'crimsonMeleeCrit' && shard.effect !== 'violetMeleeCrit') return;
         let value = shard.tauforged ? 37.5 : 25;
-        if (shard.effect === 'violetMeleeCrit' && shard.violetHighEnergy) value *= 2;
+        if (shard.effect === 'violetMeleeCrit') {
+          value = violetMeleeCritBonus(
+            shard.tauforged,
+            maxEnergyForScenario({ includeFrameMods, includeShards, includeArcanes }),
+          );
+        }
         bonuses.push({ source: `Archon Shard ${index + 1}`, kind: 'critDamagePct', value });
       });
     }
@@ -1684,7 +1728,7 @@
       incarnonConfigs: {}, adversaryWeaponConfigs: {}, activeWarframeAugments: {}, rivenBuilds: {},
       slamCharges: 0, heavyComboMultiplier: 1, auraSlot2: isPlainRecord(savedFrame) ? savedFrame.aura2 ?? { mod: '', rank: 0, polarity: '' } : { mod: '', rank: 0, polarity: '' },
       activeAbilities: isPlainRecord(savedFrame) && Array.isArray(savedFrame.abilities) ? savedFrame.abilities : createAbilitySlots(String(build.warframe ?? '')),
-      shards: [], frameArcanes: [{ name: 'none', active: false }, { name: 'none', active: false }],
+      shards: [], frameArcanes: [{ name: 'none', active: false, rank: 5 }, { name: 'none', active: false, rank: 5 }],
       steelPath: false, targetPrimed: false, targetStatusTypes: Array.isArray(build.incarnonConfigs?.[build.weapon]?.statusTypes) ? build.incarnonConfigs[build.weapon].statusTypes : [], catalyst: true, growingPowerActive: false,
       includeFrameMods: true, includeAbilities: true, includeAuras: true, includeShards: true,
       includeArcanes: true, includeCompanionEffects: true,
@@ -1724,7 +1768,7 @@
     for (const frameBuild of Object.values(build.warframeBuilds)) {
       if (!isPlainRecord(frameBuild) || !isSavedSlotList(frameBuild.slots, 8) || !isSavedSlot(frameBuild.exilus) || !isSavedSlot(frameBuild.aura) || (frameBuild.aura2 != null && !isSavedSlot(frameBuild.aura2)) || !Array.isArray(frameBuild.abilities) || frameBuild.abilities.length !== 4 || frameBuild.abilities.some((item: any) => !isPlainRecord(item) || typeof item.kind !== 'string' || typeof item.active !== 'boolean' || typeof item.subsumed !== 'boolean' || !Number.isFinite(item.stacks))) throw new Error('This saved loadout has invalid saved Warframe mods or abilities.');
     }
-    if (!Array.isArray(build.frameArcanes) || build.frameArcanes.length !== 2 || build.frameArcanes.some((item: any) => !isPlainRecord(item) || typeof item.name !== 'string' || typeof item.active !== 'boolean')) throw new Error('This saved loadout has invalid Warframe Arcane settings.');
+    if (!Array.isArray(build.frameArcanes) || build.frameArcanes.length !== 2 || build.frameArcanes.some((item: any) => !isPlainRecord(item) || typeof item.name !== 'string' || typeof item.active !== 'boolean' || (item.rank != null && (!Number.isInteger(item.rank) || item.rank < 0 || item.rank > 5)))) throw new Error('This saved loadout has invalid Warframe Arcane settings.');
     if (!isPlainRecord(build.rivenBuilds) || Object.values(build.rivenBuilds).some((item: any) => !isPlainRecord(item) || typeof item.enabled !== 'boolean' || !Number.isInteger(item.rank) || typeof item.modPolarity !== 'string' || typeof item.slotPolarity !== 'string' || !Array.isArray(item.traits) || item.traits.some((trait: any) => !isPlainRecord(trait) || typeof trait.statId !== 'string' || !Number.isFinite(trait.value) || typeof trait.negative !== 'boolean'))) throw new Error('This saved loadout has invalid Riven settings.');
     return build;
   }
@@ -1756,7 +1800,7 @@
       warframeExilus = build.warframeExilus; warframeRank = build.warframeRank; warframeForma = build.warframeForma;
       auraSlot = build.auraSlot; auraSlot2 = build.auraSlot2 ?? build.warframeBuilds?.[build.warframe]?.aura2 ?? { mod: '', rank: 0, polarity: '' }; activeAbilities = build.activeAbilities; activeWarframeAugments = build.activeWarframeAugments;
       companion = build.companion; companionView = build.companionView ?? 'companion'; companionBuilds = build.companionBuilds ?? {}; companionWeaponBuilds = build.companionWeaponBuilds ?? {}; companionWeaponSelections = build.companionWeaponSelections ?? {}; focusSchool = build.focusSchool; slingStrengthRank = build.slingStrengthRank; slingStrengthUnlocked = build.slingStrengthUnlocked; slingStrengthActive = build.slingStrengthActive; phoenixTalonsRank = build.phoenixTalonsRank; phoenixTalonsUnlocked = build.phoenixTalonsUnlocked; parazon = build.parazon; parazonSlots = build.parazonSlots; powerDrainReady = build.powerDrainReady;
-      shards = normalizeShards(build.shards); frameArcanes = build.frameArcanes ?? [{ name: 'none', active: false }, { name: 'none', active: false }];
+      shards = normalizeShards(build.shards); frameArcanes = normalizeFrameArcanes(build.frameArcanes);
       enemy = build.enemy; level = build.level; steelPath = build.steelPath;
       targetPrimed = build.targetPrimed; hitZone = build.hitZone; critMode = build.critMode;
       simulationSeconds = build.simulationSeconds; targetSequenceCount = build.targetSequenceCount ?? 1; headMultiplier = build.headMultiplier; slots = build.slots;
@@ -2749,7 +2793,7 @@
                   <input type="checkbox" bind:checked={shard.tauforged} disabled={!shard.color} onchange={(event) => { result = null; const row = event.currentTarget.closest('.shard-row'); requestAnimationFrame(() => row?.querySelector<HTMLSelectElement>('.shard-upgrade-control')?.dispatchEvent(new Event('change', { bubbles: true }))); }}/>
                   <span class="switch" aria-hidden="true"></span><span><b>Tauforged</b></span>
                 </label>
-                {#if shard.effect === 'violetMeleeCrit'}<label class="shard-energy"><input type="checkbox" bind:checked={shard.violetHighEnergy} onchange={() => result = null}/> Max Energy &gt; 500</label>{/if}
+                {#if shard.effect === 'violetMeleeCrit'}{@const maxEnergy = maxEnergyForScenario()}<p class="shard-energy">Max Energy {Number.isInteger(maxEnergy) ? maxEnergy : maxEnergy.toFixed(1)}: {maxEnergy > 500 ? 'double bonus active' : 'base bonus'}.</p>{/if}
               </div>
             {/each}
           </div>
@@ -2766,7 +2810,7 @@
           <p class="fineprint">Choose up to two Arcanes. Turn on a modeled effect when its buff is active.</p>
           <div class="arcane-slots frame-arcane-slots">
             {#each frameArcanes as arcane, i}
-              <div class="arcane-row"><span class="slot-index">{i + 1}</span><select use:themedSelect aria-label={`Warframe arcane ${i + 1}`} bind:value={arcane.name} onchange={() => result = null}>{#each arcaneChoices as choice}<option value={choice.value}>{choice.label}</option>{/each}</select><label class="shard-tau"><input type="checkbox" bind:checked={arcane.active} disabled={arcane.name === 'none' || arcane.name === 'other'} onchange={() => result = null}/> Buff active</label></div>
+              <div class="arcane-row"><span class="slot-index">{i + 1}</span><select use:themedSelect aria-label={`Warframe arcane ${i + 1}`} bind:value={arcane.name} onchange={() => result = null}>{#each arcaneChoices as choice}<option value={choice.value}>{choice.label}</option>{/each}</select>{#if arcane.name === 'arcaneBattery'}<label class="rank-control">RANK <input aria-label={`Arcane Battery rank ${i + 1}`} type="number" min="0" max="5" bind:value={arcane.rank} oninput={() => result = null}/></label><span class="fineprint">Passive: +0.05–0.30 Max Energy per Armor, up to 1,000.</span>{:else}<label class="shard-tau"><input type="checkbox" bind:checked={arcane.active} disabled={arcane.name === 'none' || arcane.name === 'other'} onchange={() => result = null}/> Buff active</label>{/if}</div>
             {/each}
           </div>
         </div>
@@ -2941,7 +2985,7 @@
   .riven-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:end;margin:10px 0}.riven-meta label,.riven-trait label{display:grid;gap:4px;color:#929995;font-size:8px;letter-spacing:.6px}.riven-meta input,.riven-meta select,.riven-trait input,.riven-trait select{min-width:0;width:100%;box-sizing:border-box;padding:7px;background:var(--app-control);border:1px solid var(--app-line);border-radius:var(--app-radius);color:var(--app-text);font-size:10px}.riven-drain{font-size:9px;color:var(--app-muted);white-space:nowrap}.riven-drain b{color:var(--app-accent);margin-left:4px}.riven-trait{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(100px,.7fr) auto 28px;gap:8px;align-items:end;margin:6px 0}.riven-sign{font-size:9px;color:var(--app-muted);white-space:nowrap;padding-bottom:7px}.riven-actions{display:flex;gap:7px;margin:9px 0}.riven-actions button:disabled{opacity:.45;cursor:default}
   .shard-editor{width:min(760px,94vw);height:min(430px,80vh)}
   .frame-arcane-editor{width:min(620px,92vw);height:min(300px,72vh)}.frame-arcane-slots{gap:10px}.frame-arcane-slots .arcane-row{padding:9px;border:1px solid var(--app-line-soft);background:var(--app-control);border-radius:var(--app-radius)}.frame-arcane-slots .arcane-row .slot-index{flex:none;height:30px}
-  .shard-editor .shard-slots{gap:9px}.shard-editor .shard-row{display:grid;grid-template-columns:minmax(110px,.75fr) minmax(300px,1.5fr) auto;gap:8px;align-items:center;padding:8px;border:1px solid var(--app-line-soft);background:var(--app-control);border-radius:var(--app-radius)}.shard-editor .shard-row>select{width:100%;height:34px;padding:0 9px}.shard-editor .shard-tau{padding:7px 8px;white-space:nowrap}.shard-editor .shard-tau input{display:block;position:absolute;width:1px;height:1px;margin:0;opacity:0}.shard-editor .shard-tau .switch{flex:none}.shard-editor .shard-tau input:checked+.switch{background:color-mix(in srgb,var(--app-accent) 30%,var(--app-bg))}.shard-editor .shard-tau input:checked+.switch:after{left:13px;background:var(--app-accent)}.shard-editor .shard-tau input:focus-visible+.switch{outline:2px solid var(--app-focus);outline-offset:2px}.shard-editor .shard-tau b{font-size:10px}.shard-editor .shard-energy{grid-column:1/-1;display:flex;align-items:center;gap:6px;color:var(--app-muted);font-size:10px}.shard-editor .shard-energy input{accent-color:var(--app-accent)}
+  .shard-editor .shard-slots{gap:9px}.shard-editor .shard-row{display:grid;grid-template-columns:minmax(110px,.75fr) minmax(300px,1.5fr) auto;gap:8px;align-items:center;padding:8px;border:1px solid var(--app-line-soft);background:var(--app-control);border-radius:var(--app-radius)}.shard-editor .shard-row>select{width:100%;height:34px;padding:0 9px}.shard-editor .shard-tau{padding:7px 8px;white-space:nowrap}.shard-editor .shard-tau input{display:block;position:absolute;width:1px;height:1px;margin:0;opacity:0}.shard-editor .shard-tau .switch{flex:none}.shard-editor .shard-tau input:checked+.switch{background:color-mix(in srgb,var(--app-accent) 30%,var(--app-bg))}.shard-editor .shard-tau input:checked+.switch:after{left:13px;background:var(--app-accent)}.shard-editor .shard-tau input:focus-visible+.switch{outline:2px solid var(--app-focus);outline-offset:2px}.shard-editor .shard-tau b{font-size:10px}.shard-editor .shard-energy{grid-column:1/-1;display:block;margin:0;color:var(--app-muted);font-size:10px}
   @media(max-width:700px){.shard-editor .shard-row{grid-template-columns:minmax(108px,1fr) minmax(180px,1.5fr)}.shard-editor .shard-tau{grid-column:1/-1;justify-self:start}.shard-editor .shard-energy{grid-column:1/-1}}
   :global(.polaria-shard-color-menu .polaria-select-option span){white-space:nowrap;overflow-wrap:normal}
   :global(.polaria-shard-upgrade-menu .polaria-select-option span){white-space:nowrap;overflow-wrap:normal}

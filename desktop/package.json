@@ -8,6 +8,7 @@
     "build": "vite build",
     "test:arcanes": "node --experimental-strip-types --test tests/weapon-arcanes.test.mjs",
     "test:loadout": "node --experimental-strip-types --test tests/loadout-bonuses.test.mjs",
+    "test:energy": "node --experimental-strip-types --test tests/warframe-energy.test.mjs",
     "test:e2e": "playwright test",
     "preview": "vite preview",
     "prepare": "svelte-kit sync || echo ''",

@@ -309,6 +309,39 @@ test('Warframe navigation renders the selected frame and its stats', async ({ pa
   await expect(page.getByRole('button', { name: 'Health 270' })).toBeVisible();
 });
 
+test('Arcane Battery and Azure shards count toward Violet shard max Energy doubling', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Warframe' }).click();
+  await page.locator('.frame-select-row .polaria-select-trigger').click();
+  await page.getByRole('option', { name: 'Excalibur Umbra' }).click();
+
+  await page.getByRole('button', { name: 'ARCHON SHARDS' }).click();
+  for (let index = 1; index <= 3; index += 1) {
+    const row = page.locator('.shard-row').nth(index - 1);
+    await row.locator('.shard-color-control').selectOption('azure');
+    await row.locator('.shard-upgrade-control').selectOption('azureEnergy');
+    await row.locator('.shard-tau').click();
+  }
+  const violetRow = page.locator('.shard-row').nth(3);
+  await violetRow.locator('.shard-color-control').selectOption('violet');
+  await violetRow.locator('.shard-upgrade-control').selectOption('violetMeleeCrit');
+  await violetRow.locator('.shard-tau').click();
+  await expect(violetRow).toContainText('base bonus');
+  await page.getByRole('button', { name: 'Done' }).click();
+
+  await page.getByRole('button', { name: 'WARFRAME ARCANES' }).click();
+  await page.locator('select[aria-label="Warframe arcane 1"]').selectOption('arcaneBattery');
+  await expect(page.getByLabel('Arcane Battery rank 1')).toHaveValue('5');
+  await expect(page.getByRole('button', { name: 'Energy 518' })).toBeVisible();
+  await page.getByRole('button', { name: 'Done' }).click();
+
+  await page.getByRole('button', { name: 'Melee', exact: true }).click();
+  await page.getByRole('button', { name: 'Damage simulation' }).click();
+  await page.getByRole('button', { name: 'Calculate first hit' }).click();
+  const request = await page.evaluate(() => window.__polariaE2E.calls.find(call => call.command === 'build_result')?.args.request);
+  expect(request.loadoutBonuses).toContainEqual({ source: 'Archon Shard 4', kind: 'critDamagePct', value: 75 });
+});
+
 test('Excalibur Umbra Radial Howl shows its unique icon and Wiki scaling', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Warframe' }).click();
